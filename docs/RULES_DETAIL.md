@@ -522,12 +522,17 @@ user 21-Nov-2026: "delete rows" -> removed from MRP.xlsx Settings (cleaned copy 
 - **Line stop for a 1-line, 1-source material** (user 29-Nov-2026, RMJUB167 'covered here' while the line stopped 01-Dec): `allocate_lines`
   skips it (pooled = exact); `build_new_mrp` now fills its stop with the `line_run_days` pooled rule (first day projected stock < 0 AND the
   line needs it), so MRP by Line 'Short from', MRP Daily line rows (red) and line run days use the same day.
+- **SAP GR already in MB52 = not in transit** (user 29-Nov-2026 '5 A'; 20-Nov invoice 81117083, 3,600 front 312 + 3,600 back 333 counted
+  twice): `gr_in_stock` (src/02) = the ONE calculation use of PPC GR. A pending PPC In_Transit line is left out when PPC GR has the same
+  invoice (`GR_INV_HEADS`: Invoice Number / Invoice No / Invoice / Reference) + the line's Final RM Code or RM Code, net qty > 0 ('H' = minus),
+  Posting Date on / before the MB52 date (`file_data_date` of the MB52 source, else BASE DATE) AND the material has NO PPC count (main table
+  'Physical Count Qty_BOM' number). A counted material keeps the line (its receipts come only from PPC In_Transit 'GR. Date'). Called by
+  `ppc_it_rows` (1_MRP + every MIS-In-Transit reader) and `read_ppc_in_transit` (2_WSA column T) - one rule. One NOTE lists the lines
+  (`gr_double_note`). No invoice column on GR = WARNING, check not done.
 - **Broken MRP.xlsx** (user 29-Nov-2026): found but not a readable Excel file = `stop_run` (`_mrp_readable`, rule 8); was 'no MRP.xlsx' + MIS plan only.
 
 ## Open points (ask the user; remove when answered)
-- GR posted in SAP (PPC GR) while PPC / MIS In_Transit still shows it pending = counted twice (20-Nov-2026: invoice 81117083,
-  3,600 front 312 + 3,600 back 333, AtA 20-Nov). User 29-Nov-2026: 'yes, drop'. NOT built: conflicts with 'PPC GR = reference only', and
-  a count-rolled material gets its receipts from PPC In_Transit GR. Date only, so dropping would lose the receipt (counted 0 times). Asked: A / B.
+- Count-rolled material with SAP GR posted BEFORE its count date + line still pending = in the count AND in transit. Not in 5 A; ask.
 - SPEED (user, 12-Nov-2026: "The script is too slow"): 68-74 s on the real files (step 1 11-13 / aligned WSA 17-20 / step 2 39-43); no single
   hotspot (30 saves + 28 loads in step 2, `make_daily_material_status` ~1/3). Real gains need (a) dropping outputs / sheets the user does not
   open, or (b) a calc / presentation split. Asked which outputs they open daily + the 'Timing:' line from their PC (not answered).

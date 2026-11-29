@@ -299,6 +299,71 @@ def _ppc_nodate_txt(desc, inv, q, miss=None):
     try: q_=f"{float(q):,.0f}"
     except Exception: q_=str(q)
     return f"{' '.join(str(desc or '').split())[:40]} inv {inv} qty {q_}"+(f" (no {' / '.join(miss)})" if miss else '')
+GR_DOUBLE=[None]   # (user 29-Nov-2026 '5 A') PPC In_Transit lines left out because SAP GR is already in the MB52 stock: list of texts
+_GR_IDX=[None]
+GR_INV_HEADS=('invoice number','invoice no','invoice no.','invoice','reference','ref. doc. no.','reference document')
+def _inv_key(v):
+    """Invoice number for matching: no spaces, upper case, no trailing '.0' (81117083.0 = 81117083)."""
+    s_=re.sub(r'\s+','',str(v if v is not None else '')).upper()
+    return s_[:-2] if s_.endswith('.0') and s_[:-2].isdigit() else s_
+def _gr_double_index():
+    """PPC GR sheet -> {(invoice, SAP material): (net qty, last posting date)} + the materials with a PPC count (main table).
+       The ONE use of the GR sheet in a calculation (user 29-Nov-2026 '5 A'); else GR stays reference only."""
+    if _GR_IDX[0] is not None: return _GR_IDX[0]
+    idx={}; cnt=set(); inv_col=None
+    try:
+        w=wb_ro(PPC_SRC[0]) if PPC_SRC[0] else None
+        n_=next((n for n in w.sheetnames if n.strip().lower()=='gr'),None) if w else None
+        rows=list(w[n_].iter_rows(values_only=True)) if n_ else []
+    except Exception as ex_: stop_run('reading SAP GR for the double-count check (PPC GR)',ex_,file=PPC_SRC[0],sheet='GR')
+    if rows:
+        hl=[' '.join(str(x or '').split()).lower() for x in rows[0]]
+        inv_col=next((hl.index(h) for h in GR_INV_HEADS if h in hl),None)
+        iM=hl.index('material') if 'material' in hl else None; iD=hl.index('posting date') if 'posting date' in hl else None
+        iQ=hl.index('qty in unit of entry') if 'qty in unit of entry' in hl else None; iH=hl.index('debit/credit ind') if 'debit/credit ind' in hl else None
+        if inv_col is None or None in (iM,iD,iQ):
+            print(f"WARNING: PPC GR sheet has no invoice column ({' / '.join(GR_INV_HEADS)}) - the SAP GR double-count check is NOT done this run",flush=True)
+        else:
+            for r in rows[1:]:
+                if not r or len(r)<=max(inv_col,iM,iD,iQ): continue
+                k_=(_inv_key(r[inv_col]),str(r[iM] or '').strip().upper()); q_=_num_cell(r[iQ]); d_=r[iD]
+                if not k_[0] or not k_[1] or not q_: continue
+                try: d_=pd.Timestamp(d_).normalize() if d_ not in (None,'') else None
+                except Exception: d_=None
+                q_=abs(q_)*(-1.0 if iH is not None and str(r[iH] or '').strip().upper()=='H' else 1.0)
+                o_=idx.get(k_,(0.0,None)); idx[k_]=(o_[0]+q_,max([x for x in (o_[1],d_) if x is not None],default=None))
+        try:
+            cr=list(_count_main_table(w).iter_rows(values_only=True)) if (w and 'Count' in w.sheetnames) else []
+            h1=next((i for i,r in enumerate(cr) if r and str(r[0] or '').strip()=='Material'),None)
+            if h1 is not None:
+                hc=[' '.join(str(x or '').split()).lower() for x in cr[h1]]
+                iq=hc.index('physical count qty_bom') if 'physical count qty_bom' in hc else None
+                for r in cr[h1+1:]:
+                    if r and r[0] not in (None,'') and iq is not None and iq<len(r) and isinstance(r[iq],(int,float)) and not isinstance(r[iq],bool):
+                        cnt.add(str(r[0]).strip().upper())
+        except Exception as ex_: stop_run('reading the PPC Count for the double-count check',ex_,file=PPC_SRC[0],sheet='Count')
+    try: mb_=file_data_date(USER_MB52[0]) if USER_MB52[0] else None
+    except NameError: mb_=None
+    _GR_IDX[0]=(idx,cnt,mb_ or base_d0()); return _GR_IDX[0]
+def gr_in_stock(invoice, codes):
+    """Option A (user 29-Nov-2026): a pending PPC In_Transit line whose invoice + material is already posted in SAP (PPC GR, net qty > 0,
+       Posting Date on / before the MB52 date) is IN the MB52 stock -> counted twice -> left out of in transit. ONLY for a material
+       whose stock is MB52 (no PPC count): a counted material gets its receipts from PPC In_Transit 'GR. Date' only, so the line stays.
+       ONE rule for 1_MRP (`ppc_it_rows`) and 2_WSA (`read_ppc_in_transit`). Returns the text for the NOTE, or None = keep the line."""
+    if not PPC_SRC[0] or not _inv_key(invoice): return None
+    idx,cnt,mb_=_gr_double_index()
+    if not idx: return None
+    cs=[str(c).strip().upper() for c in codes if c and str(c).strip()]
+    for c in cs:
+        q_,d_=idx.get((_inv_key(invoice),c),(0.0,None))
+        if q_<=0 or d_ is None or d_>mb_: continue
+        if any(c2 in cnt for c2 in cs): return None             # counted material: the receipt is not in its stock yet - keep
+        return f"invoice {invoice} {c} (SAP GR {q_:,.0f} on {d_:%d-%b})"
+    return None
+def gr_double_note():
+    """One NOTE (run summary) with the lines left out by `gr_in_stock`."""
+    if GR_DOUBLE[0]: print(f"NOTE: {len(GR_DOUBLE[0])} PPC In_Transit line(s) left out of in transit - SAP GR already posted, so the MB52 stock holds them (user 29-Nov-2026 '5 A'): "
+                           +'; '.join(GR_DOUBLE[0][:10])+(' ...' if len(GR_DOUBLE[0])>10 else ''),flush=True)
 def ppc_it_rows(mis_rows):
     """User, 21-Nov-2026: "Script find in transit from PPC only. Ignore mis in transit". Every reader of the MIS 'In Transit' sheet
        (1_MRP projection, ALERT, dashboards, email, Check, In Transit Status, glass split by BL#) gets the rows of your PPC
@@ -332,7 +397,7 @@ def ppc_it_rows(mis_rows):
     ix=lambda *ns: next((hn.index(n) for n in ns if n in hn),None)
     iA2,iA,iQ,iFQ,iG,iE=ix('final ata2'),ix('final ata'),ix('final pending qty.','final pending qty'),ix('final qty.'),ix('ppc grn'),ix('revised eta port')
     out=[tuple(hdr)]
-    iDs,iInv=ix('description'),ix('invoice number'); nod_=[]
+    iDs,iInv=ix('description'),ix('invoice number'); nod_=[]; iFC,iRC=ix('final rm code'),ix('rm code')
     iETD,iEB,iHB,iMB=ix('etd'),ix('eta as per booking'),ix('hblno.','hbl no.','hbl'),ix('mbl'); has_=_ppc_it_has(iETD,iE,iEB,iHB,iMB,iA)
     for r in raw[hi+1:]:
         r=list(r)+[None]*max(0,len(hdr)-len(r))
@@ -349,10 +414,15 @@ def ppc_it_rows(mis_rows):
         if iQ is not None and (_num_cell(r[iQ]) or 0)>0:                       # pending: needs ETD + ETA + BL# + Final AtA (user, 21-Nov-2026)
             if mi_ or (d_ is None and iA is not None):
                 nod_.append(_ppc_nodate_txt(g_(iDs),g_(iInv),r[iQ],mi_ or ['arrival date'])); continue
+            gx_=gr_in_stock(g_(iInv),[g_(i_) for i_ in (iFC,iRC)])        # SAP GR already in MB52 = counted twice (user 29-Nov-2026 '5 A')
+            if gx_:
+                if GR_DOUBLE[0] is None: GR_DOUBLE[0]=[]
+                GR_DOUBLE[0].append(gx_); continue
         out.append(tuple(r))
     if not PPC_IT_NOTE[0]:
         PPC_IT_NOTE[0]=True
         print(f"IN TRANSIT = {os.path.basename(p_)} sheet {sn} ONLY ({len(out)-1} lines; MIS In Transit is not used - user, 21-Nov-2026)",flush=True)
+        gr_double_note()
         if nod_: print(f"NOTE: {len(nod_)} PPC In_Transit line(s) with a pending qty are NOT counted as in transit - a line needs ETD + ETA + BL# + Final AtA "
                        "(user, 21-Nov-2026): "+'; '.join(nod_[:10])+(' ...' if len(nod_)>10 else ''),flush=True)
     return out

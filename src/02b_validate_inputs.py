@@ -43,7 +43,7 @@ INPUT_SPEC=[
  dict(file='PPC',sheet=('PO',),use='info',need=False,row='Material',
       cols=('Purchasing Document','Item','Material','Still to be delivered (qty)'),num=('Still to be delivered (qty)',)),
  dict(file='PPC',sheet=('GR',),use='info',need=False,row='Material',
-      cols=('Material','Posting Date','Qty in unit of entry'),num=('Qty in unit of entry',),date=('Posting Date',)),
+      cols=('Material','Posting Date','Qty in unit of entry','Invoice Number|Invoice No|Invoice|Reference'),num=('Qty in unit of entry',),date=('Posting Date',)),
  dict(file='PPC',sheet=('Pending GR',),use='info',need=False,row='PO.No',
       cols=('Date Pending GR','PO.No','Supplier Name','Invoice No','Invoice Qty'),num=('Invoice Qty',),date=('Date Pending GR',)),
  dict(file='MRP',sheet=('Settings',),use='calc',need=True,settings=True,cols=()),
