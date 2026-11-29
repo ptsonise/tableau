@@ -411,7 +411,7 @@ table{width:100%;border-collapse:collapse}th{font-weight:400;color:var(--mu);fon
 .cl{display:flex;gap:10px;flex-wrap:wrap;font-size:12px;color:var(--mu);margin:4px 0 12px}.cl i{display:inline-block;width:12px;height:12px;border-radius:4px;vertical-align:-2px;margin-right:4px}
 .dl .ev{cursor:pointer}.ico.po{background:#6a4fc7!important;color:#fff!important;font-size:11px;font-weight:700}.ico.pr{background:#9aa3ae!important;color:#fff!important;font-size:11px;font-weight:700}.ppx{color:#6a4fc7}.ico.sbt{background:#3b7dd8!important;color:#fff!important}.ico.trg.sbt u{border-bottom-color:#fff!important}
 .dch .lg,.dtb h4{margin:0}.dtb{margin-top:8px}.dch{margin-top:0}
-.rv .lede{color:var(--mu);font:17px/1.35 var(--sf);margin:16px 0 4px}.rv h2{font:700 25px/1.2 var(--sf);margin:30px 0 2px;padding-top:12px;border-top:1px solid var(--tx)}.rv h2+.sfx{color:var(--mu);font-size:14px;margin:0 0 4px}.rv .qa{border-bottom:1px solid var(--line);padding:16px 0 14px}.rv .qa .kk{display:flex;gap:8px;align-items:center}.rv .qa .kk i{font-style:normal;font-size:11.5px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;padding:2px 7px;border-radius:3px;color:#fff}.rv .q{font:600 21px/1.25 var(--sf);margin:0 0 8px}.rv .a{font:17px/1.4 var(--sf);margin:0 0 6px}.rv ul{margin:4px 0 0 18px;padding:0;font-size:14.5px;line-height:1.45}.rv li{margin:3px 0}
+.rv .lede{color:var(--mu);font:17px/1.35 var(--sf);margin:16px 0 6px}.rv .lg{display:flex;flex-wrap:wrap;align-items:center;gap:4px 6px;font-size:13.5px;margin:0 0 10px}.rv .lg i,.rv .gr i{display:inline-block;width:10px;height:10px;border-radius:50%;margin-left:6px}.rv .lg i:first-child{margin-left:0}.rv .lg span{color:var(--mu);flex-basis:100%}.rv .gl{border:1px solid var(--line);border-radius:8px;padding:6px 12px 10px;margin:6px 0 8px}.rv .gl h3{font:700 17px/1.3 var(--sf);margin:6px 0 2px}.rv .gs{color:#C9372C;font-size:12px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;margin:10px 0 2px}.rv .gr{display:flex;gap:8px;align-items:center;color:var(--tx);text-decoration:none;font-size:14.5px;line-height:1.3;padding:5px 0;border-bottom:1px solid var(--line)}.rv .gr i{flex:0 0 10px;margin:0}.rv .gr span{flex:1}.rv .gr b{color:var(--mu);font-weight:600;font-size:13px}.rv h2{font:700 25px/1.2 var(--sf);margin:30px 0 2px;padding-top:12px;border-top:1px solid var(--tx)}.rv h2+.sfx{color:var(--mu);font-size:14px;margin:0 0 4px}.rv .qa{border-bottom:1px solid var(--line);padding:12px 0;scroll-margin-top:120px}.rv .qa summary{list-style:none;cursor:pointer}.rv .qa summary::-webkit-details-marker{display:none}.rv .qa .kk{display:flex;gap:8px;align-items:center;font-size:13px;color:var(--mu)}.rv .qa .kk i{font-style:normal;font-size:11.5px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;padding:2px 7px;border-radius:3px;color:#fff}.rv .kk .n{margin-left:auto;font-weight:600}.rv .qa summary .q:after{content:' \25BE';color:var(--mu);font-size:15px}.rv .qa[open] summary .q:after{content:' \25B4'}.rv .q{font:600 20px/1.25 var(--sf);margin:6px 0 6px}.rv .a{font:16.5px/1.4 var(--sf);margin:2px 0 8px}.rv .pl{font:700 11px var(--ss,inherit);letter-spacing:.05em;text-transform:uppercase;color:var(--mu);margin-right:6px}.rv .its{display:flex;flex-direction:column;gap:6px}.rv .it{border-left:3px solid var(--line);padding:4px 0 4px 10px;font-size:14px;line-height:1.4}.rv .qa.red .it{border-left-color:#E8B4AF}.rv .qa.amber .it{border-left-color:#EBCB9F}.rv .it .nm{font-weight:700;font-size:15px;display:flex;flex-wrap:wrap;gap:4px 8px;align-items:center}.rv .it .dl{color:var(--tx);margin-top:1px}.rv .fl{font-size:11px;font-weight:700;color:#C9372C;border:1px solid #C9372C;border-radius:3px;padding:0 5px;letter-spacing:.02em}.rv .nw{white-space:nowrap}.rv .ch{display:inline-block;background:var(--line);border-radius:10px;padding:0 7px;margin:2px 4px 0 0;font-size:12.5px;max-width:100%;overflow-wrap:anywhere}
 </style></head><body><div class="pg">
 <div class="tt"><div class="mast"><h1>Material Daily Update</h1><span class="ins"><i></i>__D0__</span></div><div class="tabs" id="tabs"></div></div><p class="sub" id="sub"></p>
 <div id="sumv" style="display:none"><div class="pn" id="w21"></div></div>
@@ -487,7 +487,7 @@ function show(i){const r=R[i];CUR=i;const L=lead(r),stt=stl(r);
  <div><div class="n${r.dw!=null&&r.dw<7?' r':''}">${f1(r.dw)}</div><div class="tn">Days of cover (+ next arrival only)</div><div class="xg">${r.ar.length?q0(r.ar[0][1]):0} ${r.u} next arrival</div></div></div>
  <div class="sg">${sg}</div></div>
  <div class="pills">${[['ov','Overview'],['tk','Arrival'],['wk','Weeks'],['rv','Review']].map(t=>`<button class="pill${t[0]==TAB?' on':''}" onclick="TAB='${t[0]}';show(${i})">${t[1]}</button>`).join('')}</div><div class="sec">`;
- if(TAB=='rv'){const sb=r.sb?(r.rv||[]).filter(x=>x.includes(r.sb)):[],ot=(r.rv||[]).filter(x=>!sb.includes(x));   // substitute first (user 29-Nov-2026: "EPE 420 ... substitution material")
+ if(TAB=='rv'){const sb=r.sb?(r.rv||[]).filter(x=>x.includes("'it sbl'")):[],ot=(r.rv||[]).filter(x=>!sb.includes(x));   // substitute first (user 29-Nov-2026: "EPE 420 ... substitution material")
   const sc=r.sb?(sb.length?sb.join(''):`<div class="qa"><div class="kk">Substitute</div><p class="q">Covered by substitute</p><p class="a">${r.n}: ${r.sb}</p></div>`):'';
   h+=`<div class="rv"><h3>Review</h3><p class="sfx" style="color:var(--mu);font-size:14px;margin:0 0 4px">Every question and risk call-out of the Review tab that names ${r.n} - same line, same numbers${r.sb?'; substitute first':''}.</p>${r.rv==null?'<div class="empty">Review not built - see 7_Summary.</div>':(sc+ot.join(''))||'<div class="empty">No Review question or risk call-out names this material today.</div>'}</div>`}
  if(TAB=='ov'){
@@ -1367,27 +1367,64 @@ def review_panel_html(rows, d0, out_dir):
         (f"{len(od)} raw material(s) have PPC In_Transit quantity with a passed arrival date, not yet in SAP stock:" if od else 'None: no arrival date has passed without stock.'),
         ([_rv_it(r,f"{nm(r)}: {r['ovd']:,.0f} {r.get('uom') or ''} overdue; Pending GRN {pg(r) if pg(r)!='-' else 'none'}") for r in od]),'amber' if od else 'ok')
     RK=_review_risks(rm_,t0,D,nm,fd,per,arr)
-    # ---------- tab (5_Web look: red kicker = manager / risk, serif question, planner answer as the standfirst)
+    # ---------- tab (user 29-Nov-2026 "Review in 5_Web is difficult to read": 'At a glance' list on top, one folding card per question
+    #            (red open), each line = material name in bold + one detail per line + red flags; same words, same numbers)
     RN=[('sop','S&amp;OP Manager','Can we commit the plan? - raw materials only'),('pm','Production Manager','Will the line stop? - all materials (RM, PM, CS)'),('scm','Supply Chain Manager','Is supply recovering? - raw materials only')]
     CL={'red':('#C9372C','At risk'),'amber':('#B7650B','Watch'),'ok':('#1E8449','OK')}
-    def qa(kick,q,lead,items,tag):
-        li=''.join(f"<li>{E(x_)}</li>" for x_ in items); c_,t_=CL[tag]
-        return (f"<div class=qa><div class=kk>{kick}<i style='background:{c_}'>{t_}</i></div><p class=q>{E(q)}</p><p class=a>{lead}</p>"+(f"<ul>{li}</ul>" if li else '')+"</div>")
-    body=[f"<p class=lede>Three managers challenge {E(os.path.basename(st_path))}; the planner answers from the same numbers "
-          f"(BOM Material Dashboard - Weekly + RM Issues). 3 questions each. Base date {t0:%d-%b-%Y}.</p>"]
+    def line(x_, sb_=False):                                           # one answer line -> name / detail lines / flags (text unchanged)
+        t_=str(x_); fl=[]
+        for pat_ in (r'\s+-\s+(AT RISK, stock zero [^;]+?)$',r'\s+-\s+(ARRIVES AFTER THE STOCK-OUT)(?=\s+-|$)',r'\s+(\(at risk\))$'):
+            m_=re.search(pat_,t_)
+            if m_: fl.insert(0,m_.group(1).strip('()').replace(', ',' · ')); t_=t_[:m_.start()]+t_[m_.end():]
+        m_=re.match(r'([^:]{1,80}?):\s(.*)$',t_,re.S); nm_,rest=(m_.group(1),m_.group(2)) if m_ else ('',t_)
+        parts=[]; cur=''; dep=0                                        # break at '; ' before a new label (lower-case word / POL / WSA row ...), never inside ( )
+        for seg_ in re.split(r'(; )',rest):
+            if seg_=='; ' : cur+=seg_; continue
+            if cur.endswith('; ') and dep==0 and re.match(r'[a-z]|POL |POD |STATUS |ES Status|WSA row|Pending GRN|Then ',seg_): parts.append(cur[:-2]); cur=''
+            cur+=seg_; dep+=seg_.count('(')-seg_.count(')')
+        if cur: parts.append(cur)
+        def chips(p_):
+            if ' | ' not in p_: return '; '.join(f"<span class=nw>{E(w_)}</span>" if len(w_)<=40 else E(w_) for w_ in p_.split('; ')) if ' → ' in p_ else E(p_)   # keep a short date window on one line
+            m2=re.match(r'(.*?(?:on the way|next arrival):\s)(.*)$',p_,re.S); h_,b_=(m2.group(1),m2.group(2)) if m2 else ('',p_)
+            return E(h_)+''.join(f"<span class=ch>{E(c_)}</span>" for c_ in b_.split(' | '))
+        fh=''.join(f"<span class=fl>{E(f_)}</span>" for f_ in fl)
+        return (f"<div class='it{' sbl' if sb_ else ''}'>"+(f"<div class=nm>{E(nm_)}{fh}</div>" if nm_ else (f"<div class=nm>{fh}</div>" if fh else ''))
+                +''.join(f"<div class=dl>{chips(p_)}</div>" for p_ in parts)+"</div>")
+    cards=[]; TOC=[]
+    def qa(kick,q,lead,items,tag,anc=None,sec=None):
+        c_,t_=CL[tag]; n_=len(items)
+        if anc: TOC.append((sec,anc,q,tag,n_))
+        li=''.join(line(x_) for x_ in items)
+        return (f"<details class='qa {tag}'"+(f" id={anc}" if anc else '')+(' open' if tag=='red' or not anc else '')
+                +f"><summary><div class=kk><i style='background:{c_}'>{t_}</i>{kick}"+(f"<b class=n>{n_} item{'s' if n_!=1 else ''}</b>" if n_ else '')
+                +f"</div><p class=q>{E(q)}</p></summary><p class=a>{lead}</p>"+(f"<div class=its>{li}</div>" if li else '')+"</details>")
+    k_n=0
     for sec_,blk_ in RK:
-        body.append(f"<h2>{E(sec_[0])}</h2><p class=sfx>{E(sec_[1])}</p>")
-        body+=[qa(E(sec_[0]),q,E(lead),items,tag) for q,lead,items,tag in blk_]
+        cards.append(f"<h2>{E(sec_[0])}</h2><p class=sfx>{E(sec_[1])}</p>")
+        for q,lead,items,tag in blk_:
+            k_n+=1; cards.append(qa('',q,E(lead),items,tag,f"rvq{k_n}",E(sec_[0])))
     for k_,t1,t2 in RN:
-        body.append(f"<h2>{t1}</h2><p class=sfx>{t2}</p>")
-        body+=[qa(f"{t1} · Q{i_}",q,'<b>Planner:</b> '+E(lead),items,tag) for i_,(q,lead,items,tag) in enumerate(QA[k_],1)]
+        cards.append(f"<h2>{t1}</h2><p class=sfx>{t2}</p>")
+        for i_,(q,lead,items,tag) in enumerate(QA[k_],1):
+            k_n+=1; cards.append(qa(f"Q{i_}",q,'<span class=pl>Planner</span>'+E(lead),items,tag,f"rvq{k_n}",t1))
+    nr={t_:sum(1 for x_ in TOC if x_[3]==t_) for t_ in CL}
+    gl=[]; ls_=None
+    for sec,anc,q,tag,n_ in TOC:
+        if sec!=ls_: gl.append(f"<div class=gs>{sec}</div>"); ls_=sec
+        gl.append(f"<a class=gr href='#{anc}' onclick=\"var d=document.getElementById('{anc}');if(d)d.open=true\"><i style='background:{CL[tag][0]}'></i><span>{E(q)}</span><b>{n_ or ''}</b></a>")
+    body=[f"<p class=lede>Three managers check {E(os.path.basename(st_path))} with 3 questions each; the planner answers from the same numbers "
+          f"(BOM Material Dashboard - Weekly + RM Issues). Base date {t0:%d-%b-%Y}.</p>"
+          f"<p class=lg><i style='background:{CL['red'][0]}'></i>At risk {nr['red']}<i style='background:{CL['amber'][0]}'></i>Watch {nr['amber']}"
+          f"<i style='background:{CL['ok'][0]}'></i>OK {nr['ok']}<span>Red cards are open; tap any card to open or close it.</span></p>"
+          f"<div class=gl><h3>At a glance</h3>{''.join(gl)}</div>"]+cards
     PM={}                                                              # material page: each line goes to its own material(s)
     def put(kick,q,items,tag,xp=()):
         atr_=tag=='red' and any('AT RISK' in x_ for x_ in items)       # block red because of AT RISK lines -> a line without it = Watch
         for x_ in list(items)+[_rv_it(r_,t_) for r_,t_ in xp]:
             t_=tag if not atr_ or 'AT RISK' in x_ else 'amber'
             for r_ in getattr(x_,'rs',[]):
-                PM.setdefault(id(r_),[]).append(qa(kick,q,E(x_),[],t_))
+                sb_=bool(r_.get('subcov')) and str(r_['subcov']) in str(x_)
+                PM.setdefault(id(r_),[]).append(qa(kick,q,line(x_,sb_),[],t_))
     for sec_,blk_ in RK:
         for q,lead,items,tag in blk_: put(E(sec_[0]),q,items,tag)
     for k_,t1,t2 in RN:

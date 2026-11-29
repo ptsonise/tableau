@@ -443,6 +443,7 @@ columns, RM Issues). Rule-based, offline. Separate file because 4_Status = exact
   No line = 'No Review question or risk call-out names this material today.' Presentation only, no new number.
   Substitute first (user 29-Nov-2026: "EPE 420 ... substitution material"): the line that carries the material's `subcov` text goes to the top; a
   material with a substitute but no such line (not critical) gets a 'Covered by substitute' card with the same `subcov` text (= Overview Details).
+- **Layout** (user 29-Nov-2026: "Review in 5_Web is difficult to read"): intro + colour legend (At risk / Watch / OK counts) + 'At a glance' box (one row per card: status dot, question, item count, tap = jump + open). Each question = a folding card (`<details>`, red open, Watch / OK closed; header = status chip, Q#, 'N items'). Each answer line (`line()` in `review_panel_html`) = material name bold + flags as red tags ('AT RISK · stock zero ..', 'ARRIVES AFTER THE STOCK-OUT', 'at risk') + one detail per line (break at '; ' before a lower-case label / POL / POD / STATUS / WSA row / Pending GRN / Then, never inside brackets) + arrival lists ('|') as chips. Same words and numbers as before (checked word by word). Material page Review pill uses the same line; substitute line = class `sbl`.
 - Every answer lists EVERY material and every customer (user 28-Nov-2026: no '+N more on 4_Status', no '...'; e.g. the Subanci glass 356 was hidden). REVIEW_* numbers = DEFAULT. Old 8_Review files deleted.
 
 ## Numbers register (added 21-Nov-2026; enforced by `check_rules.py`)
