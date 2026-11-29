@@ -325,18 +325,19 @@ def _web_hue(rgb):
     if hh<255: return 'b'
     return 'p'
 def web_style_mrp(path, specs):
-    """1_MRP sheets 1-5 (ALERT, Material Status, ETD alert, Action List, ALERT (formulas)) in the 5_Web Summary tab look (user 27-Nov-2026:
-       "design sheet 1 to sheet 5 of 1_MRP like 5_Web summary tab style"): same palette / fonts as `_dms_weekly_style` (Segoe UI, white page,
-       no grid, light grey row lines, one coloured group band over the table, muted grey header with a group-colour underline, red bold
-       numbers, status chips = light red / grey, purple / blue text families). specs = {sheet: (header row, band row or None, title rows)}.
+    """1_MRP sheets 1-5 (ALERT, Material Status, ETD alert, Action List, ALERT (formulas)) in the 5_Web look (user 27-Nov-2026 "design sheet 1
+       to sheet 5 of 1_MRP like 5_Web summary tab style"; news-app look like the new 5_Web, user 29-Nov-2026 "Make the 1_MRP sheets match the new
+       5_Web look"): white page, no grid, red tab; title = Georgia serif in the 5_Web red; group band = white with the group name as a red
+       label over a black rule (= the 5_Web section rule / red kicker); header = muted grey bold over a black underline; Item name in Georgia
+       bold (= the card title); light grey row lines; status chips = light red / grey; purple / blue text families as before.
+       specs = {sheet: (header row, band row or None, title rows)}.
        Presentation only: values, formulas, rows, columns, number formats, merges, filters and print setup are not changed."""
-    from openpyxl.styles import Border, Side, GradientFill
+    from openpyxl.styles import Border, Side
     wb=post_wb(path)
-    WINK='15191A'; WMUT='6B7370'; WLINE='E4E7E4'; WRED='C9372C'; WPO='6A4FC7'; WSUB='2F6FC6'; FN='Segoe UI'
+    WINK='0D0D0D'; WMUT='5C5C5C'; WLINE='DCDCDC'; WRED='C9372C'; WACC='E3120B'; WPO='6A4FC7'; WSUB='2F6FC6'; FN='Segoe UI'; FS='Georgia'   # = 5_Web --tx --mu --line --red
     FAM={'r':'C9372C','o':'F5A623','g':'1E8A3C','b':'3B9FD8','p':'6A4FC7','k':WINK,'n':'9AA29D'}
     TXT={'r':WRED,'o':'9A6A12','g':'1E8A3C','b':WSUB,'p':WPO,'k':WINK,'n':WMUT}
-    KEY=(('STORE','b'),('PRODUCTION','g'),('COVER','g'),('WAREHOUSE','p'),('SUPPLY','p'),('TRANSIT LEAD','r'),('SHORTAGE','r'),('BELOW','o'),('INVENTORY','o'),('QUALITY','g'))
-    line=Side(style='thin',color=WLINE); gap=Side(style='medium',color='FFFFFF')
+    line=Side(style='thin',color=WLINE); rule=Side(style='medium',color=WINK); sep=Side(style='thin',color=WLINE)
     def rgb_of(cell):
         f=cell.fill
         return str(f.fgColor.rgb or '')[-6:].upper() if (f is not None and f.fill_type=='solid' and isinstance(f.fgColor.rgb,str)) else ''
@@ -346,38 +347,31 @@ def web_style_mrp(path, specs):
     for name,(hr,band,titles) in specs.items():
         if name not in wb.sheetnames: continue
         ws=wb[name]; last=ws.max_column; nc=range(1,last+1)
-        ws.sheet_view.showGridLines=False; ws.sheet_properties.tabColor='7DC242'
+        ws.sheet_view.showGridLines=False; ws.sheet_properties.tabColor=WACC
         end=hr
         while end<ws.max_row and any(ws.cell(end+1,c).value is not None for c in (1,2,3)): end+=1      # table = rows until the first empty row
-        grp={}                                                    # column -> group family (from the band row, running right)
-        cur=('k','')
-        for c in nc:
-            if band:
-                t=str(ws.cell(band,c).value or '').strip()
-                if t:
-                    fam=next((f_ for k_,f_ in KEY if k_ in t.upper()),None) or _web_hue(rgb_of(ws.cell(band,c)))
-                    cur=(fam,t)
-                grp[c]=cur
-            else: grp[c]=('b','')
-        if band:                                                  # band row: one coloured title per group (merged cells kept)
+        if band:                                                  # band row: white, group name = red label over a black rule, thin grey line between groups (merged cells kept)
             for c in nc:
-                x=ws.cell(band,c); fam,t=grp[c]; dark=(fam=='k')
-                x.font=Font(name=FN,size=10,bold=True,color='FFFFFF')
-                x.fill=GradientFill(type='linear',degree=0,stop=('3B9FD8','7DC242')) if dark else PatternFill('solid',fgColor=FAM[fam])
-                x.alignment=Alignment(horizontal='center',vertical='center',wrap_text=False); x.border=Border(left=gap,right=gap)
+                x=ws.cell(band,c); new_=c==1 or str(x.value or '').strip()!=''
+                x.font=Font(name=FN,size=10,bold=True,color=WACC); x.fill=PatternFill('solid',fgColor='FFFFFF')
+                x.alignment=Alignment(horizontal='center',vertical='center',wrap_text=False); x.border=Border(top=rule,left=sep if new_ else None)
             ws.row_dimensions[band].height=24
-        for c in nc:                                              # header row: muted grey bold 9 pt on white, group-colour underline
-            x=ws.cell(hr,c); fam=grp[c][0]
+        for c in nc:                                              # header row: muted grey bold 9 pt on white, black underline
+            x=ws.cell(hr,c)
             x.font=Font(name=FN,size=9,bold=True,color=WMUT); x.fill=PatternFill('solid',fgColor='FFFFFF')
             x.alignment=Alignment(horizontal='center',vertical='center',wrap_text=True)
-            x.border=Border(bottom=Side(style='medium',color=FAM['b'] if fam=='k' else FAM[fam]))
+            x.border=Border(bottom=rule)
         for r_ in titles:                                         # title / info lines above the header (ETD alert, Action List)
             for c in nc:
                 x=ws.cell(r_,c)
                 if x.value is None and not x.fill.fill_type: continue
                 x.fill=PatternFill('solid',fgColor='FFFFFF')
-                x.font=Font(name=FN,size=14 if r_==titles[0] else 9,bold=(r_==titles[0]),color=WINK if r_==titles[0] else WMUT)
+                x.font=Font(name=FS,size=16,bold=True,color=WACC) if r_==titles[0] else Font(name=FN,size=9,color=WMUT)
         heads={c:str(ws.cell(hr,c).value or '').strip() for c in nc}
+        from openpyxl.utils import get_column_letter
+        for c in nc:                                              # Georgia is ~15 % wider than Segoe UI: widen the name column so a name keeps its line count
+            if heads[c] in ('Item name','Component description'):
+                cd_=ws.column_dimensions[get_column_letter(c)]; cd_.width=round((cd_.width or 8.43)*1.15,1)
         for r_ in range(hr+1,end+1):
             for c in nc:
                 x=ws.cell(r_,c); v=x.value; fl=rgb_of(x); fc=font_of(x)
@@ -388,9 +382,10 @@ def web_style_mrp(path, specs):
                     rr_,gg_,bb_=(int(fl[i:i+2],16) for i in (0,2,4))
                     if rr_+gg_+bb_<735:                           # a status chip (tints are lighter than this and go white)
                         fm=_web_hue(fl); fill,col=('F6C4C4',WRED) if fm=='r' else ('E9EDE9',TXT.get(fam_f,'26302A') if fam_f not in ('k','n') else '26302A'); bold=True; chip=True
-                if heads[c] in ('Item name','Component description'): bold=True
+                fn_=FN
+                if heads[c] in ('Item name','Component description'): bold=True; fn_=FS        # serif material name = the 5_Web card title
                 elif fam_f=='n' and not chip: col=WMUT
-                x.font=Font(name=FN,size=sz,bold=bold,color=col); x.fill=PatternFill('solid',fgColor=fill); x.border=Border(bottom=line)
+                x.font=Font(name=fn_,size=sz,bold=bold,color=col); x.fill=PatternFill('solid',fgColor=fill); x.border=Border(bottom=line)
                 x.alignment=Alignment(horizontal=x.alignment.horizontal,vertical='center',wrap_text=x.alignment.wrap_text)
         for r_ in range(end+1,ws.max_row+1):                      # boxes / notes under the table (Material Status): same fonts + web colours
             for c in nc:
