@@ -329,7 +329,7 @@ def _xl_cell_text(v, fmt):
         return f'{v:{"," if "," in sec_ else ""}.{dec}f}'
     return str(v).strip()
 def _xl_styles(z):
-    """fillId -> background hex, fontId -> (font colour hex, bold) from styles.xml (the script's fast read-only load skips them)."""
+    """fillId -> background hex, fontId -> (font colour hex, bold, size pt, serif) from styles.xml (the script's fast read-only load skips them)."""
     import xml.etree.ElementTree as _ET
     ns='{http://schemas.openxmlformats.org/spreadsheetml/2006/main}'
     try: root=_ET.fromstring(z.read('xl/styles.xml'))
@@ -342,37 +342,59 @@ def _xl_styles(z):
         pf=f_.find(ns+'patternFill'); fills.append(rgb(pf.find(ns+'fgColor')) if pf is not None and pf.get('patternType')=='solid' else None)
     fonts=[]
     for f_ in (root.find(ns+'fonts') or []):
-        b_=f_.find(ns+'b'); fonts.append((rgb(f_.find(ns+'color')),b_ is not None and b_.get('val','1') not in ('0','false')))
+        b_=f_.find(ns+'b'); sz_=f_.find(ns+'sz'); nm_=f_.find(ns+'name')
+        try: sz=float(sz_.get('val')) if sz_ is not None else 11.0
+        except Exception: sz=11.0
+        fonts.append((rgb(f_.find(ns+'color')),b_ is not None and b_.get('val','1') not in ('0','false'),sz,
+                      bool(nm_ is not None and re.search('georgia|times|serif|cambria',str(nm_.get('val')),re.I))))
     return fills,fonts
-def _xl_hidden(z, part):
-    """Hidden columns (1-based set) and hidden rows of one sheet, from its XML (what Excel does not show is not shown on the web either)."""
+def _xl_layout(z, part):
+    """The sheet as Excel lays it out, from its XML: hidden columns (1-based) / rows, column widths (characters), custom row heights (pt),
+       frozen pane (columns, rows), merged cells. The web viewer copies it (what Excel does not show is hidden there too)."""
+    L=dict(hc=set(),hr=set(),w={},dw=8.43,ht={},px=0,py=0,mg=[])
     try: x_=z.read(part)
-    except Exception: return set(),set()
-    hc=set()
+    except Exception: return L
+    m_=re.search(rb'<sheetFormatPr\b([^>]*)>',x_)
+    if m_:
+        d_=re.search(rb'defaultColWidth="([\d.]+)"',m_.group(1)); b_=re.search(rb'baseColWidth="([\d.]+)"',m_.group(1))
+        L['dw']=float(d_.group(1)) if d_ else (float(b_.group(1))+0.43 if b_ else 8.43)
     for a_ in re.findall(rb'<col\b([^>]*)/?>',x_):
-        if re.search(rb'\bhidden="(1|true)"',a_):
-            lo=re.search(rb'\bmin="(\d+)"',a_); hi=re.search(rb'\bmax="(\d+)"',a_)
-            if lo and hi: hc.update(range(int(lo.group(1)),min(int(hi.group(1)),16384)+1))
-    hr=set()
+        lo=re.search(rb'\bmin="(\d+)"',a_); hi=re.search(rb'\bmax="(\d+)"',a_); wd=re.search(rb'\bwidth="([\d.]+)"',a_)
+        if not (lo and hi): continue
+        for c_ in range(int(lo.group(1)),min(int(hi.group(1)),400)+1):
+            if wd: L['w'][c_]=float(wd.group(1))
+            if re.search(rb'\bhidden="(1|true)"',a_): L['hc'].add(c_)
     for a_ in re.findall(rb'<row\b([^>]*)>',x_):
-        if re.search(rb'\bhidden="(1|true)"',a_):
-            r_=re.search(rb'\br="(\d+)"',a_)
-            if r_: hr.add(int(r_.group(1)))
-    return hc,hr
+        r_=re.search(rb'\br="(\d+)"',a_)
+        if not r_: continue
+        if re.search(rb'\bhidden="(1|true)"',a_): L['hr'].add(int(r_.group(1)))
+        h_=re.search(rb'\bht="([\d.]+)"',a_)
+        if h_ and re.search(rb'customHeight="(1|true)"',a_): L['ht'][int(r_.group(1))]=float(h_.group(1))
+    p_=re.search(rb'<pane\b([^>]*)>',x_)
+    if p_ and re.search(rb'state="frozen',p_.group(1)):
+        xs=re.search(rb'xSplit="([\d.]+)"',p_.group(1)); ys=re.search(rb'ySplit="([\d.]+)"',p_.group(1))
+        L['px']=int(float(xs.group(1))) if xs else 0; L['py']=int(float(ys.group(1))) if ys else 0
+    from openpyxl.utils.cell import range_boundaries as _rb
+    for ref_ in re.findall(rb'<mergeCell\b[^>]*ref="([A-Z]+\d+:[A-Z]+\d+)"',x_):
+        try:
+            c1,r1,c2,r2=_rb(ref_.decode())
+            if c2>c1 or r2>r1: L['mg'].append((r1,c1,c2,r2))
+        except Exception as _e_: _swallow(0,_e_)
+    return L
 def _xl_read(path):
-    """Every VISIBLE sheet of one output as the web table data: header row found by the most text cells in the first 12 rows, the row
-       above it = group band (red labels), rows above that = info lines; cell text as Excel shows it, cell fill / font colour / bold kept.
-       A formula with no stored value = 'fx' until `_xl_fill` puts in the value of the calculated copy. Presentation only."""
+    """Every VISIBLE sheet of one output as Excel shows it: cell text from the number format (`_xl_cell_text`), fill / font colour / bold /
+       size / wrap / alignment, plus the sheet layout (`_xl_layout`). A formula with no stored value = 'fx' until `_xl_fill` puts in the value
+       of the calculated copy. Presentation only."""
     import zipfile as _zp
     with warnings.catch_warnings():
         warnings.simplefilter('ignore')
         wv=load_workbook(path,read_only=True,data_only=True); wf=load_workbook(path,read_only=True)
-    z=_zp.ZipFile(path); fills,fonts=_xl_styles(z); xfs=getattr(wv,'_cell_styles',None) or []
+    z=_zp.ZipFile(path); fills,fonts=_xl_styles(z); xfs=getattr(wv,'_cell_styles',None) or []; als=getattr(wv,'_alignments',None) or []
     pal={}; out=[]
     try:
         for ws in wv.worksheets:
             if getattr(ws,'sheet_state','visible')!='visible': continue
-            hc,hrow=_xl_hidden(z,getattr(ws,'_worksheet_path',''))
+            lay=_xl_layout(z,getattr(ws,'_worksheet_path',''))
             fr=wf[ws.title].iter_rows(values_only=True)
             raw=[]; fx=[]
             for i_,row in enumerate(ws.iter_rows(),1):
@@ -380,20 +402,22 @@ def _xl_read(path):
                 cells=[]
                 for j_,c in enumerate(row):
                     v=c.value; isf=False
-                    if v is None and j_<len(f_) and isinstance(f_[j_],str) and f_[j_].startswith('='): v='\u0192x'; isf=True
+                    if v is None and j_<len(f_) and isinstance(f_[j_],str) and f_[j_].startswith('='): v='ƒx'; isf=True
                     if v is None or v=='': cells.append(None); continue
-                    t=_xl_cell_text(v,getattr(c,'number_format',None)); si=0
+                    num=isinstance(v,(int,float)) and not isinstance(v,bool)
+                    st=(None,None,False,11.0,False,False,None)
                     try:
                         xf=xfs[c._style_id] if getattr(c,'_style_id',None) is not None else None
                         if xf is not None:
-                            bg=fills[xf.fillId] if xf.fillId<len(fills) else None; fc,b=fonts[xf.fontId] if xf.fontId<len(fonts) else (None,False)
-                            key=(bg if bg!='FFFFFF' else None,fc if fc!='000000' else None,bool(b))
-                            if key!=(None,None,False): si=pal.setdefault(key,len(pal)+1)
-                    except Exception: si=0
-                    cells.append([t,si,isinstance(v,(int,float)) and not isinstance(v,bool),getattr(c,'number_format',None)])
+                            bg=fills[xf.fillId] if xf.fillId<len(fills) else None; fc,b,sz,sf=fonts[xf.fontId] if xf.fontId<len(fonts) else (None,False,11.0,False)
+                            al=als[xf.alignmentId] if xf.alignmentId<len(als) else None
+                            st=(bg if bg!='FFFFFF' else None,fc if fc!='000000' else None,bool(b),sz,sf,bool(al is not None and al.wrapText),
+                                (al.horizontal if al is not None and al.horizontal in ('center','right','left','centerContinuous') else None))
+                    except Exception as _e_: _swallow(0,_e_)
+                    cells.append([_xl_cell_text(v,getattr(c,'number_format',None)),st,num,getattr(c,'number_format',None)])
                     if isf: fx.append((i_,j_,cells[-1]))
                 raw.append((i_,cells))
-            out.append(dict(n=ws.title,raw=raw,fx=fx,hc=hc,hrow=hrow))
+            out.append(dict(n=ws.title,raw=raw,fx=fx,lay=lay))
     finally:
         for w_ in (wv,wf):
             try: w_.close()
@@ -421,45 +445,41 @@ def _xl_fill(read, alt):
         try: wa.close()
         except Exception as _e_: _swallow(0,_e_)
 def _xl_sheets(read, pal):
-    """The read sheets -> web table data (header row, band, info lines, rows; hidden rows / columns flagged)."""
+    """The read sheets -> data of the Excel-style viewer: every row up to the last filled one (hidden rows = negative row number), cells =
+       text or [text, style index]; column widths in px; custom row heights in px; frozen pane from the file, else the header row (most text
+       cells in the first 12 rows) frozen; merged cells; hidden columns. Style = [fill, font colour, bold, size pt, serif, wrap, align, number]."""
     sheets=[]; nfx=0
     for sh in read:
+        lay=sh['lay']; nfx+=len(sh['fx'])
         raw=[(i_,[None if (x_ is None or x_[0]=='') else x_ for x_ in cs]) for i_,cs in sh['raw']]
-        raw=[(i_,cs) for i_,cs in raw if any(x_ is not None for x_ in cs)]
-        hc,hrow,fx=sh['hc'],sh['hrow'],len(sh['fx']); nfx+=fx
-        if not raw: sheets.append(dict(n=sh['n'],h=[],hn=0,g=None,inf=[],r=[],na=[],nc=0,hx=[],nhr=0,fx=fx)); continue
-        keep=list(range(max(max((j_ for j_,x_ in enumerate(cs) if x_ is not None),default=-1) for _,cs in raw)+1))
-        vis=[j_ for j_ in keep if (j_+1) not in hc] or keep
-        txt=lambda cs:[cs[j_][0] if j_<len(cs) and cs[j_] is not None else '' for j_ in keep]
-        best=-1; hix=-1
-        for k_,(rn_,cs) in enumerate(raw[:12]):
-            if rn_ in hrow: continue
-            ns_=sum(1 for j_ in vis if j_<len(cs) and cs[j_] is not None and not cs[j_][2])
-            if ns_>=2 and ns_>best: best=ns_; hix=k_
-        if hix>=0 and len(vis)>1 and best<max(2,0.2*len(vis)) and len(raw)>3: hix=-1
-        band=None; inf=[]
-        if hix>0:
-            b_=raw[hix-1][1]; nb=sum(1 for j_ in vis if j_<len(b_) and b_[j_] is not None)
-            pre=raw[:hix]
-            if nb>=3 and not any(b_[j_][2] for j_ in vis if j_<len(b_) and b_[j_] is not None): band=txt(b_); pre=raw[:hix-1]   # band = text labels only (a totals row stays an info line)
-            inf=[' \u00b7 '.join(x_ for x_ in txt(cs) if x_) for rn_,cs in pre if rn_ not in hrow]
-        body=raw[hix+1:] if hix>=0 else raw
-        na=[]
-        for j_ in keep:
-            nn=sum(1 for _,cs in body if j_<len(cs) and cs[j_] is not None and cs[j_][2]); ne=sum(1 for _,cs in body if j_<len(cs) and cs[j_] is not None)
-            if ne and nn>=0.6*ne: na.append(j_)
+        last=max((k_ for k_,(_,cs) in enumerate(raw) if any(x_ is not None for x_ in cs)),default=-1); raw=raw[:last+1]
+        nc=max((max((j_ for j_,x_ in enumerate(cs) if x_ is not None),default=-1) for _,cs in raw),default=-1)+1
+        mg=[m_ for m_ in lay['mg'] if m_[0]<=len(raw)]
+        nc=max([nc]+[min(m_[2],nc+10) for m_ in mg if m_[1]<=nc])
+        py,px=lay['py'],lay['px']
+        if not py and not px:                                   # no frozen pane in the file: freeze the header row (the row with the most text cells)
+            best=1; hn=0
+            for i_,cs in raw[:12]:
+                if i_ in lay['hr']: continue
+                n_=sum(1 for x_ in cs if x_ is not None and not x_[2])
+                if n_>best: best=n_; hn=i_
+            py=hn
         def enc(cs):
             o=[]
-            for j_ in keep:
-                x_=cs[j_] if j_<len(cs) else None
-                o.append('' if x_ is None else (x_[0] if not x_[1] else [x_[0],x_[1]]))
+            for x_ in cs[:nc]:
+                if x_ is None: o.append(''); continue
+                st=x_[1]; key=(st[0],st[1],st[2],st[3] if st[3]!=11.0 else None,st[4],st[5],st[6],x_[2])
+                if key==(None,None,False,None,False,False,None,False): o.append(x_[0])
+                else: o.append([x_[0],pal.setdefault(key,len(pal)+1)])
             while o and o[-1]=='': o.pop()
             return o
-        sheets.append(dict(n=sh['n'],h=txt(raw[hix][1]) if hix>=0 else [],hn=raw[hix][0] if hix>=0 else 0,g=band,inf=[x_ for x_ in inf if x_],
-                           r=[[(-rn if rn in hrow else rn)]+enc(cs) for rn,cs in body],na=na,nc=len(keep),hx=[j_ for j_ in keep if (j_+1) in hc],
-                           nhr=sum(1 for rn,_ in body if rn in hrow),fx=fx))
+        wpx=lambda c_: int(round(lay['w'].get(c_,lay['dw'])*7.5+5))         # Excel width (characters) -> px (7.5: phones have no narrow Calibri)
+        sheets.append(dict(n=sh['n'],r=[[(-i_ if i_ in lay['hr'] else i_)]+enc(cs) for i_,cs in raw],nc=nc,
+                           w=[wpx(c_) for c_ in range(1,nc+1)],ht={str(k_):int(round(v_*4/3)) for k_,v_ in lay['ht'].items() if k_<=len(raw) and abs(v_-15)>0.5},
+                           fx=min(px,nc),fy=py,mg=[[r1,c1,c2,r2] for r1,c1,c2,r2 in mg if c1<=nc],hx=sorted(c_-1 for c_ in lay['hc'] if c_<=nc),
+                           nhr=sum(1 for i_,_ in raw if i_ in lay['hr']),fxn=len(sh['fx'])))
     P=[None]*(len(pal)+1)
-    for (bg,fc,b),i_ in pal.items(): P[i_]=[bg or '',fc or '',1 if b else 0]
+    for (bg,fc,b,sz,sf,wr,al,num),i_ in pal.items(): P[i_]=[bg or '',fc or '',1 if b else 0,sz or 0,1 if sf else 0,1 if wr else 0,al or '',1 if num else 0]
     return sheets,P,nfx
 def web_reports(files):
     """[(kind, path)] of the finished Excel outputs -> the 5_Web 'Reports' data: one entry per file = name, title, file, sheet names
@@ -488,7 +508,7 @@ def web_reports(files):
             try: _xl_fill(reads[p_][0],alt.get(p_)); sh,P,nfx=_xl_sheets(*reads[p_])
             except Exception as ex_: print(f'NOTE: 5_Web Reports: {os.path.basename(p_)} not read ({type(ex_).__name__}: {ex_})',flush=True); continue
             z_=_b64.b64encode(_gz.compress(_j.dumps(dict(s=sh,p=P),separators=(',',':'),ensure_ascii=False).encode('utf-8'),6)).decode('ascii')
-            res.append(dict(k=k_,n=OUT_NAME[k_],t=WEB_RPT_TITLE.get(k_,''),f=os.path.basename(p_),ns=[s_['n'] for s_ in sh],nr=[len(s_['r']) for s_ in sh],fx=nfx,z=z_))
+            res.append(dict(k=k_,n=OUT_NAME[k_],t=WEB_RPT_TITLE.get(k_,''),f=os.path.basename(p_),ns=[s_['n'] for s_ in sh],nr=[sum(1 for r_ in s_['r'] if len(r_)>1) for s_ in sh],fx=nfx,z=z_))
     finally:
         if job.get('td'): _sh.rmtree(job['td'],ignore_errors=True)
     print(f"  5_Web Reports: {', '.join(x_['n']+' ('+str(len(x_['ns']))+' sheets)' for x_ in res)} inside the page, {sum(len(x_['z']) for x_ in res)/1e6:.1f} MB packed, {time.time()-t0_:.0f} s"
@@ -651,15 +671,21 @@ table{width:100%;border-collapse:collapse}th{font-weight:400;color:var(--mu);fon
 .mt2{width:46px;height:46px;border-radius:6px;background:#f0f0f0;display:flex;align-items:center;justify-content:center;flex:none}.mt2 svg{width:28px;height:28px;stroke:var(--tx);stroke-width:1.6}.mt2 svg .rd{stroke:var(--red)}
 .rpc{border-bottom:1px solid var(--line);padding:18px 0 16px;cursor:pointer}.rpc:active{background:var(--c2)}.rpi{height:150px;display:flex;align-items:center;justify-content:center;gap:20px;margin-bottom:14px;overflow:hidden}.rpi span{font:700 104px/1 var(--sf);color:var(--tx)}.rpi svg{width:96px;height:96px;fill:none;stroke:var(--tx);stroke-width:1.1}.rpi svg .rd{stroke:var(--red);stroke-width:2.2}
 .rpi-mrp{background:#f6dcd8}.rpi-wsa{background:#dbe5ee}.rpi-inb{background:#e0ead9}.rpi-dms{background:#f0e5d2}.sf3{color:var(--mu);font:17px/1.35 var(--sf);margin:6px 0 10px}.rpmeta{display:flex;justify-content:space-between;align-items:center;gap:10px;color:var(--mu);font-size:15px;flex-wrap:wrap}
-.rpsw{display:flex;gap:20px;margin:16px 0 6px;overflow-x:auto;scrollbar-width:none}.rpsw button{flex:none;border:0;background:none;padding:2px 0 3px;font:700 13px Inter,"Segoe UI",sans-serif;letter-spacing:.02em;color:var(--mu);border-bottom:2px solid transparent;cursor:pointer}.rpsw button.on{color:var(--red);border-bottom-color:var(--red)}
-#rph .hl{font-size:clamp(27px,7vw,36px);margin:2px 0 8px}#rph .sf{font-size:16.5px;color:var(--mu);margin:0 0 10px}.sw{display:inline-flex;gap:6px;align-items:center;color:var(--tx);cursor:pointer}.sw input{width:17px;height:17px;accent-color:var(--red)}
-.rpt{--w:min(calc(100vw - 32px),1600px);width:var(--w);margin:8px 0 0 calc(50% - var(--w)/2);overflow:auto;max-height:calc(100vh - 150px);border-top:2px solid var(--tx)}
-.rpt table{border-collapse:separate;border-spacing:0;font:13px/1.35 Inter,"Segoe UI",sans-serif;min-width:100%}.rpt th,.rpt td{padding:6px 10px;border-bottom:1px solid var(--line);white-space:nowrap;text-align:left;vertical-align:top;background:#fff}
-.rpt thead{position:sticky;top:0;z-index:3}.rpt thead th{color:var(--mu);font-weight:700;font-size:11.5px;white-space:normal;min-width:64px;max-width:220px;vertical-align:bottom}.rpt tr.hd th{border-bottom:1.5px solid var(--tx)}.rpt th .hc{display:-webkit-box;-webkit-line-clamp:4;-webkit-box-orient:vertical;overflow:hidden}.rpt tr.gb th{position:relative;height:22px;border-bottom:0;padding:0;min-width:0;background:transparent}.rpt thead{background:#fff}.rpt tr.gb span{position:absolute;z-index:5;left:10px;bottom:2px;color:var(--red);font-size:11px;letter-spacing:.05em;text-transform:uppercase;white-space:nowrap}
-.rpt .rn{position:sticky;left:0;z-index:2;width:40px;min-width:40px;max-width:40px;color:#9a9a9a;font-size:11px;font-weight:500;text-align:right;padding:7px 6px 6px 0}.rpt thead .rn{z-index:4}.rpt .c1{position:sticky;left:40px;z-index:1;box-shadow:inset -1px 0 0 var(--line);white-space:normal;min-width:110px;max-width:min(44vw,300px)}.rpt thead .c1{z-index:4}
-.rpt .r{text-align:right;font-variant-numeric:tabular-nums}.rpt .w{white-space:normal;min-width:260px;max-width:440px}.rpt .nmc{font:600 13.5px/1.3 var(--sf)}.rpt .fx{color:#9a9a9a;font-style:italic}.rpt tr.hid td{background:#f6f6f6!important;color:#8a8a8a!important}.rpt tbody tr:hover td{background-color:#fafafa}
-.nav.n6 button{font-size:clamp(10px,2.75vw,14px);padding:8px 0 6px}.nav.n6 svg{width:24px;height:24px}.mast h1{font-size:clamp(19px,5.3vw,32px)}.mast .ins{padding:3px 9px;font-size:12.5px}.inf2 summary{cursor:pointer;color:var(--tx);font-size:14px;font-weight:600;margin:-4px 0 8px}.inf2 p{margin:0 0 10px}
-.more{display:block;width:100%;margin:12px 0;padding:12px;border:1px solid var(--tx);background:#fff;border-radius:999px;font:600 15px Inter,"Segoe UI",sans-serif;cursor:pointer}
+.xv{position:fixed;inset:0;z-index:35;background:#fff;display:none;flex-direction:column;height:100vh;height:100dvh}.xv.on{display:flex}
+.xb{display:flex;align-items:center;gap:2px;padding:calc(env(safe-area-inset-top,0px) + 6px) 6px 6px;border-bottom:1px solid #d4d4d4}.xsp{flex:1}
+.xi{flex:none;width:40px;height:40px;border:0;background:none;border-radius:50%;color:var(--tx);cursor:pointer;display:flex;align-items:center;justify-content:center;font:600 24px/1 Inter,"Segoe UI",sans-serif;padding:0}.xi svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}.xi.on{color:var(--red);background:#fdecea}
+#xrp{min-width:0;flex:0 1 auto;border:0;font:700 21px var(--sf);color:var(--red);padding:0 20px 0 4px;-webkit-appearance:none;appearance:none;background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23e3120b' stroke-width='3' stroke-linecap='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E") right center/13px no-repeat;cursor:pointer}
+.xs{padding:6px 8px;border-bottom:1px solid #d4d4d4}.xs input{width:100%;font:16px Inter,"Segoe UI",sans-serif;padding:8px 12px;border:1px solid #c8c8c8;border-radius:8px;outline:none}
+.xf{display:flex;border-bottom:1px solid #d4d4d4;min-height:32px;font:14px/1.35 Calibri,Carlito,"Segoe UI",-apple-system,sans-serif;cursor:pointer}#xfr{flex:none;width:62px;display:flex;align-items:center;justify-content:center;border-right:1px solid #d4d4d4;color:#444;font-weight:700;font-size:13px}#xfr:empty:before{content:'fx';font-style:italic;color:#999;font-weight:400}
+#xfc{flex:1;min-width:0;padding:6px 10px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.xf.op #xfc{white-space:pre-wrap;max-height:35vh;overflow:auto}
+.xg{flex:1;overflow:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;background:#fff}.xmsg{padding:20px;color:var(--mu);font:16px var(--sf)}
+.xg table{border-collapse:separate;border-spacing:0;table-layout:fixed;font-family:Calibri,Carlito,"Segoe UI",-apple-system,sans-serif;color:#000;line-height:1.2}
+.xg td,.xg th{border-right:1px solid #e1e1e1;border-bottom:1px solid #e1e1e1;padding:0 .2em;white-space:nowrap;overflow:hidden;background:#fff;vertical-align:bottom;text-align:left;font-weight:400}.xg td.wr{white-space:normal;vertical-align:top}.xg td.fx{color:#999;font-style:italic}
+.xg .xr{position:sticky;left:0;z-index:3;background:#f2f2f2;color:#666;text-align:center;font-size:.82em}.xg tr.fr>*{position:sticky;z-index:4}.xg .kf{position:sticky;z-index:2}.xg tr.fr>.kf{z-index:6}.xg tr.fr>.xr{z-index:8}
+.xg tr.xl>th{position:sticky;top:0;z-index:5;background:#f2f2f2;color:#666;text-align:center;font-size:.82em}.xg tr.xl>.kf{z-index:7}.xg tr.xl>.xr{z-index:9}
+.xg tr.fb>*{border-bottom:2px solid #a6a6a6}.xg .kl{border-right:2px solid #a6a6a6}.xg tr.hid>*{background:#f5f5f5!important;color:#9a9a9a!important}.xg td.sel{outline:2px solid #1e7145;outline-offset:-2px}
+.xt{display:flex;overflow-x:auto;scrollbar-width:none;border-top:1px solid #d4d4d4;background:#f2f2f2;padding-bottom:env(safe-area-inset-bottom,0px)}.xt::-webkit-scrollbar{display:none}.xt button{flex:none;border:0;border-right:1px solid #dcdcdc;border-top:3px solid transparent;background:none;padding:10px 14px 12px;font:600 13.5px Inter,"Segoe UI",sans-serif;color:#555;white-space:nowrap;cursor:pointer}.xt button.on{background:#fff;color:var(--red);border-top-color:var(--red)}
+.nav.n6 button{font-size:clamp(10px,2.75vw,14px);padding:8px 0 6px}.nav.n6 svg{width:24px;height:24px}.mast h1{font-size:clamp(19px,5.3vw,32px)}.mast .ins{padding:3px 9px;font-size:12.5px}
 .rv .lede{color:var(--mu);font:17px/1.35 var(--sf);margin:16px 0 6px}.rv .lg{display:flex;flex-wrap:wrap;align-items:center;gap:4px 6px;font-size:13.5px;margin:0 0 10px}.rv .lg i,.rv .gr i{display:inline-block;width:10px;height:10px;border-radius:50%;margin-left:6px}.rv .lg i:first-child{margin-left:0}.rv .lg span{color:var(--mu);flex-basis:100%}.rv .gl{border:1px solid var(--line);border-radius:8px;padding:6px 12px 10px;margin:6px 0 8px}.rv .gl h3{font:700 17px/1.3 var(--sf);margin:6px 0 2px}.rv .gs{color:#C9372C;font-size:12px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;margin:10px 0 2px}.rv .gr{display:flex;gap:8px;align-items:center;color:var(--tx);text-decoration:none;font-size:14.5px;line-height:1.3;padding:5px 0;border-bottom:1px solid var(--line)}.rv .gr i{flex:0 0 10px;margin:0}.rv .gr span{flex:1}.rv .gr b{color:var(--mu);font-weight:600;font-size:13px}.rv h2{font:700 25px/1.2 var(--sf);margin:30px 0 2px;padding-top:12px;border-top:1px solid var(--tx)}.rv h2+.sfx{color:var(--mu);font-size:14px;margin:0 0 4px}.rv .qa{border-bottom:1px solid var(--line);padding:12px 0;scroll-margin-top:120px}.rv .qa summary{list-style:none;cursor:pointer}.rv .qa summary::-webkit-details-marker{display:none}.rv .qa .kk{display:flex;gap:8px;align-items:center;font-size:13px;color:var(--mu)}.rv .qa .kk i{font-style:normal;font-size:11.5px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;padding:2px 7px;border-radius:3px;color:#fff}.rv .kk .n{margin-left:auto;font-weight:600}.rv .qa summary .q:after{content:' \25BE';color:var(--mu);font-size:15px}.rv .qa[open] summary .q:after{content:' \25B4'}.rv .q{font:600 20px/1.25 var(--sf);margin:6px 0 6px}.rv .a{font:16.5px/1.4 var(--sf);margin:2px 0 8px}.rv .pl{font:700 11px var(--ss,inherit);letter-spacing:.05em;text-transform:uppercase;color:var(--mu);margin-right:6px}.rv .its{display:flex;flex-direction:column;gap:6px}.rv .it{border-left:3px solid var(--line);padding:4px 0 4px 10px;font-size:14px;line-height:1.4}.rv .qa.red .it{border-left-color:#E8B4AF}.rv .qa.amber .it{border-left-color:#EBCB9F}.rv .it .nm{font-weight:700;font-size:15px;display:flex;flex-wrap:wrap;gap:4px 8px;align-items:center}.rv .it .dl{color:var(--tx);margin-top:1px}.rv .fl{font-size:11px;font-weight:700;color:#C9372C;border:1px solid #C9372C;border-radius:3px;padding:0 5px;letter-spacing:.02em}.rv .nw{white-space:nowrap}.rv .ch{display:inline-block;background:var(--line);border-radius:10px;padding:0 7px;margin:2px 4px 0 0;font-size:12.5px;max-width:100%;overflow-wrap:anywhere}
 </style></head><body><div class="pg">
 <div class="tt"><div class="mast"><button class="hb" id="hb" aria-label="Menu" title="Menu"><svg viewBox="0 0 24 24"><path d="M3 6.5h18M3 12h18M3 17.5h18"/></svg></button><h1>Material Daily Update</h1><span class="ins"><i></i>__D0__</span></div><div class="tabs" id="tabs"></div></div><p class="sub" id="sub"></p>
@@ -667,9 +693,10 @@ table{width:100%;border-collapse:collapse}th{font-weight:400;color:var(--mu);fon
 <div id="calv" style="display:none"><div class="card" style="margin-top:12px"><div class="cl"><span><i style="background:#eef0ee"></i>no stock-zero</span><span><i style="background:#c9372c"></i>at least one RM material at stock zero</span><span><i style="background:#3b7dd8"></i>RM own stock zero, covered by its substitute</span><span><i style="background:#9aa39d"></i>PM / CS stock zero: listed below, day not coloured</span><span><u style="display:inline-block;border-left:5px solid transparent;border-right:5px solid transparent;border-bottom:8px solid #F5A623"></u> PPC arrival that day</span><span>tap a day to see the materials</span></div><div id="cal"></div></div><div id="cald"></div></div>
 <div id="wkv" style="display:none"><div class="card" style="margin-top:12px"><div class="cl"><span><i style="background:#eef0ee"></i>no stock-zero</span><span><i style="background:#c9372c"></i>an RM material at stock zero</span><span><i style="background:#3b7dd8"></i>RM covered by a substitute</span><span><i style="background:#9aa39d"></i>PM / CS stock zero (listed, day not coloured)</span><span><u style="display:inline-block;border-left:5px solid transparent;border-right:5px solid transparent;border-bottom:8px solid #F5A623"></u> PPC arrival</span><span>tap a week to open it</span></div></div><div id="wkd"></div></div>
 <div id="rvv" class="rv" style="display:none">__REVIEW__</div>
-<div id="rplv" style="display:none"></div><div id="rph" style="display:none"></div><input id="q" placeholder="Search material" aria-label="Search"><div id="out"></div><div id="rpv" style="display:none"><div class="rpt" id="rpt"></div><div id="rpm"></div></div></div>
+<div id="rplv" style="display:none"></div><input id="q" placeholder="Search material" aria-label="Search"><div id="out"></div></div>
 <div class="fade"></div><div class="nav" id="nav"></div><button class="top" id="top" aria-label="Back to top" title="Back to top">&#8593;</button>
 <div class="ov" id="ov"><div class="shw" id="sh"></div></div>
+<div class="xv" id="xv"><div class="xb"><button class="xi" id="xx" aria-label="Back" title="Back"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button><select id="xrp" aria-label="Report"></select><span class="xsp"></span><button class="xi" id="xsb" aria-label="Search this sheet" title="Search this sheet"><svg viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5L21 21"/></svg></button><button class="xi" id="xhd" aria-label="Show hidden rows and columns" title="Show hidden rows and columns"><svg viewBox="0 0 24 24"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg></button><button class="xi" id="xzm" aria-label="Zoom out" title="Zoom out">&minus;</button><button class="xi" id="xzp" aria-label="Zoom in" title="Zoom in">+</button></div><div class="xs" id="xsr" style="display:none"><input id="xq" placeholder="Search this sheet" aria-label="Search this sheet"></div><div class="xf" id="xf"><span id="xfr"></span><span id="xfc"></span></div><div class="xg" id="xg"></div><div class="xt" id="xtb"></div></div>
 <div class="mn" id="mn"><div class="mnw"><div class="mnh"><button class="cb" id="mnx" aria-label="Back">&#8249;</button><b>Menu</b><button class="mnp" id="mnt">Today</button></div><input id="mq" placeholder="Search a report, sheet or material" aria-label="Search the menu"><div id="mnl"></div></div></div>
 __RZ__<script>
 const D=__DATA__,M=D.meta,R=D.rows,$=s=>document.querySelector(s);R.forEach(r=>r.g=["RM","PM","CS"][r.g]||"");
@@ -778,44 +805,79 @@ window.fitP=()=>{};(function(){const P=$('#w21'),fit=window.fitP=()=>{if(!P.offs
  P.onclick=e=>{const t=e.target.closest('tr[data-j]');if(t){TAB='ov';show(+t.dataset.j);$('#ov').scrollTop=0}}})();
 $('#sub').textContent=`All ${R.length} materials (BOM Material Dashboard order) · ${R.filter(r=>r.il).length} need action: stock will not last until a new order could arrive · base date ${M.d0t}`;
 const nl=R.filter(r=>r.k==0).length;
-const RP=D.rp||[],RD={};let CR=0,CS=0,RQ='',RLIM=200,RHID=false;
+const RP=D.rp||[],RD={};let CR=0,CS=0;
 const IC={rpl:'<path d="M4 4h16v16H4z"/><path d="M4 9h16M4 14h16M10 9v11"/>',all:'<path d="M5 4h14v16H5z"/><path d="M8 8h8M8 12h8M8 16h5"/>',sum:'<path d="M4 5h16v14H4z"/><path d="M4 10h16M10 10v9"/>',cal:'<path d="M4 6h16v14H4z"/><path d="M4 10h16M8 3v5M16 3v5"/>',wk:'<path d="M5 19V9M10 19V5M15 19v-8M20 19v-12"/>',rev:'<path d="M4 5h16v11H9l-5 4z"/><path d="M8 9h8M8 12h5"/>'};
 const TB=[['all','All',R.length],['lt','Runs out',nl],['low','Low cover',R.filter(r=>r.il&&r.k!=0).length],['sum','Summary',''],['cal','Calendar',''],['wk','Weeks',''],['rev','Review','']].concat(RP.length?[['rpl','Reports',RP.length]]:[]);
 const BN=[['all','Today'],['sum','Summary'],['cal','Calendar'],['wk','Weeks'],['rev','Review']].concat(RP.length?[['rpl','Reports']]:[]);
-function view(f){F=f;const rp=F=='rp',pl=F=='rpl',T=rp?RP[CR].ns.map((n,i)=>['@'+i,xe(n),'']):TB;
- $('#tabs').innerHTML=T.map(c=>`<button class="${(rp?c[0]=='@'+CS:c[0]==F)?'on':''}" data-f="${c[0]}">${c[1]}${c[2]!==''?' <small>'+c[2]+'</small>':''}</button>`).join('');const on_=$('#tabs .on');if(on_)on_.scrollIntoView({inline:'center',block:'nearest'});
- $('#nav').classList.toggle('n6',BN.length>5);$('#nav').innerHTML=BN.map(c=>`<button class="${c[0]==F||(c[0]=='all'&&(F=='lt'||F=='low'))||(c[0]=='rpl'&&rp)?'on':''}" data-f="${c[0]}"><svg viewBox="0 0 24 24">${IC[c[0]]}</svg>${c[1]}</button>`).join('');
- const sv=F=='sum',cv=F=='cal',wv=F=='wk',rv=F=='rev';$('#sumv').style.display=sv?'block':'none';$('#calv').style.display=cv?'block':'none';$('#wkv').style.display=wv?'block':'none';$('#rvv').style.display=rv?'block':'none';$('#out').style.display=(sv||cv||wv||rv||rp||pl)?'none':'';$('#q').style.display=(sv||rv||pl)?'none':'';$('#sub').style.display=(rv||rp||pl)?'none':'';
- $('#rplv').style.display=pl?'':'none';$('#rph').style.display=rp?'':'none';$('#rpv').style.display=rp?'':'none';$('#q').placeholder=rp?'Search this sheet':'Search material';$('#q').value=rp?RQ:Q;
- if(sv)window.fitP();else if(cv)calDraw();else if(wv)wkDraw();else if(pl)rplDraw();else if(rp)rpDraw();else if(!rv)draw()}
+function view(f){F=f;const pl=F=='rpl';
+ $('#tabs').innerHTML=TB.map(c=>`<button class="${c[0]==F?'on':''}" data-f="${c[0]}">${c[1]}${c[2]!==''?' <small>'+c[2]+'</small>':''}</button>`).join('');const on_=$('#tabs .on');if(on_)on_.scrollIntoView({inline:'center',block:'nearest'});
+ $('#nav').classList.toggle('n6',BN.length>5);$('#nav').innerHTML=BN.map(c=>`<button class="${c[0]==F||(c[0]=='all'&&(F=='lt'||F=='low'))?'on':''}" data-f="${c[0]}"><svg viewBox="0 0 24 24">${IC[c[0]]}</svg>${c[1]}</button>`).join('');
+ const sv=F=='sum',cv=F=='cal',wv=F=='wk',rv=F=='rev';$('#sumv').style.display=sv?'block':'none';$('#calv').style.display=cv?'block':'none';$('#wkv').style.display=wv?'block':'none';$('#rvv').style.display=rv?'block':'none';$('#out').style.display=(sv||cv||wv||rv||pl)?'none':'';$('#q').style.display=(sv||rv||pl)?'none':'';$('#sub').style.display=(rv||pl)?'none':'';
+ $('#rplv').style.display=pl?'':'none';
+ if(sv)window.fitP();else if(cv)calDraw();else if(wv)wkDraw();else if(pl)rplDraw();else if(!rv)draw()}
 const xe=v=>String(v==null?'':v).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'})[c]);
 const CHV='<svg class="chv" viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg>',RPIC='<svg viewBox="0 0 24 24"><path d="M5 3h10l4 4v14H5z"/><path d="M15 3v4h4"/><path class="rd" d="M8 11h8M8 14.5h8M8 18h5"/></svg>';
 const colL=j=>{let s='';j++;while(j>0){const m=(j-1)%26;s=String.fromCharCode(65+m)+s;j=Math.floor((j-1)/26)}return s};
 async function rpLoad(i){if(RD[i])return RD[i];const b=atob(document.getElementById('rz'+i).textContent.trim()),u=new Uint8Array(b.length);for(let k=0;k<b.length;k++)u[k]=b.charCodeAt(k);
  const t=await new Response(new Blob([u]).stream().pipeThrough(new DecompressionStream('gzip'))).text();return RD[i]=JSON.parse(t)}
-function openRp(i,s){CR=i;CS=s||0;RQ='';RLIM=200;view('rp');scrollTo(0,0)}
 function rplDraw(){$('#rplv').innerHTML=`<p class="sub">Today's ${RP.length} Excel outputs, inside this page: every visible sheet, the values as they are in the file. Tap a report.</p>`+RP.map((p,i)=>`<article class="rpc" data-i="${i}"><div class="rpi rpi-${p.k}"><span>${xe(p.n.split('_')[0])}</span>${RPIC}</div><div class="kk">${xe(p.n)}</div><div class="nm">${xe(p.t)}</div><p class="sf3">${p.ns.slice(0,5).map(xe).join(' · ')}${p.ns.length>5?' · +'+(p.ns.length-5)+' more':''}</p><div class="rpmeta"><span>${p.ns.length} sheets · ${xe(p.f)}</span>${CHV}</div></article>`).join('');
  $('#rplv').querySelectorAll('.rpc').forEach(a=>a.onclick=()=>openRp(+a.dataset.i,0))}
-async function rpDraw(){const p=RP[CR],c0=CR,s0=CS;
- $('#rph').innerHTML=`<div class="rpsw">${RP.map((x,i)=>`<button class="${i==CR?'on':''}" data-r="${i}">${xe(x.n)}</button>`).join('')}</div><div class="kk">${xe(p.n)} · sheet ${CS+1} of ${p.ns.length}</div><h2 class="hl">${xe(p.ns[CS])}</h2><div id="rpx"></div>`;
- $('#rph').querySelectorAll('.rpsw button').forEach(b=>b.onclick=()=>openRp(+b.dataset.r,0));
- let d;try{if(!RD[CR])$('#rpt').innerHTML='<p class="sub">Opening '+xe(p.n)+' …</p>';d=await rpLoad(CR)}catch(e){$('#rpt').innerHTML='<p class="sub">This browser cannot open the packed sheets (it needs a browser from 2023 or later). Open '+xe(p.f)+' in Excel.</p>';return}
- if(F!='rp'||c0!=CR||s0!=CS)return;
- const s=d.s[CS],P=d.p,hx=new Set(RHID?[]:s.hx),na=new Set(s.na),cols=[...Array(s.nc).keys()].filter(j=>!hx.has(j)),q=RQ;
- const nm=new Set(cols.filter(j=>/item name|^material$|common name|component desc|planning sheet|^name/i.test(s.h[j]||'')));
- const pin=cols.slice(0,4).find(j=>nm.has(j))??cols[0];
- let rows=s.r.filter(r=>RHID||r[0]>0);const nall=rows.length;
- if(q)rows=rows.filter(r=>{for(let k=1;k<r.length;k++){const c=r[k];if(String(Array.isArray(c)?c[0]:c).toLowerCase().includes(q))return true}return false});
- $('#rpx').innerHTML=(s.inf.length?'<p class="sf">'+xe(s.inf[0])+'</p>'+(s.inf.length>1?'<details class="inf2"><summary>More about this sheet ('+(s.inf.length-1)+' lines)</summary><p class="sf">'+s.inf.slice(1).map(xe).join('<br>')+'</p></details>':''):'')+`<div class="rpmeta"><span>${nall.toLocaleString('en-US')} rows · ${cols.length} columns${q?' · '+rows.length.toLocaleString('en-US')+' match':''} · left: Excel row</span>${(s.nhr||s.hx.length)?`<label class="sw"><input type="checkbox" id="rhd"${RHID?' checked':''}>Show hidden (${s.nhr} rows, ${s.hx.length} columns)</label>`:''}</div>`+(s.fx?`<p class="sf">${s.fx} formula cells show ƒx: open ${xe(p.f)} in Excel to see them.</p>`:'');
- const hb=$('#rhd');if(hb)hb.onchange=()=>{RHID=hb.checked;RLIM=200;rpDraw()};
- const td=(c,j)=>{if(c===undefined||c==='')return `<td${j===pin?' class="c1"':''}></td>`;const a=Array.isArray(c),t=a?c[0]:c,st=a?P[c[1]]:null;let cl=(j===pin?'c1 ':'')+(na.has(j)?'r ':'')+(String(t).length>60?'w ':'')+(nm.has(j)?'nmc ':'')+(t=='ƒx'?'fx':'');
-  return `<td${cl.trim()?' class="'+cl.trim()+'"':''}${st?' style="'+(st[0]?'background:#'+st[0]+';':'')+(st[1]?'color:#'+st[1]+';':'')+(st[2]?'font-weight:700':'')+'"':''}>${xe(t)}</td>`};
- const th=(t,j)=>`<th class="${j===pin?'c1 ':''}${na.has(j)?'r':''}" title="${xe(t)}"><div class="hc">${xe(t)}</div></th>`;
- let h='<table><thead>'+(s.g?`<tr class="gb"><th class="rn"></th>${cols.map(j=>`<th${j===pin?' class="c1"':''}>${s.g[j]?'<span>'+xe(s.g[j])+'</span>':''}</th>`).join('')}</tr>`:'')+`<tr class="hd"><th class="rn">${s.hn||''}</th>${cols.map(j=>th(s.h.length?(s.h[j]||''):colL(j),j)).join('')}</tr></thead><tbody>`;
- h+=rows.slice(0,RLIM).map(r=>`<tr${r[0]<0?' class="hid"':''}><td class="rn">${Math.abs(r[0])}</td>${cols.map(j=>td(r[j+1],j)).join('')}</tr>`).join('')+'</tbody></table>';
- if(!rows.length)h+=`<p class="sub">${q?'No row matches “'+xe(q)+'”.':'This sheet is empty.'}</p>`;
- $('#rpt').innerHTML=h;$('#rpm').innerHTML=rows.length>RLIM?`<button class="more" id="more">Show ${Math.min(500,rows.length-RLIM)} more rows (${(rows.length-RLIM).toLocaleString('en-US')} left)</button>`:'';
- const mb=$('#more');if(mb)mb.onclick=()=>{RLIM+=500;rpDraw()}}
+// Excel-style sheet viewer (user 29-Nov-2026: "difficult to view in iphone ... view better like excel on iphone"): the file's own column widths, row heights,
+// frozen panes, merged cells, colours; column letters + row numbers; formula bar (tap a cell); sheet tabs at the bottom; zoom; rows load while scrolling.
+let XZ=innerWidth<600?0.75:1,XQ='',XH=false,XS=null,XP=null,XC=[],XB=[],XN=0,XM={},XK=new Set(),XF=new Set(),XL=-1,XW={};
+try{const z_=parseFloat(localStorage.getItem('xz'));if(z_>=0.4&&z_<=2)XZ=z_}catch(e){}
+function openRp(i,s){CR=i;CS=s||0;XQ='';$('#xq').value='';$('#xsr').style.display='none';$('#xsb').classList.remove('on');$('#ov').classList.remove('on');$('#mn').classList.remove('on');$('#xv').classList.add('on');document.body.style.overflow='hidden';xDraw()}
+function xClose(){$('#xv').classList.remove('on');document.body.style.overflow=''}
+function xInfo(){const p=RP[CR];$('#xfr').textContent='';$('#xfc').textContent=`${p.ns[CS]} · sheet ${CS+1} of ${p.ns.length} · ${p.f}`+(XS&&XS.fxn?` · ${XS.fxn} formula cells show ƒx: open the file in Excel`:'');$('#xf').classList.remove('op')}
+async function xDraw(){const p=RP[CR],c0=CR,s0=CS;
+ $('#xrp').innerHTML=RP.map((x,i)=>`<option value="${i}"${i==CR?' selected':''}>${xe(x.n)}</option>`).join('');
+ $('#xtb').innerHTML=p.ns.map((n,i)=>`<button class="${i==CS?'on':''}" data-s="${i}">${xe(n)}</button>`).join('');const t_=$('#xtb .on');if(t_)t_.scrollIntoView({inline:'center',block:'nearest'});
+ XS=null;xInfo();if(!RD[CR])$('#xg').innerHTML='<p class="xmsg">Opening '+xe(p.n)+' …</p>';
+ let d;try{d=await rpLoad(CR)}catch(e){$('#xg').innerHTML='<p class="xmsg">This browser cannot open the packed sheets (it needs a browser from 2023 or later). Open '+xe(p.f)+' in Excel.</p>';return}
+ if(c0!=CR||s0!=CS)return;XS=d.s[CS];XP=d.p;xInfo();xRender(0)}
+function xtd(c,j,rn){const k=rn+':'+j;if(XK.has(k))return '';const sp=XM[k],kf=XF.has(j)?' kf k'+j+(j==XL?' kl':''):'';
+ if(c===undefined||c==='')return `<td${kf?' class="'+kf.trim()+'"':''}${sp?' colspan="'+sp+'"':''}></td>`;
+ const a=Array.isArray(c),t=a?c[0]:c,st=a?XP[c[1]]:null;let cl=kf,sy='';
+ if(st){if(st[0])sy+='background:#'+st[0]+';';if(st[1])sy+='color:#'+st[1]+';';if(st[2])sy+='font-weight:700;';if(st[3])sy+='font-size:'+(st[3]/11).toFixed(2)+'em;';if(st[4])sy+='font-family:Georgia,serif;';if(st[5])cl+=' wr';if(st[7])cl+=' n';const al=st[6]||(st[7]?'right':'');if(al)sy+='text-align:'+(al=='centerContinuous'?'center':al)+';'}
+ if(t==='ƒx')cl+=' fx';
+ return `<td${cl.trim()?' class="'+cl.trim()+'"':''}${sp?' colspan="'+sp+'"':''}${sy?' style="'+sy+'"':''}>${xe(t)}</td>`}
+function xtr(r,cls){const rn=Math.abs(r[0]),h=Math.round(((XS.ht[rn])||20)*XZ);return `<tr data-r="${rn}" class="${cls}${r[0]<0?' hid':''}" style="height:${h}px"><th class="xr">${rn}</th>${XC.map(j=>xtd(r[j+1],j,rn)).join('')}</tr>`}
+// a number wider than its column = '###' like Excel (never a cut number); the full value stays in the formula bar
+function xNum(root){const c=[...root.querySelectorAll('td.n:not([data-v])')],o=c.filter(td=>td.scrollWidth>td.clientWidth+1);o.forEach(td=>{td.dataset.v=td.textContent;td.textContent='#'.repeat(Math.max(3,Math.min(12,Math.floor(td.clientWidth/(td.scrollWidth/td.dataset.v.length)))))})}
+function xMore(){if(XN>=XB.length)return;const tb=$('#xg tbody');if(!tb)return;const n0=tb.rows.length;tb.insertAdjacentHTML('beforeend',XB.slice(XN,XN+200).map(r=>xtr(r,'')).join(''));XN+=200;xNum({querySelectorAll:q=>[...tb.rows].slice(n0).flatMap(r=>[...r.querySelectorAll(q)])})}
+function xRender(keep){const s=XS,g=$('#xg');if(!s)return;const sx=keep?g.scrollLeft/(g.scrollWidth||1):0,sy=keep?g.scrollTop/(g.scrollHeight||1):0;
+ const hx=new Set(XH?[]:s.hx);XC=[...Array(s.nc).keys()].filter(j=>!hx.has(j));
+ XM={};XK=new Set();for(const [r1,c1,c2] of s.mg){const vc=XC.filter(j=>j>=c1-1&&j<=c2-1);if(vc.length<2)continue;XM[r1+':'+vc[0]]=vc.length;vc.slice(1).forEach(j=>XK.add(r1+':'+j))}
+ const rs=s.r.filter(r=>XH||r[0]>0),fz=rs.filter(r=>Math.abs(r[0])<=s.fy);let bd=rs.filter(r=>Math.abs(r[0])>s.fy);
+ if(XQ)bd=bd.filter(r=>{for(let k=1;k<r.length;k++){const c=r[k];if(String(Array.isArray(c)?c[0]:c).toLowerCase().includes(XQ))return true}return false});
+ XB=bd;XN=0;const rw=Math.round(40*XZ);let L=rw,css='';
+ // frozen columns (phone, user 29-Nov-2026): the file's pane (no pane = column A); all of them when they fit in 45 % of the width, else only the KEY
+ // column (header Item name > name > material > description > date, else the last frozen one), at most 45 % wide
+ const W=g.clientWidth||innerWidth,cw=j=>XW[j]||Math.round(s.w[j]*XZ),fc=XC.filter(j=>j<(s.fx||1));XW={};XF=new Set();
+ if(fc.reduce((a,j)=>a+Math.round(s.w[j]*XZ),0)<=0.45*W)fc.forEach(j=>XF.add(j));
+ else if(fc.length){const hr=s.r.filter(r=>r[0]>0&&r[0]<=Math.max(s.fy,1)).pop()||[0],ht=j=>{const c=hr[j+1];return String(Array.isArray(c)?c[0]:(c||'')).toLowerCase()};
+  let key=fc[fc.length-1];for(const rx of [/item name/,/name/,/material/,/descr/,/date/]){const f=fc.find(j=>rx.test(ht(j)));if(f!==undefined){key=f;break}}
+  XF.add(key);if(Math.round(s.w[key]*XZ)>0.45*W)XW[key]=Math.round(0.45*W)}
+ XL=Math.max(-1,...XF);XC.forEach(j=>{if(XF.has(j)){css+=`#xg .k${j}{left:${L}px}`;L+=cw(j)}});
+ let h=`<style>${css}</style><table style="font-size:${(13*XZ).toFixed(1)}px;width:${XC.reduce((a,j)=>a+cw(j),rw)}px"><colgroup><col style="width:${rw}px">${XC.map(j=>`<col style="width:${cw(j)}px">`).join('')}</colgroup><thead><tr class="xl" style="height:${Math.round(22*XZ)}px"><th class="xr"></th>${XC.map(j=>`<th${XF.has(j)?' class="kf k'+j+(j==XL?' kl':'')+'"':''}>${colL(j)}</th>`).join('')}</tr>`;
+ h+=fz.map((r,i)=>xtr(r,'fr'+(i==fz.length-1?' fb':''))).join('')+'</thead><tbody></tbody></table>';
+ if(!bd.length)h+=`<p class="xmsg">${XQ?'No row matches “'+xe(XQ)+'”.':'No rows below the frozen header.'}</p>`;
+ g.innerHTML=h;xNum(g.querySelector('thead'));xMore();while(XN<XB.length&&g.scrollHeight<=g.clientHeight*2)xMore();
+ // frozen rows: only the ones next to the data that fit in 40 % of the height stay on top, on a phone only the header row (the rows above scroll away)
+ const tl=g.querySelector('thead tr.xl'),fr=[...g.querySelectorAll('thead tr.fr')];let room=0.4*g.clientHeight-tl.offsetHeight,k=fr.length;
+ while(k>0&&(fr.length-k===0||(innerWidth>=600&&room-fr[k-1].offsetHeight>=0))){room-=fr[k-1].offsetHeight;k--}
+ fr.slice(0,k).forEach(tr=>tr.classList.remove('fr'));let t=tl.offsetHeight;fr.slice(k).forEach(tr=>{for(const c of tr.children)c.style.top=t+'px';t+=tr.offsetHeight});
+ if(keep){while(XN<XB.length&&g.scrollHeight*sy>XN*20*XZ)xMore();g.scrollLeft=sx*g.scrollWidth;g.scrollTop=sy*g.scrollHeight}else{g.scrollTop=0;g.scrollLeft=0}}
+$('#xg').addEventListener('scroll',e=>{const g=e.target;if(g.scrollTop+g.clientHeight>g.scrollHeight-600)xMore()},{passive:true});
+$('#xg').addEventListener('click',e=>{const td=e.target.closest('td');if(!td)return;const tr=td.parentElement;let pos=0;for(let el=tr.children[1];el&&el!==td;el=el.nextElementSibling)pos+=el.colSpan||1;
+ const j=XC[pos];$('#xg').querySelectorAll('td.sel').forEach(x=>x.classList.remove('sel'));td.classList.add('sel');$('#xfr').textContent=colL(j)+tr.dataset.r;$('#xfc').textContent=td.dataset.v||td.textContent;$('#xf').classList.remove('op')});
+$('#xf').onclick=()=>$('#xf').classList.toggle('op');
+$('#xtb').addEventListener('click',e=>{const b=e.target.closest('button');if(b){CS=+b.dataset.s;xDraw()}});
+$('#xrp').onchange=e=>openRp(+e.target.value,0);$('#xx').onclick=xClose;
+$('#xsb').onclick=()=>{const o=$('#xsr').style.display=='none';$('#xsr').style.display=o?'':'none';$('#xsb').classList.toggle('on',o);if(o)$('#xq').focus();else if(XQ){XQ='';$('#xq').value='';xRender(0)}};
+$('#xq').addEventListener('input',e=>{XQ=e.target.value.trim().toLowerCase();xRender(0)});
+$('#xhd').onclick=()=>{XH=!XH;$('#xhd').classList.toggle('on',XH);xRender(1)};
+const xZoom=f=>{XZ=Math.min(2,Math.max(0.4,Math.round((XZ+f)*100)/100));try{localStorage.setItem('xz',XZ)}catch(e){}xRender(1)};$('#xzm').onclick=()=>xZoom(-0.1);$('#xzp').onclick=()=>xZoom(0.1);
 function mnDraw(){const q=$('#mq').value.trim().toLowerCase(),m=t=>!q||String(t).toLowerCase().includes(q);let h='';
  const rr=RP.map((p,i)=>[p,i]).filter(([p])=>m(p.n+' '+p.t+' '+p.f));
  if(rr.length)h+='<h3>Reports</h3>'+rr.map(([p,i])=>`<div class="mr" data-a="r${i}"><span class="mt2">${RPIC}</span><span class="mx">${xe(p.n)}<small>${xe(p.t)} · ${p.ns.length} sheets</small></span>${CHV}</div>`).join('');
@@ -828,10 +890,10 @@ function mnOpen(){$('#ov').classList.remove('on');$('#mq').value='';mnDraw();$('
 $('#hb').onclick=mnOpen;$('#mnx').onclick=()=>$('#mn').classList.remove('on');$('#mnt').onclick=()=>{$('#mn').classList.remove('on');view('all');scrollTo(0,0)};$('#mq').addEventListener('input',mnDraw);
 $('#mnl').addEventListener('click',e=>{const a=e.target.closest('.mr');if(!a)return;const x=a.dataset.a,t=x[0],v=x.slice(1);$('#mn').classList.remove('on');
  if(t=='r')openRp(+v,0);else if(t=='s'){const [i,j]=v.split('.');openRp(+i,+j)}else if(t=='v'){view(v);scrollTo(0,0)}else if(t=='m'){TAB='ov';show(+v);$('#ov').scrollTop=0}});
-document.addEventListener('keydown',e=>{if(e.key=='Escape')$('#mn').classList.remove('on')});
+document.addEventListener('keydown',e=>{if(e.key=='Escape'){$('#mn').classList.remove('on');xClose()}});
 (()=>{const T=$('#top'),O=$('#ov'),sc=()=>O.classList.contains('on')?O:document.scrollingElement,up=()=>T.classList.toggle('on',sc().scrollTop>window.innerHeight*0.8);addEventListener('scroll',up,{passive:true});O.addEventListener('scroll',up,{passive:true});new MutationObserver(up).observe(O,{attributes:true,attributeFilter:['class']});T.onclick=()=>sc().scrollTo({top:0,behavior:'smooth'})})();
-['#tabs','#nav'].forEach(x=>$(x).addEventListener('click',e=>{const b=e.target.closest('button');if(b){const f=b.dataset.f;if(f[0]=='@'){CS=+f.slice(1);RQ='';RLIM=200;view('rp')}else view(f);scrollTo(0,0)}}));view('all');
-$('#q').addEventListener('input',e=>{const v=e.target.value.trim().toLowerCase();if(F=='rp'){RQ=v;RLIM=200;rpDraw();return}Q=v;F=='cal'?calDraw():F=='wk'?wkDraw():draw()});
+['#tabs','#nav'].forEach(x=>$(x).addEventListener('click',e=>{const b=e.target.closest('button');if(b){view(b.dataset.f);scrollTo(0,0)}}));view('all');
+$('#q').addEventListener('input',e=>{Q=e.target.value.trim().toLowerCase();F=='cal'?calDraw():F=='wk'?wkDraw():draw()});
 </script></body></html>""".replace('__DATA__',js_data).replace('__D0__',f"{d0:%d-%b}").replace('__REVIEW__',rv_).replace('__RZ__',rz_)
     page=det_inject(page)
     stem=os.path.join(out_dir,outfile_name("web","html"))
