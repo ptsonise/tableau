@@ -31,7 +31,11 @@ Inputs (script folder): `WSA - Raw Material planning per day.xlsx`, `MRP.xlsx` (
 `PPC*.xlsx` (WSA Plan, OEM Plan, Revised Plan, BOM, Count, GR, In_Transit, MB52, PR / PO, Pending GR, PM_CS_Usage), MB52.xlsx only
 when PPC has no MB52 sheet. Outputs: 1_MRP, Inbound, 4_Status, 2_WSA (.xlsx), 6_Email (.eml/.html),
 7_Summary, 5_Web (.html = the ONLY web page). Run `python update_inbound.py` (Python 3.9+, ~60 s);
-`--no-align`, `--keep-old`, `--check-only` (input check only, exit 1 = ERROR), `--max-age N`. Old outputs deleted after a full run (exact script names only).
+`--no-align`, `--keep-old`, `--check-only` (input check only, exit 1 = ERROR), `--max-age N`.
+**Safe save** (user 29-Nov-2026, src/01): every output is written to `_new_outputs/` (`out_dir()`), never straight to the output folder; at the end of a
+GOOD run `commit_outputs` reads every file back (`verify_output`), then previous set -> `backup/` (one set), new set in (renames, rolled back on failure).
+An output open in Excel (`locked_outputs`, before the run and before the move) = message + exit 1, nothing changed. Failed run = no output changed
+(only `7_Summary_<date>_FAILED.txt`). New output code: write to `out_dir()`, read previous files from `OUTDIR`; never delete outputs yourself.
 
 **Output numbers** (one table `OUT_NAME` in `src/01`; the planner says "fix 3 ..."): 1_MRP (.xlsx) | 2_WSA (.xlsx) | 3_Inbound (.xlsx) |
 4_Status (.xlsx, BOM Weekly + RM Issues) | 5_Web (.html) | 6_Email (.eml/.html) | 7_Summary (.txt) | 8_Review (.html). Each ends `_<run date>`. Old long names are still cleaned up.
@@ -152,6 +156,7 @@ MB52.xlsx date = Windows file date. Planner's 'Glass G12R Topcon Subanci' sheet 
 updated yet. DMS 'Other Materials' mostly 'No demand' (PPC Count col K XLOOKUP).
 
 ## Open points (ask the user; remove when answered)
+- Broken MRP.xlsx (found, not an Excel file) is treated as 'no MRP.xlsx' (NOTE + MIS plan only) instead of `stop_run` (rule 8). Offer fix.
 - Substitute RTV drum RMRTV00000006-DCR (DR) / RMRTV00000013 (ML): no KG conversion known -> substitute cover blank. Ask: KG per DR / per ML (PPC Count row).
 - MRP Daily supplier rows stop at 0 after the material runs out (unserved demand not shown on them; 2_WSA AL goes negative). Ask: show it?
 - JB 500/30A-WOSP (RMJUB167, one line key): MRP by Line 'short from' says 'covered here' while the line stops 01-Dec (`allocate_lines` skips a material with 1 line, no supplier rows). Older; offer fix.

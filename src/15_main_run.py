@@ -3,7 +3,7 @@ if __name__=='__main__':
     run_input_check()       # INPUT CHECK first (src/02b): one report; ERROR = run stops, --check-only = only this
     # ---------- Settings FIRST: every rule (targets, line thresholds, lead limits ...) is fixed before anything is calculated,
     #            so the Inbound file and 1_MRP use the same values. Your MRP.xlsx first, else the last 1_MRP. ----------
-    MRP_DAILY_OUT=os.path.join(OUTDIR,outfile_name('mrp','xlsx'))
+    MRP_DAILY_OUT=os.path.join(out_dir(),outfile_name('mrp','xlsx'))       # safe save: the staging folder (commit_outputs moves it in)
     if ALIGN_WSA and (not MIS or NO_MRP):
         print('NOTE: the WSA planning columns were not rebuilt - that needs the MIS RM Dashboard in the folder'+(' and no --no-mrp' if NO_MRP else ''))
         ALIGN_WSA=False
@@ -16,7 +16,8 @@ if __name__=='__main__':
         print(f'ALIGN WSA - step 1 of 2: rebuilding the planning columns of {os.path.basename(SRC_USER)} from the module plan x BOM and the stock (MB52 / PPC count) - about 20 s ...',flush=True)
         _QUIET[0]=True
     _prevs=sorted([os.path.join(OUTDIR,n_) for n_ in os.listdir(OUTDIR) if re.match(out_rx('mrp')+'_',n_) and n_.endswith('.xlsx') and not n_.startswith('~$')],key=os.path.getmtime)
-    PREV_MRP=MRP_DAILY_OUT if os.path.exists(MRP_DAILY_OUT) else (_prevs[-1] if _prevs else None)
+    _today_mrp=os.path.join(OUTDIR,outfile_name('mrp','xlsx'))
+    PREV_MRP=_today_mrp if os.path.exists(_today_mrp) else (_prevs[-1] if _prevs else None)
     SETTINGS_SRC[0]=read_settings([USER_MRP,PREV_MRP])
     ETD_FLAGS[2]=(f'SHIPS WITHIN {ETD_SOON} DAYS',)+ETD_FLAGS[2][1:]; ALERT_CLS[3]=(ALERT_CLS[3][0],ALERT_CLS[3][1],ALERT_CLS[3][2],f'falls below its lead time within {HZW()} - expedite / order before the date')   # texts follow the Settings numbers
     print(f'Settings read from {os.path.basename(SETTINGS_SRC[0])}' if SETTINGS_SRC[0] else 'NOTE: no Settings sheet found (MRP.xlsx or last 1_MRP) - script defaults used',
@@ -150,7 +151,7 @@ if __name__=='__main__':
     if sus: print('CHECK: these remarks may mean the delivery is not coming but are still counted:',', '.join(sus))
     # ---------- previous file for the Changes sheet ----------
     if PREV is None:
-        cands=sorted(p for p in glob.glob(os.path.join(OUTDIR,OUT_NAME['inb']+'_*.xlsx'))+glob.glob(os.path.join(OUTDIR,'Inbound_*.xlsx')) if os.path.abspath(p)!=os.path.abspath(OUT))
+        cands=sorted(p for p in glob.glob(os.path.join(OUTDIR,OUT_NAME['inb']+'_*.xlsx'))+glob.glob(os.path.join(OUTDIR,'Inbound_*.xlsx')) if os.path.basename(p)!=os.path.basename(OUT))
         PREV=cands[-1] if cands else None
     prev_del={}
     if PREV and os.path.exists(PREV):
@@ -566,19 +567,6 @@ if __name__=='__main__':
             print(f"NEW MRP saved: {outn} - {rn['crit']} critical, {rn['risk']} at risk, {rn['watch']} watch, {rn['ok']} OK, {rn['nodem']} no demand; "
                   f"Check: {rn['check'].get('High',0)} high issues; CS / PM: {rn['cs']} components from {rn['bom_rows']} BOM rows"
                   +(f" (BOM taken from {os.path.basename(PPC_SRC[0]) if PPC_SRC[0] else os.path.basename(rn['bom_src'])})" if rn['bom_src'] else ' - no BOM yet: fill the BOM sheet'))
-            # the new 1_MRP is saved: delete the older 1_MRP files (and their _report.txt) in this folder
-            gone_=[]; kept_=[]
-            for n_ in ([] if KEEP_OLD else sorted(os.listdir(os.path.dirname(os.path.abspath(outn))))):
-                fp_=os.path.join(os.path.dirname(os.path.abspath(outn)),n_)
-                if os.path.abspath(fp_)==os.path.abspath(outn) or n_.startswith('~$'): continue      # old _report.txt files go too
-                if re.fullmatch(out_rx('mrp')+r'_\d{4}-\d{2}-\d{2}(_report\.txt|\.xlsx)',n_):
-                    try: os.remove(fp_); gone_.append(n_)
-                    except OSError: kept_.append(n_)
-            if gone_: print('Old 1_MRP deleted: '+', '.join(gone_))
-            g2_,k2_=delete_old_outputs(os.path.dirname(os.path.abspath(outn)),OUT)    # user, Nov 2026: old Inbound / 4_Status / 7_Summary go too
-            kept_+=k2_
-            if g2_: print('Old output files deleted: '+', '.join(g2_))
-            if kept_: print('NOTE: could not delete (open in Excel?): '+', '.join(kept_))
             finalize_sheet_names(('inb',OUT),('mrp',outn),('dms',os.path.join(os.path.dirname(os.path.abspath(outn)),outfile_name('dms','xlsx'))))    # the three files are final: numbered sheets (before the email attaches 4_Status)
             try:                                                     # the daily email to top management (user, Nov 2026)
                 dir_=os.path.dirname(os.path.abspath(outn)); dms_=os.path.join(dir_,outfile_name('dms','xlsx'))
@@ -597,18 +585,15 @@ if __name__=='__main__':
             try: write_review_panel(ALERT_ROWS,ALERT_D0[0],os.path.dirname(os.path.abspath(outn)))     # 8_Review: managers challenge, planner answers (user 28-Nov-2026)
             except Exception as ex_: print(f'NOTE: 8_Review not written ({type(ex_).__name__}: {ex_})')
         except _CaptureDone: pass                                    # step 1 of the alignment: numbers captured, no 1_MRP needed
-        except PermissionError:
-            print('WARNING: 1_MRP file is open in Excel - close it and run again.')
+        except PermissionError as ex_:                               # outputs are written in the staging folder: a lock here is an input / temp file
+            print(f'ERROR building 1_MRP: a file was locked ({ex_}) - close it and run again. No output file was changed.')
         except SystemExit: raise
         except Exception as ex_:                     # never leave half-built files; the Inbound file is already saved
             import traceback
             tb_=traceback.extract_tb(ex_.__traceback__)[-1]
-            print(f'ERROR building 1_MRP: {type(ex_).__name__}: {ex_} (line {tb_.lineno}, {tb_.name}). The Inbound file was saved; the previous 1_MRP is unchanged.')
+            print(f'ERROR building 1_MRP: {type(ex_).__name__}: {ex_} (line {tb_.lineno}, {tb_.name}). No output file was changed (the previous set is kept).')
         finally:
             finalize_sheet_names(('inb',OUT))                          # no MIS / the build stopped: the Inbound file is final too (nothing happens when it is numbered already)
-            for f_ in glob.glob(os.path.join(OUTDIR,OUT_NAME['mrp']+'_*.xlsx.*.xlsx')):
-                try: os.remove(f_)
-                except OSError: pass
     print(f'{len(deliveries)} deliveries -> {len(rows)} rows ({nc} cancelled, {npast} past due, {sum(1 for e in deliveries if e["stage"] in ("In transit","Open PO"))} counted), {len(mats)} materials, report date {STOCK_DATE:%d-%b-%Y}; took {time.time()-t0:.0f} s')
     print('Materials with no scheduled delivery: '+(', '.join(sorted({n for n,gg,e,sh,fi in rows if e.get('placeholder')})) or 'none'))
     print(f'To chase: {len(chase)} deliveries (past due {npast}, missing PO/shipper/ETD {sum(1 for e in chase if e["missing"])}, ETD passed with no vessel/BL {sum(1 for e in chase if e["etdpassed"])}, short lead {sum(1 for e in chase if e["datecheck"]=="Short lead")}, PPC arrival 3+ days from the plant date {sum(1 for e in chase if e.get("misdiff") is not None)} - PPC In_Transit is the latest)')
@@ -617,6 +602,7 @@ if __name__=='__main__':
         cnt=Counter(t[0] for t in out); print(f'Changes vs {os.path.basename(PREV)}: '+', '.join(f'{v} {k.lower()}' for k,v in cnt.items()) if cnt else f'Changes vs {os.path.basename(PREV)}: none')
     _ERRS=lambda: [m_ for m_ in RUN_NOTES if m_.startswith('ERROR')]
     if not ALIGN_WSA:                  # ONE summary of every WARNING / NOTE / ERROR of this run, at the very end (also when 1_MRP failed / no MIS)
+        if not _ERRS(): commit_outputs(['inb']+(['mrp'] if MIS else []))   # safe save (run without --no-align / step 2: nothing here, the parent commits)
         run_summary('1_MRP + Inbound' if MIS else 'Inbound',extra=[f"Materials with no demand (no status / action): {', '.join(c_+' '+n_[:20] for c_,n_,w_ in NODEM_)}"] if NODEM_ else [])
         if _ERRS(): sys.exit(1)        # an ERROR above = this run is not complete (exit code 1 for a scheduled run)
     if ALIGN_WSA:
@@ -641,7 +627,7 @@ if __name__=='__main__':
         print('ALIGN WSA - step 2 of 2: Inbound and 1_MRP from the aligned WSA file ...' if _aligned else 'Inbound and 1_MRP from your WSA file ...',flush=True)
         if not _aligned and not os.path.exists(SRC_USER) and os.path.exists(os.path.join(os.path.dirname(os.path.abspath(SRC_USER)),WSA_OLD_DIR,os.path.basename(SRC_USER))):
             SRC_USER=os.path.join(os.path.dirname(os.path.abspath(SRC_USER)),WSA_OLD_DIR,os.path.basename(SRC_USER))   # moved by _wsa_tidy
-        _cmd=[sys.executable,os.path.abspath(__file__),_aligned or SRC_USER,'--no-align','--validated','--mis',MIS]+(['--mrp',USER_MRP] if USER_MRP else [])+(['--keep-old'] if KEEP_OLD else [])   # step 2 deletes the old outputs: it must know (checker finding)
+        _cmd=[sys.executable,os.path.abspath(__file__),_aligned or SRC_USER,'--no-align','--validated','--mis',MIS]+(['--mrp',USER_MRP] if USER_MRP else [])   # step 2 writes into this run's staging folder (env UPD_STAGE); this process commits
         if WSA_PUT:
             import json as _js; os.environ['UPD_WSA_PUT']=_js.dumps(WSA_PUT)      # step 2: 3_Inbound 'Shown on' = the 2_WSA sheet of each shipment
         _t2=time.time(); sys.stdout.flush(); _rc=subprocess.call(_cmd); _t3=time.time()
@@ -653,10 +639,7 @@ if __name__=='__main__':
                 _new={k_:v_-_b4.get(k_,0) for k_,v_ in _af.items() if v_>_b4.get(k_,0)}
                 if _new: print('WARNING: the alignment created #REF! formulas on: '+'; '.join(f'{k_} (+{v_})' for k_,v_ in sorted(_new.items()))+' - a kept sheet points at a sheet that was left out')
             except Exception as _e_: _swallow(0,_e_)
-            if WSA_LOCKED[0]:                                          # today's 2_WSA was open in Excel: saved under a second name
-                print(f"WSA DAILY SAVED: {_aligned} (today's 2_WSA was open in Excel - {WSA_LOCKED[0][1]}; close it to get one file next run). Your WSA file was only read.")
-            else: print(f"WSA DAILY SAVED: {_aligned} - your WSA file {os.path.basename(SRC_USER)} was only read, not changed")
-            if WSA_MOVED: print("  Deleted (older 2_WSA files): "+', '.join(WSA_MOVED))
+            print(f"WSA DAILY BUILT: {os.path.basename(_aligned)} - your WSA file {os.path.basename(SRC_USER)} was only read, not changed")
             print(f"  Each planning sheet opens at today's row ({base_d0():%d-%b}; Balance in yellow = stock typed by the script). Rows before today are as you typed them.")
             print(f"  The module plan x BOM behind the formulas is the last sheet, {ALIGN_SHEET}. "+f"Keep typing in your own file {os.path.basename(SRC_USER)}; 2_WSA is rebuilt from it on every run.")
             P_=(ALIGN[0] or {}).get('ppc') or {}; k_,n_=ALIGN_STAT.get('ppc_sheets') or (0,0)
@@ -664,8 +647,7 @@ if __name__=='__main__':
             else: print("WARNING: column T 'PPC In Transit (arrivals)' is EMPTY on every planning sheet - "+'; '.join(P_.get('why') or ['no PPC In_Transit data']))
         if not _aligned:                                              # user, Nov 2026: the messy dashboards came from a run like this one - say it where it is read
             print('#'*100+"\nWARNING: NO 2_WSA FILE WAS WRITTEN IN THIS RUN (see the ERROR line above).\n"
-                  "  The outputs of this run were built from your WSA file as it is; \n"
-                  "  Close today's 2_WSA file in Excel and run the script again.\n"+'#'*100,flush=True)
+                  "  No output file was changed (the previous set is kept); fix the ERROR and run the script again.\n"+'#'*100,flush=True)
         print(f"Timing: step 1 (calculation) {_t1-t0:.0f} s, aligned WSA file {_t2-_t1:.0f} s, step 2 (Inbound + 1_MRP) {_t3-_t2:.0f} s - total {_t3-t0:.0f} s",flush=True)
         _x=[]
         if (ALIGN[0] or {}).get('ppc'):
@@ -675,12 +657,9 @@ if __name__=='__main__':
             if _n and _k<_n: _x.append(f'PPC arrivals reach only {_k} of {_n} planning sheets ({_n-_k} sheet(s) get no arrivals)')
             _chk=[l_ for l_ in (_p.get('rows') or []) if 'CHECK' in str(l_.get('how'))]
             if _chk: _x.append(f'{len(_chk)} In_Transit line(s) marked CHECK (your WSA sheet has another size / HS) - see Inbound sheet PPC In Transit')
-        if WSA_DAMAGED[0]:
-            _dm=f"YOUR WSA FILE {os.path.basename(WSA_DAMAGED[0][0])} IS DAMAGED (a write failed half-way and could not be undone): your file as it was = {WSA_DAMAGED[0][1]} - copy it over your WSA file (Excel closed), or use OneDrive version history"
-            print('#'*100+'\nWARNING: '+_dm+'\n'+'#'*100,flush=True)
         if _aligned: _x.insert(0,f"WSA DAILY SAVED: {os.path.basename(_aligned)} (your WSA file {os.path.basename(SRC_USER)} only read)")
-        else: _x.insert(0,"NO 2_WSA file written in this run (see the ERROR line) - close today's 2_WSA in Excel and run again")
-        if WSA_DAMAGED[0]: _x.insert(0,'WARNING: '+_dm)
+        else: _x.insert(0,"NO 2_WSA file written in this run (see the ERROR line) - no output file was changed; fix it and run again")
         _x.append('WSA file: only the planning sheets were rebuilt; other sheets of your WSA file (Summary, Dashboard, solar cell, JB ...) are carried over, not recalculated')
+        if not _rc and _aligned and not _ERRS(): commit_outputs(['wsa','inb','mrp'])   # safe save: all new files checked, previous set -> backup, new set in
         run_summary('step 1 - aligned WSA file',extra=_x)
         sys.exit(_rc or (1 if _ERRS() else 0))

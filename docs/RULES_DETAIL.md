@@ -26,7 +26,7 @@ skips, `--keep-old` keeps older outputs). Last console line: 'Timing: ...'.
 
 **THE PLANNER'S WSA FILE IS NEVER CHANGED** (user 11-Nov-2026, option A). 2_WSA is a new file each day next to it; older
 2_WSA files are deleted. `_wsa_tidy` removes script-made leftovers (exact names only; any other '(aligned ...)' file is kept with
-a NOTE). If 2_WSA is locked in Excel: `_put_file` retries, then saves '... (2).xlsx' / '(aligned <date>)' with a boxed WARNING.
+a NOTE). 2_WSA is written into the staging folder like every output (safe save, Housekeeping); an open output file stops the run before anything is written.
 
 **TWO DAILY OUTPUTS - ONE LOGIC (standing rule).** WSA daily (aligned WSA file + Inbound) and 1_MRP must tell the same story.
 Every calculation / mapping rule asked for one is applied to BOTH in the SAME change, without being asked; say in the reply how, and
@@ -340,13 +340,26 @@ suppliers (glass / 2+ suppliers) > WSA Shipper > 'no supplier on file'. To / Cc 
   5_Web (Details, panel column 'Days of cover (+ next arrival only)').
   Presentation only: in no Excel output and no calculation.
 ### Housekeeping
-- **Old outputs are deleted** (`delete_old_outputs`, only after a full run saved today's files): earlier 4_Status, 7_Summary,
-  ALL earlier Inbound files, 1_MRP, emails, 2_WSA. Exact script names only; `--keep-old` keeps all.
+- **Safe save** (user 29-Nov-2026: "Write to a temp file, then rename it only after a successful save. Delete the old outputs only after all
+  new files are verified, and keep the last good set in a backup folder. If a file is open in Excel, show a clear message and make no changes.")
+  `src/01`: `stage_start` (end of the input setup in src/02, not for --check-only): `locked_outputs` (output + backup folder; Windows = file cannot
+  be opened for writing, 3 tries / 2 s; elsewhere Excel's `~$` owner file) -> `ERROR: OUTPUT FILE OPEN ... NOTHING WAS CHANGED` + exit 1; then an
+  empty `_new_outputs/` next to the outputs (same disk = rename; one left by a killed run is removed). `out_dir()` = that folder: 2_WSA, 3_Inbound,
+  1_MRP (+ 4_Status next to it), 5_Web, 6_Email, 7_Summary, 8_Review are written there. Previous files are still read from `OUTDIR` (PREV_MRP,
+  Changes sheet, RM Issues carry-over). Step 2 of the alignment gets env `UPD_STAGE` / `UPD_OUTDIR` (writes into the parent's folder, OUTDIR = the
+  real folder); the process that made the folder commits. `commit_outputs(required)` (only when no ERROR, step 2 exit 0): `verify_output` every new
+  file (.xlsx zip CRC + opens with sheets, .eml Subject, .html ends `</html>`, .txt UTF-8) + each required kind there (2_WSA, 3_Inbound, 1_MRP);
+  locks checked again; then old `backup/` aside, previous files of the kinds made today -> `backup/`, new set in (`_mv`, 4 tries for OneDrive);
+  any failure puts back what moved. A kind not made today keeps its old file in place. `--keep-old` = older dates stay in the output folder
+  (same-name files still go to backup). Not committed (atexit `_stage_drop`): `_new_outputs/` removed, outputs untouched, the summary kept as
+  `7_Summary_<date>_FAILED.txt` (not for an open file). `output_kind` = exact script names only (old long names too); `Daily_Email_Settings.txt`
+  stays in the output folder. Replaced: `delete_old_outputs`, the 1_MRP / email / web / review delete loops, `_wsa_save` '(2)' copy,
+  `_put_file` in-place write, `_wsa_backup` stub, 'DO NOT USE' list on a run stop.
 - **Run stop** (user 29-Nov-2026, reliability audit H1-H9 + H11): an input that was FOUND but could not be read stops the run with
   `stop_run(step, err, file, sheet, why)` (`src/01`). `RunStop` is a BaseException, so no `except Exception` in a build step turns it
-  back into a NOTE; `_run_stop_hook` prints one `ERROR: RUN STOPPED - ...` block (step | file | sheet | error), lists today's files this
-  run wrote before the stop ('DO NOT USE'), writes 7_Summary ('--- RUN SUMMARY: STOPPED ---'), removes step 1's temp folders; exit code 1.
-  Older outputs are never deleted (deletion is the last step). A file that is NOT THERE keeps its documented fallback (no PPC = MB52 stock,
+  back into a NOTE; `_run_stop_hook` prints one `ERROR: RUN STOPPED - ...` block (step | file | sheet | error),
+  writes 7_Summary ('--- RUN SUMMARY: STOPPED ---', kept as _FAILED.txt), removes step 1's temp folders; exit code 1. No output is changed (safe save).
+  A file that is NOT THERE keeps its documented fallback (no PPC = MB52 stock,
   no in transit, WARNING). Stops: units (`_unit_tables`), PPC In_Transit read / no header / missing column `IT_NEED` (headers matched exact,
   then by `_hnorm` without the final dot), PPC file that cannot be opened (`find_ppc`), physical counts, your BOM, Standard BOM / CS rates,
   PPC Count Item Category, batch suppliers (MB52 + In_Transit), glass batch split, RM Issues carry-over (old 4_Status unreadable), GRN

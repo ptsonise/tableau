@@ -154,10 +154,6 @@ def write_daily_email(rows, d0, out_dir, attach=None):
     if attach and os.path.exists(attach):
         with open(attach,'rb') as f_: msg.add_attachment(f_.read(),maintype='application',subtype='vnd.openxmlformats-officedocument.spreadsheetml.sheet',filename=os.path.basename(attach))
     with open(stem+'.eml','wb') as f_: f_.write(bytes(msg))
-    for n_ in ([] if globals().get('KEEP_OLD') else sorted(os.listdir(out_dir))):     # older daily emails go, like 1_MRP
-        if re.fullmatch(out_rx('mail')+r'_\d{4}-\d{2}-\d{2}\.(eml|html)',n_) and not n_.startswith(os.path.basename(stem)):
-            try: os.remove(os.path.join(out_dir,n_))
-            except OSError: pass
     print(f"DAILY EMAIL: {stem}.eml (double-click = Outlook draft, 4_Status attached; "
           +(f"To / Cc from {EMAIL_CFG}" if cfg_.get('to') else f"add the To line - or fill {EMAIL_CFG} once")
           +f"; check and send) + .html - subject '{subj}'; {len(crit)} critical; ETD alert (future ETDs arriving after the stock-out) "
@@ -533,10 +529,6 @@ $('#q').addEventListener('input',e=>{Q=e.target.value.trim().toLowerCase();F=='c
     page=det_inject(page)
     stem=os.path.join(out_dir,outfile_name("web","html"))
     with open(stem,'w',encoding='utf-8') as f_: f_.write(page)
-    for n_ in ([] if globals().get('KEEP_OLD') else sorted(os.listdir(out_dir))):
-        if re.fullmatch(r'(Match_Centre|Material_Shortage|Material_Dashboard|Shortage_Board|'+out_rx('web')+'|'+out_rx('wsa')+r')_\d{4}-\d{2}-\d{2}\.html',n_) and n_!=os.path.basename(stem):
-            try: os.remove(os.path.join(out_dir,n_))
-            except OSError: pass
     print(f"MATERIAL DAILY UPDATE: {stem} (all {len(data)} materials of the BOM Material Dashboard, {sum(1 for x_ in data if x_['il'])} within the transit lead time, {sum(1 for x_ in data if x_['k']==0)} run out inside the lead time"
           +(f"; substitute shown on every tab for {', '.join(x_['c'] for x_ in data if x_['sx'] or x_['gv'])}" if any(x_['sx'] or x_['gv'] for x_ in data) else '')+')',flush=True)
     return stem
@@ -1178,9 +1170,5 @@ def write_review_panel(rows, d0, out_dir):
     fp=os.path.join(out_dir,outfile_name('rev','html'))
     with open(fp,'w',encoding='utf-8') as f_:
         f_.write(f"<!doctype html><html><head><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1'><title>4_Status Review</title><style>{css}</style></head><body>"+'\n'.join(body)+'</body></html>')
-    for n_ in ([] if globals().get('KEEP_OLD') else sorted(os.listdir(out_dir))):     # older review pages go
-        if re.fullmatch(out_rx('rev')+r'_\d{4}-\d{2}-\d{2}\.html',n_) and n_!=os.path.basename(fp):
-            try: os.remove(os.path.join(out_dir,n_))
-            except OSError: pass
     print(f"REVIEW PANEL: {fp} - 3 questions each for S&OP, Production, Supply chain (on {os.path.basename(st_path)})",flush=True)
     return fp
