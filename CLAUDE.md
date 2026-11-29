@@ -88,7 +88,7 @@ back through `old_names_copy`. New sheet = add it to the table. 2_WSA keeps the 
 - **2_WSA.xlsx**: one layout per sheet (rows 1-6 info, header row 7, columns A..AL), past rows = values, today on = formulas with
   cached values; must read back before replacing.
 - **5_Web.html** = only web page; news-app look (user 29-Nov-2026, Economist app screenshot: white, serif headlines, red kicker, top section tabs with red underline, bottom icon bar; own title, no brand copied); light theme; shows every BOM Weekly row and column (`DMS_INFO`), PO / PR ETA,
-  Calendar + Weeks tabs (red = RM only). Presentation only.
+  Calendar + Weeks tabs (red = RM only); round red '↑' back-to-top button above the bottom bar after ~1 screen of scrolling (page + material page). Presentation only.
 - **Daily email**: user's 18-Nov layout, no signature, no counts, facts only; To / Cc from `Daily_Email_Settings.txt` (never in repo).
 - **5_Web 'Review' tab** (`review_panel_html`, was 8_Review.html; moved user 29-Nov-2026): challenges 4_Status only - EXACTLY 3 questions each for S&OP / Production / Supply chain manager + planner answers (S&OP + Supply chain = RM only, Production = all materials), from ALERT rows + the finished 4_Status; no new number. Above the questions (user 29-Nov-2026, imports China / Vietnam): 'Supply plan risk' + 'Logistics risk' + 'Holiday risk' (CN / VN / US, Settings HOLIDAYS, origin = POL `port_country`; flags only, no ETD / ETA moved) call-outs, RM only, at-risk first (`_review_risks`). Detail: RULES_DETAIL '5_Web Review tab'.
   Readable layout (user 29-Nov-2026): 'At a glance' list on top, folding cards (red open), each line = bold material name + red flag tags + one detail per line; same text.

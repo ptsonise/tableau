@@ -409,6 +409,9 @@ sheet unit, e.g. 'DRUM(270KG/DRUM)' -> KG; deliveries by Shipper; used by `_wsa_
 not known = main supplier used) and 'UNIT ? - no conversion, left out of the numbers' (High). Proof 26-Nov-2026: count 62.52 DR x 270 + 24 DR x 250 =
 22,880 KG; stock rolled forward 18,036 KG (was 68.58 DR); in transit 1,820 DR = 491,400 KG; labels SAP 7 / 65 BOX = 7,000 / 65,000 PC; check_align PASS.
 
+## 5_Web back-to-top button (user 29-Nov-2026: "I want a button to scroll up to the top")
+Round red '↑' (`#top`, src/09 page template), right side above the bottom icon bar, z-index above the material page. Shows after ~0.8 screen of scrolling of the page or of the open material page (`#ov`, own scroll); tap = smooth scroll of that view to the top. Every tab. Presentation only.
+
 ## 5_Web Review tab (4_Status challenge panel, user 28-Nov-2026; was the separate 8_Review file until 29-Nov-2026)
 User: "4_Status is the only report to the supply chain manager, production manager and S&OP manager to challenge my output report. 3 critical
 most important questions only each person." `review_panel_html` (src/09), the 'Review' tab of 5_Web (user 29-Nov-2026 "Move 8_Review to a new tab inside 5_Web"; 8_Review file = deleted page, do not rebuild; old files go to backup/ via `RETIRED_KINDS`): EXACTLY 3 questions per manager about what

@@ -372,6 +372,7 @@ def write_material_daily_update(rows, d0, out_dir):
 .tl u{position:absolute;top:-5px;border-left:5px solid transparent;border-right:5px solid transparent;border-top:8px solid var(--acc);transform:translateX(-5px)}
 .tl b{position:absolute;top:-3px;bottom:-3px;width:2px;background:var(--tx)}
 .fade{position:fixed;left:0;right:0;bottom:0;height:100px;background:linear-gradient(rgba(255,255,255,0),#fff 60%);pointer-events:none;z-index:9}
+.top{position:fixed;right:max(16px,calc(50vw - 320px));bottom:92px;width:44px;height:44px;border-radius:50%;border:1px solid var(--line);background:#fff;color:var(--red);font:700 22px/1 Inter,"Segoe UI",sans-serif;box-shadow:0 2px 12px rgba(0,0,0,.15);cursor:pointer;z-index:30;opacity:0;pointer-events:none;transition:opacity .2s}.top.on{opacity:1;pointer-events:auto}
 .nav{position:fixed;left:50%;transform:translateX(-50%);bottom:12px;display:flex;justify-content:space-between;width:calc(100vw - 24px);max-width:640px;background:#fff;border:1px solid var(--line);border-radius:34px;padding:6px;box-shadow:0 2px 16px rgba(0,0,0,.09);z-index:10}
 .nav button{flex:1 1 0;min-width:0;border:0;background:none;font:600 clamp(11px,3.3vw,14px) Inter,"Segoe UI",sans-serif;color:var(--tx);padding:8px 2px 6px;border-radius:26px;cursor:pointer;display:flex;flex-direction:column;align-items:center;gap:3px;white-space:nowrap}.nav svg{width:26px;height:26px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linejoin:round;stroke-linecap:round}.nav button.on{background:#ececec;color:var(--red)}
 .ov{position:fixed;inset:0;background:var(--bg);display:none;z-index:20;overflow-y:auto}.ov.on{display:block}
@@ -419,7 +420,7 @@ table{width:100%;border-collapse:collapse}th{font-weight:400;color:var(--mu);fon
 <div id="wkv" style="display:none"><div class="card" style="margin-top:12px"><div class="cl"><span><i style="background:#eef0ee"></i>no stock-zero</span><span><i style="background:#c9372c"></i>an RM material at stock zero</span><span><i style="background:#3b7dd8"></i>RM covered by a substitute</span><span><i style="background:#9aa39d"></i>PM / CS stock zero (listed, day not coloured)</span><span><u style="display:inline-block;border-left:5px solid transparent;border-right:5px solid transparent;border-bottom:8px solid #F5A623"></u> PPC arrival</span><span>tap a week to open it</span></div></div><div id="wkd"></div></div>
 <div id="rvv" class="rv" style="display:none">__REVIEW__</div>
 <input id="q" placeholder="Search material" aria-label="Search"><div id="out"></div></div>
-<div class="fade"></div><div class="nav" id="nav"></div>
+<div class="fade"></div><div class="nav" id="nav"></div><button class="top" id="top" aria-label="Back to top" title="Back to top">&#8593;</button>
 <div class="ov" id="ov"><div class="shw" id="sh"></div></div>
 <script>
 const D=__DATA__,M=D.meta,R=D.rows,$=s=>document.querySelector(s);R.forEach(r=>r.g=["RM","PM","CS"][r.g]||"");
@@ -535,6 +536,7 @@ function view(f){F=f;$('#tabs').innerHTML=TB.map(c=>`<button class="${c[0]==F?'o
  $('#nav').innerHTML=BN.map(c=>`<button class="${c[0]==F||(c[0]=='all'&&(F=='lt'||F=='low'))?'on':''}" data-f="${c[0]}"><svg viewBox="0 0 24 24">${IC[c[0]]}</svg>${c[1]}</button>`).join('');
  const sv=F=='sum',cv=F=='cal',wv=F=='wk',rv=F=='rev';$('#sumv').style.display=sv?'block':'none';$('#calv').style.display=cv?'block':'none';$('#wkv').style.display=wv?'block':'none';$('#rvv').style.display=rv?'block':'none';$('#out').style.display=(sv||cv||wv||rv)?'none':'';$('#q').style.display=(sv||rv)?'none':'';$('#sub').style.display=rv?'none':'';
  if(sv)window.fitP();else if(cv)calDraw();else if(wv)wkDraw();else if(!rv)draw()}
+(()=>{const T=$('#top'),O=$('#ov'),sc=()=>O.classList.contains('on')?O:document.scrollingElement,up=()=>T.classList.toggle('on',sc().scrollTop>window.innerHeight*0.8);addEventListener('scroll',up,{passive:true});O.addEventListener('scroll',up,{passive:true});new MutationObserver(up).observe(O,{attributes:true,attributeFilter:['class']});T.onclick=()=>sc().scrollTo({top:0,behavior:'smooth'})})();
 ['#tabs','#nav'].forEach(x=>$(x).addEventListener('click',e=>{const b=e.target.closest('button');if(b){view(b.dataset.f);scrollTo(0,0)}}));view('all');
 $('#q').addEventListener('input',e=>{Q=e.target.value.trim().toLowerCase();F=='cal'?calDraw():F=='wk'?wkDraw():draw()});
 </script></body></html>""".replace('__DATA__',js_data).replace('__D0__',f"{d0:%d-%b}").replace('__REVIEW__',rv_)
