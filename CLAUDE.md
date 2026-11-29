@@ -73,7 +73,8 @@ back through `old_names_copy`. New sheet = add it to the table. 2_WSA keeps the 
   Days, column V) or MRP Daily/Weekly projection rows - ask before changing.
 - **Daily cover / week box** = days the stock lasts from that day (`bom_day_cover`), one source for all strips and dashboards.
 - **CONSUMABLES** = user's 7 codes (`CONSUMABLE_CODES`); else PM / RM by PPC Count Item (`item_category` = one rule).
-- **Arrival at plant (Final AtA)** = `ata_show` everywhere: arrivals as days of cover; none -> PO ETA, then PR ETA; nothing = blank.
+- **Arrival at plant (Final AtA)** = `ata_show` everywhere: every arrival = quantity AND days of cover ('93,480 PC = 16.7 days', `qty_days`, user 29-Nov-2026;
+  also 4_Status PO / PR ETA columns, 5_Web Calendar / Weeks `qd`); none -> PO ETA, then PR ETA; nothing = blank.
 - **Days-of-cover names**: 'Days of cover (stock only)', '(+ next arrival only)', '(+ all in transit)'.
 
 ## Output layout rules (detail: RULES_DETAIL 'ALERT', 'Dashboards', '2_WSA', 'Daily email')
@@ -96,7 +97,7 @@ back through `old_names_copy`. New sheet = add it to the table. 2_WSA keeps the 
 - **Daily email**: user's 18-Nov layout, no signature, no counts, facts only; To / Cc from `Daily_Email_Settings.txt` (never in repo).
 - **5_Web 'Review' tab** (`review_panel_html`, was 8_Review.html; moved user 29-Nov-2026): challenges 4_Status only - EXACTLY 3 questions each for S&OP / Production / Supply chain manager + planner answers (S&OP + Supply chain = RM only, Production = all materials), from ALERT rows + the finished 4_Status; no new number. Above the questions (user 29-Nov-2026, imports China / Vietnam): 'Supply plan risk' + 'Logistics risk' + 'Holiday risk' (CN / VN / US, Settings HOLIDAYS, origin = POL `port_country`; flags only, no ETD / ETA moved) call-outs, RM only, at-risk first (`_review_risks`). Detail: RULES_DETAIL '5_Web Review tab'.
   News style (user 29-Nov-2026, weekly S&OP meeting): headline = the finding (count + date), question small under it, why-it-matters line, red 'Decision needed'; top story + 'Headlines' list on top.
-  Readable layout (user 29-Nov-2026): folding cards (red open), each line = bold material name + red flag tags + one detail per line; same text.
+  Readable layout (user 29-Nov-2026): folding cards (red open), each line = numbered bold material name + red flag tags + one bullet per fact, lists as sub-bullets; same text. Arrival quantities = quantity AND days (`qty_days`, as every output).
   Material page (user 29-Nov-2026): pills Overview / Arrival / Weeks / **Review** = only the Review lines that name that material (same text; `_rv_it` keeps the row).
 - **Supplier sub-rows** (user 28-Nov-2026): a material with Settings ALLOWED VENDORS + 2+ suppliers gets one sub-row per supplier under its row on ALERT,
   Material Status, 4_Status BOM Weekly (after the detail row) and 5_Web Summary = `vp_subs` = the Action List supplier rows (`vendor_pools`); no code / Sr. (checks skip them); no days of cover. 333 = already one row per WSA sheet.

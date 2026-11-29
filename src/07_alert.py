@@ -80,7 +80,7 @@ def sup_ata(x, ships, d0):
     if x.get('sup_row') and x.get('no_cust'):
         nc=vp_nc(x['b']['mat'],ships,d0)
         if nc and nc.get('txt_it'): return nc['txt_it']
-    return ata_show(x.get('ata_txt'),[x['b']['mat']],x.get('pl_need'))
+    return ata_show(x.get('ata_txt'),[x['b']['mat']],x.get('pl_need'),x['b'].get('uom') or '')
 def vp_sub_name(s):
     """Item name of a supplier sub-row: '↳ <supplier> · <customers allowed>'."""
     return f"   ↳ {s['sup']} · {s['custs']}"
@@ -493,7 +493,7 @@ def write_alert_sheet(wb, rows, d0, where):
         nm=r['name']+(f"\n(WSA sheet: {r['where']})" if r.get('where') else '')+(f"\n({r['subnote']})" if r.get('subnote') else '')
         nx=f"{r['nx'][0]:%d-%b}: {r['nx'][1]:,.0f}"+(f" ({str(r['sup'])[:22]})" if r.get('sup') else '') if r.get('nx') else 'none'
         ovd=r.get('ovd'); hold=r.get('hold') or 0
-        ata_=ata_show(r.get('ata'),[r['code']],r.get('need'))             # ONE arrival text for every output (user 26-Nov-2026)
+        ata_=ata_show(r.get('ata'),[r['code']],r.get('need'),r.get('uom') or '')             # ONE arrival text for every output (user 26-Nov-2026)
         vals=[i+1,lab,r['code'],nm,item_category(r['code']),r['uom'],stock_show(r),r['days'],r.get('rop'),r.get('status') or '-',(hold if hold else '-'),
               r['need'],r['days_it'],r['lt'],r['zin'],r['first'].to_pydatetime() if r['first'] is not None else 'none',r['per'],
               w_['below'].to_pydatetime() if w_.get('below') is not None else 'not below',w_.get('cause') or '-',w_.get('late'),

@@ -127,7 +127,7 @@ def write_daily_email(rows, d0, out_dir, attach=None):
         # (Final AtA)' = `ata_show` (ONE rule for every output, user 26-Nov-2026: same as 4_Status and 1_MRP)
         hd=['Material','Supplier','Cover today',PER_HEAD,'Arrival at plant (Final AtA)','Situation']; k_=0
         for pk_,gl_ in GRP_:
-            body=[([mat(r),sup_[id(r)],cover(r.get('days')),str(r.get('per') or '-'),ata_show(r.get('ata'),[r['code']],r.get('need')) or '',note(r)],3) for r in crit if egrp(r['code'])==pk_]
+            body=[([mat(r),sup_[id(r)],cover(r.get('days')),str(r.get('per') or '-'),ata_show(r.get('ata'),[r['code']],r.get('need'),r.get('uom') or '') or '',note(r)],3) for r in crit if egrp(r['code'])==pk_]
             if not body: continue
             k_+=1; sub_(k_,gl_); H.append(table(hd,body,nw=4))
             T+=[f"- {b_[0][0]} | {b_[0][1]} | cover {b_[0][2]} | stock zero {b_[0][3].replace(chr(10),'; ')} | arrival at plant {b_[0][4].replace(chr(10),'; ')} | {b_[0][5]}" for b_ in body]
@@ -264,7 +264,7 @@ def next_arrival_text(r, d0=None):
     """'next:' line of the 5_Web Summary AND the 4_Status BOM Weekly detail row = the 'Arrival at plant (Final AtA)' text, nothing else (user
        28-Nov-2026: "make the next line match the Arrival at plant column"): `ata_show` (days of cover, next ATA_SHOW dates + '+N more', PO / PR ETA
        when nothing is in transit), its lines joined with ' | ' exactly as the sheet column shows them. Nothing on the way -> 'next: none'."""
-    t=ata_show(r.get('ata'),[r.get('code')],r.get('need'))
+    t=ata_show(r.get('ata'),[r.get('code')],r.get('need'),r.get('uom') or '')
     return 'next: '+(' | '.join(x.strip() for x in str(t).split('\n') if x.strip()) if t else 'none')
 # ===================== 5_Web 'Reports' (user 29-Nov-2026: "I want 5_Web also has 1_MRP 2_WSA 3_Inbound and 4_Status inside") =====================
 WEB_RPT_KINDS=('mrp','wsa','inb','dms')          # the four Excel outputs shown inside 5_Web, menu order
@@ -590,7 +590,7 @@ def write_material_daily_update(rows, d0, out_dir, reports=None):
             dy=num(r.get('days')),di=num(r.get('days_it')),dn=num(r.get('days_nx')),
             dw=num(r.get('days_nx')) if need>0 else None,   # next arrival ONLY (user 23-Nov-2026)
             per=e(str(r.get('per') or '').replace('\n',' · ')),wh=e(str(r.get('where') or '')),
-            ata=[e(l_) for l_ in re.split(r'\n|  ;  ',str(ata_show(r.get('ata'),[r.get('code')],r.get('need')) or '')) if l_.strip()],bu=bu_,bl=bl_,sb=e(str(r.get('subcov') or '')),
+            ata=[e(l_) for l_ in re.split(r'\n|  ;  ',str(ata_show(r.get('ata'),[r.get('code')],r.get('need'),r.get('uom') or '') or '')) if l_.strip()],bu=bu_,bl=bl_,sb=e(str(r.get('subcov') or '')),
             runs=runs,zd=zd,ar=arr,aw=aw,ac=ac,arl=sum(t_ for k_,t_ in arr if k_<=lt),
             cv=[(None if (isinstance(v,str) or v is None) else round(min(float(v),60.0),1)) for v in cvd],wk=wk,wa=wa,
             nx=([f"{pd.Timestamp(r['nx'][0]):%d-%b}",num(r['nx'][1])] if r.get('nx') else None),
@@ -686,7 +686,7 @@ table{width:100%;border-collapse:collapse}th{font-weight:400;color:var(--mu);fon
 .xg tr.fb>*{border-bottom:2px solid #a6a6a6}.xg .kl{border-right:2px solid #a6a6a6}.xg tr.hid>*{background:#f5f5f5!important;color:#9a9a9a!important}.xg td.sel{outline:2px solid #1e7145;outline-offset:-2px}
 .xt{display:flex;overflow-x:auto;scrollbar-width:none;border-top:1px solid #d4d4d4;background:#f2f2f2;padding-bottom:env(safe-area-inset-bottom,0px)}.xt::-webkit-scrollbar{display:none}.xt button{flex:none;border:0;border-right:1px solid #dcdcdc;border-top:3px solid transparent;background:none;padding:10px 14px 12px;font:600 13.5px Inter,"Segoe UI",sans-serif;color:#555;white-space:nowrap;cursor:pointer}.xt button.on{background:#fff;color:var(--red);border-top-color:var(--red)}
 .nav.n6 button{font-size:clamp(10px,2.75vw,14px);padding:8px 0 6px}.nav.n6 svg{width:24px;height:24px}.mast h1{font-size:clamp(19px,5.3vw,32px)}.mast .ins{padding:3px 9px;font-size:12.5px}
-.rv .lede{color:var(--mu);font:17px/1.35 var(--sf);margin:16px 0 6px}.rv .lg{display:flex;flex-wrap:wrap;align-items:center;gap:4px 6px;font-size:13.5px;margin:0 0 10px}.rv .lg i,.rv .gr i{display:inline-block;width:10px;height:10px;border-radius:50%;margin-left:6px}.rv .lg i:first-child{margin-left:0}.rv .lg span{color:var(--mu);flex-basis:100%}.rv .gl{border:1px solid var(--line);border-radius:8px;padding:6px 12px 10px;margin:6px 0 8px}.rv .gl h3{font:700 17px/1.3 var(--sf);margin:6px 0 2px}.rv .gs{color:#C9372C;font-size:12px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;margin:10px 0 2px}.rv .gr{display:flex;gap:8px;align-items:center;color:var(--tx);text-decoration:none;font-size:14.5px;line-height:1.3;padding:5px 0;border-bottom:1px solid var(--line)}.rv .gr i{flex:0 0 10px;margin:0}.rv .gr span{flex:1}.rv .gr b{color:var(--mu);font-weight:600;font-size:13px}.rv h2{font:700 25px/1.2 var(--sf);margin:30px 0 2px;padding-top:12px;border-top:1px solid var(--tx)}.rv h2+.sfx{color:var(--mu);font-size:14px;margin:0 0 4px}.rv .qa{border-bottom:1px solid var(--line);padding:12px 0;scroll-margin-top:120px}.rv .qa summary{list-style:none;cursor:pointer}.rv .qa summary::-webkit-details-marker{display:none}.rv .qa .kk{display:flex;gap:8px;align-items:center;font-size:13px;color:var(--mu)}.rv .qa .kk i{font-style:normal;font-size:11.5px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;padding:2px 7px;border-radius:3px;color:#fff}.rv .kk .n{margin-left:auto;font-weight:600}.rv .qa summary .q:after{content:' \25BE';color:var(--mu);font-size:15px}.rv .qa[open] summary .q:after{content:' \25B4'}.rv .q{font:700 21px/1.22 var(--sf);margin:6px 0 4px}.rv .qn{color:var(--mu);font-size:13.5px;line-height:1.35;margin:0 0 6px}.rv .a{font:16.5px/1.4 var(--sf);margin:2px 0 6px}.rv .ask{font-size:15px;line-height:1.4;margin:0 0 10px;padding:6px 10px;border-left:3px solid #C9372C;background:rgba(201,55,44,.06)}.rv .ask b{display:block;color:#C9372C;font-size:11.5px;letter-spacing:.05em;text-transform:uppercase}.rv .kick{color:#C9372C;font-size:12.5px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;margin:16px 0 0}.rv .tops{font:700 27px/1.18 var(--sf);margin:4px 0 0}.rv .tops a{color:var(--tx);text-decoration:none}.rv .pl{font:700 11px var(--ss,inherit);letter-spacing:.05em;text-transform:uppercase;color:var(--mu);margin-right:6px}.rv .its{display:flex;flex-direction:column;gap:6px}.rv .it{border-left:3px solid var(--line);padding:4px 0 4px 10px;font-size:14px;line-height:1.4}.rv .qa.red .it{border-left-color:#E8B4AF}.rv .qa.amber .it{border-left-color:#EBCB9F}.rv .it .nm{font-weight:700;font-size:15px;display:flex;flex-wrap:wrap;gap:4px 8px;align-items:center}.rv .it .dl{color:var(--tx);margin-top:1px}.rv .fl{font-size:11px;font-weight:700;color:#C9372C;border:1px solid #C9372C;border-radius:3px;padding:0 5px;letter-spacing:.02em}.rv .nw{white-space:nowrap}.rv .ch{display:inline-block;background:var(--line);border-radius:10px;padding:0 7px;margin:2px 4px 0 0;font-size:12.5px;max-width:100%;overflow-wrap:anywhere}
+.rv .lede{color:var(--mu);font:17px/1.35 var(--sf);margin:16px 0 6px}.rv .lg{display:flex;flex-wrap:wrap;align-items:center;gap:4px 6px;font-size:13.5px;margin:0 0 10px}.rv .lg i,.rv .gr i{display:inline-block;width:10px;height:10px;border-radius:50%;margin-left:6px}.rv .lg i:first-child{margin-left:0}.rv .lg span{color:var(--mu);flex-basis:100%}.rv .gl{border:1px solid var(--line);border-radius:8px;padding:6px 12px 10px;margin:6px 0 8px}.rv .gl h3{font:700 17px/1.3 var(--sf);margin:6px 0 2px}.rv .gs{color:#C9372C;font-size:12px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;margin:10px 0 2px}.rv .gr{display:flex;gap:8px;align-items:center;color:var(--tx);text-decoration:none;font-size:14.5px;line-height:1.3;padding:5px 0;border-bottom:1px solid var(--line)}.rv .gr i{flex:0 0 10px;margin:0}.rv .gr span{flex:1}.rv .gr b{color:var(--mu);font-weight:600;font-size:13px}.rv h2{font:700 25px/1.2 var(--sf);margin:30px 0 2px;padding-top:12px;border-top:1px solid var(--tx)}.rv h2+.sfx{color:var(--mu);font-size:14px;margin:0 0 4px}.rv .qa{border-bottom:1px solid var(--line);padding:12px 0;scroll-margin-top:120px}.rv .qa summary{list-style:none;cursor:pointer}.rv .qa summary::-webkit-details-marker{display:none}.rv .qa .kk{display:flex;gap:8px;align-items:center;font-size:13px;color:var(--mu)}.rv .qa .kk i{font-style:normal;font-size:11.5px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;padding:2px 7px;border-radius:3px;color:#fff}.rv .kk .n{margin-left:auto;font-weight:600}.rv .qa summary .q:after{content:' \25BE';color:var(--mu);font-size:15px}.rv .qa[open] summary .q:after{content:' \25B4'}.rv .q{font:700 21px/1.22 var(--sf);margin:6px 0 4px}.rv .qn{color:var(--mu);font-size:13.5px;line-height:1.35;margin:0 0 6px}.rv .a{font:16.5px/1.4 var(--sf);margin:2px 0 6px}.rv .ask{font-size:15px;line-height:1.4;margin:0 0 10px;padding:6px 10px;border-left:3px solid #C9372C;background:rgba(201,55,44,.06)}.rv .ask b{display:block;color:#C9372C;font-size:11.5px;letter-spacing:.05em;text-transform:uppercase}.rv .kick{color:#C9372C;font-size:12.5px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;margin:16px 0 0}.rv .tops{font:700 27px/1.18 var(--sf);margin:4px 0 0}.rv .tops a{color:var(--tx);text-decoration:none}.rv .pl{font:700 11px var(--ss,inherit);letter-spacing:.05em;text-transform:uppercase;color:var(--mu);margin-right:6px}.rv .its{display:flex;flex-direction:column;gap:6px;counter-reset:rvn}.rv .its .it .nm:before{counter-increment:rvn;content:counter(rvn) '.';color:var(--mu);font-weight:600}.rv .it ul{margin:2px 0 0;padding-left:20px;list-style:disc}.rv .it ul ul{margin:0;padding-left:18px;list-style:circle}.rv .it li{margin:1px 0}.rv .it{border-left:3px solid var(--line);padding:4px 0 4px 10px;font-size:14px;line-height:1.4}.rv .qa.red .it{border-left-color:#E8B4AF}.rv .qa.amber .it{border-left-color:#EBCB9F}.rv .it .nm{font-weight:700;font-size:15px;display:flex;flex-wrap:wrap;gap:4px 8px;align-items:center}.rv .fl{font-size:11px;font-weight:700;color:#C9372C;border:1px solid #C9372C;border-radius:3px;padding:0 5px;letter-spacing:.02em}
 </style></head><body><div class="pg">
 <div class="tt"><div class="mast"><button class="hb" id="hb" aria-label="Menu" title="Menu"><svg viewBox="0 0 24 24"><path d="M3 6.5h18M3 12h18M3 17.5h18"/></svg></button><h1>Material Daily Update</h1><span class="ins"><i></i>__D0__</span></div><div class="tabs" id="tabs"></div></div><div class="subr"><p class="sub" id="sub"></p><span class="acts"><button class="ab" data-fz="1" aria-label="Text size" title="Text size"><span class="aa">A<b>A</b></span></button><i></i><button class="ab" data-sh="p" aria-label="Share" title="Share"><svg viewBox="0 0 24 24"><path d="M12 15V3.5M7.5 8L12 3.5 16.5 8M6 11H4.5v9.5h15V11H18"/></svg></button></span></div>
 <div id="sumv" style="display:none"><div class="pn" id="w21"></div></div>
@@ -702,6 +702,7 @@ __RZ__<script>
 const D=__DATA__,M=D.meta,R=D.rows,$=s=>document.querySelector(s);R.forEach(r=>r.g=["RM","PM","CS"][r.g]||"");
 const f1=v=>v==null?'-':(Math.abs(v)>=100?Math.round(v).toLocaleString('en-US'):(Math.round(v*10)/10).toString());
 const q0=v=>v==null?'-':Math.round(v).toLocaleString('en-US');
+const qd=(v,r)=>q0(v)+(r.u?' '+r.u:'')+(r.nd>1e-9?' = '+(v/r.nd).toLocaleString('en-US',{minimumFractionDigits:1,maximumFractionDigits:1})+' days':'');   // arrival quantity AND days of cover = qty_days (user 29-Nov-2026)
 const dd=k=>{const d=new Date(M.d0+'T00:00:00');d.setDate(d.getDate()+k);return d.toLocaleDateString('en-GB',{day:'2-digit',month:'short'})};
 const STAT=['Stock-out in lead time','Stock-out later','Under 21 days','Under 21 days later','Low cover'];
 const stl=r=>r.k<4?STAT[r.k]:(r.il?'Low cover':(r.k==5?'No demand':'OK'));   // all materials listed (25-Nov-2026): ALERT OK / NO DEMAND keep their own label (checker finding)
@@ -733,7 +734,7 @@ function calHtml(rs,one){const H=M.CH,T0=M.to,d0=new Date(M.d0+'T00:00:00'),t0=n
 function calDraw(){const H=M.CH,T0=M.to,rs=R.map((r,i)=>[r,i]).filter(([r])=>!Q||(r.n+' '+r.g+' '+r.wh).toLowerCase().includes(Q));
  $('#cal').innerHTML=calHtml(rs,false);
  let h='';for(let k=T0;k<T0+H;k++){if(CK!=null&&CK!=k)continue;const l=rs.filter(([r])=>r.zd.includes(k)),ar=rs.map(([r,i])=>[r,i,r.ar.filter(x=>x[0]==k).reduce((s,x)=>s+x[1],0)]).filter(x=>x[2]>0),gv=rs.filter(([r])=>r.gv&&r.gv.us.some(y=>y[0]==k));if(!l.length&&!ar.length&&!gv.length)continue;
-  h+=`<div class="ev dl2"><div class="mi">${dd(k)}</div><div style="flex:1">${l.map(([r,i])=>`<div class="mrow" data-j="${i}">${(r.zc||[]).includes(k)?`<span class="sq" style="background:#3b7dd8"></span><b>${r.n}</b> <span class="tg">${r.g}</span> <span style="color:#2f6fc6">own stock zero, covered by ${sxq(r,k,k).map(([x,u])=>x.n+' '+q0(u[0][1])+' '+x.u).join(' / ')}</span>`:`<span class="sq"${r.g=='RM'?'':' style="background:#9aa39d"'}></span><b>${r.n}</b> <span class="tg">${r.g}</span> <span class="${r.g=='RM'?'rd':'mu'}">stock zero${r.sx&&r.sx.length?' (also with '+sxn(r)+')':''}</span>`}</div>`).join('')}${gv.map(([r,i])=>`<div class="mrow" data-j="${i}"><span class="sq" style="background:#3b7dd8"></span><b>${r.n}</b> <span class="tg">${r.g}</span> <span style="color:#2f6fc6">used for ${r.gv.n}: ${q0(r.gv.us.find(y=>y[0]==k)[1])} ${r.u}</span></div>`).join('')}${ar.map(([r,i,q])=>`<div class="mrow" data-j="${i}"><u class="ar"></u><b>${r.n}</b> <span class="tg">${r.g}</span> arrival <b>+${q0(q)} ${r.u}</b></div>`).join('')}</div></div>`}
+  h+=`<div class="ev dl2"><div class="mi">${dd(k)}</div><div style="flex:1">${l.map(([r,i])=>`<div class="mrow" data-j="${i}">${(r.zc||[]).includes(k)?`<span class="sq" style="background:#3b7dd8"></span><b>${r.n}</b> <span class="tg">${r.g}</span> <span style="color:#2f6fc6">own stock zero, covered by ${sxq(r,k,k).map(([x,u])=>x.n+' '+q0(u[0][1])+' '+x.u).join(' / ')}</span>`:`<span class="sq"${r.g=='RM'?'':' style="background:#9aa39d"'}></span><b>${r.n}</b> <span class="tg">${r.g}</span> <span class="${r.g=='RM'?'rd':'mu'}">stock zero${r.sx&&r.sx.length?' (also with '+sxn(r)+')':''}</span>`}</div>`).join('')}${gv.map(([r,i])=>`<div class="mrow" data-j="${i}"><span class="sq" style="background:#3b7dd8"></span><b>${r.n}</b> <span class="tg">${r.g}</span> <span style="color:#2f6fc6">used for ${r.gv.n}: ${q0(r.gv.us.find(y=>y[0]==k)[1])} ${r.u}</span></div>`).join('')}${ar.map(([r,i,q])=>`<div class="mrow" data-j="${i}"><u class="ar"></u><b>${r.n}</b> <span class="tg">${r.g}</span> arrival <b>+${qd(q,r)}</b></div>`).join('')}</div></div>`}
  $('#cald').innerHTML=`<h3 style="font-size:18px;margin:16px 0 8px">${CK!=null?dd(CK)+' · tap the day again to see all':'Stock zero and arrivals, by day'}</h3><div class="card">${h||'<div class="empty">No stock-zero day or arrival in the next 4 weeks.</div>'}</div>`}
 $('#calv').addEventListener('click',e=>{const j=e.target.closest('[data-j]');if(j){TAB='ov';show(+j.dataset.j);$('#ov').scrollTop=0;return}const c=e.target.closest('.zk');if(c){CK=CK==+c.dataset.k?null:+c.dataset.k;calDraw()}});
 let WO=new Set([0]);
@@ -744,7 +745,7 @@ function wkHtml(rs,one){const T0=M.to,d0=new Date(M.d0+'T00:00:00'),t0=new Date(
   rs.forEach(([r,i])=>{const lo=Math.max(a,T0),cs=cvd_(r),zs=r.zd.filter(k=>k>=lo&&k<a+7&&!cs.has(k)),zb=r.zd.filter(k=>k>=lo&&k<a+7&&cs.has(k)),as=r.aw.filter(x=>x[0]>=lo&&x[0]<a+7),sa=one?sxar(r,lo,a+6):[],pq=(r.pp||[]).filter(x=>x[0]>=lo&&x[0]<a+7),su=sxq(r,lo,a+6),gu=r.gv?r.gv.us.filter(y=>y[0]>=lo&&y[0]<a+7):[];
    if(one||r.g=='RM'){zs.forEach(k=>z.add(k));zb.forEach(k=>B.add(k))}as.forEach(x=>A.add(x[0]));sa.forEach(([x,y])=>A.add(y[0]));if(zs.length||zb.length||as.length||sa.length||su.length||gu.length||pq.length)ln.push([r,i,zs,as,zb,sa,su,gu,pq])});
   let c='';for(let n=0;n<7;n++){const k=a+n,dt=new Date(d0);dt.setDate(dt.getDate()+k);const lb=dt.getDate()==1||(w==0&&n==0)?`<small>${dt.toLocaleDateString('en-GB',{month:'short'})}</small>`:'';c+=`<div class="${k<T0?'f ':''}${z.has(k)?'z ':(B.has(k)?'zb ':'')}${k==T0?'t':''}">${dt.getDate()}${lb}${A.has(k)?'<u></u>':''}</div>`}
-  const op=one||WO.has(w),body=op?`<div class="wl">${ln.map(([r,i,zs,as,zb,sa,su,gu,pq])=>`<div class="mrow wm"${one?'':` data-j="${i}"`}>${one?'':`<div><b>${r.n}</b> <span class="tg">${r.g}</span></div>`}${zs.length?`<div class="${one||r.g=='RM'?'rd':'mu'}"><i class="sq"${one||r.g=='RM'?'':' style="background:#9aa39d"'}></i>stock zero ${rn(zs).map(g=>g.length==1?dd(g[0]):dd(g[0])+' – '+dd(g[g.length-1])).join(', ')}</div>`:''}${as.length?`<div><u class="ar"></u>arrival ${as.map(x=>'<b>+'+q0(x[1])+' '+r.u+'</b> '+dd(x[0])).join(', ')}</div>`:''}${su.map(([x,u])=>`<div class="sbx"><i class="sq" style="background:#3b7dd8"></i>covered by ${x.n}: ${usr(u).map(g=>(g[0]==g[1]?dd(g[0]):dd(g[0])+' – '+dd(g[1]))+' <b>'+q0(g[2])+' '+x.u+'</b>').join(', ')}</div>`).join('')}${sa.map(([x,y])=>`<div class="sbx"><u class="ar"></u>substitute ${x.n} arrival <b>+${q0(y[1])} ${x.u}</b> ${dd(y[0])}</div>`).join('')}${pq.length?`<div class="ppx">${['PO','PR'].map(t=>pq.filter(x=>x[1]==t)).filter(l=>l.length).map(l=>l[0][1]+' ETA '+l.map(x=>'<b>+'+q0(x[2])+' '+r.u+'</b> '+dd(x[0])).join(', ')).join(' · ')}</div>`:''}${gu.length?`<div class="sbx"><i class="sq" style="background:#3b7dd8"></i>used for ${r.gv.n}: ${usr(gu).map(g=>(g[0]==g[1]?dd(g[0]):dd(g[0])+' – '+dd(g[1]))+' <b>'+q0(g[2])+' '+r.u+'</b>').join(', ')}</div>`:''}</div>`).join('')||'<div class="empty" style="padding:6px 0">No stock-zero day or arrival this week.</div>'}</div>`:'';
+  const op=one||WO.has(w),body=op?`<div class="wl">${ln.map(([r,i,zs,as,zb,sa,su,gu,pq])=>`<div class="mrow wm"${one?'':` data-j="${i}"`}>${one?'':`<div><b>${r.n}</b> <span class="tg">${r.g}</span></div>`}${zs.length?`<div class="${one||r.g=='RM'?'rd':'mu'}"><i class="sq"${one||r.g=='RM'?'':' style="background:#9aa39d"'}></i>stock zero ${rn(zs).map(g=>g.length==1?dd(g[0]):dd(g[0])+' – '+dd(g[g.length-1])).join(', ')}</div>`:''}${as.length?`<div><u class="ar"></u>arrival ${as.map(x=>'<b>+'+qd(x[1],r)+'</b> '+dd(x[0])).join(', ')}</div>`:''}${su.map(([x,u])=>`<div class="sbx"><i class="sq" style="background:#3b7dd8"></i>covered by ${x.n}: ${usr(u).map(g=>(g[0]==g[1]?dd(g[0]):dd(g[0])+' – '+dd(g[1]))+' <b>'+q0(g[2])+' '+x.u+'</b>').join(', ')}</div>`).join('')}${sa.map(([x,y])=>`<div class="sbx"><u class="ar"></u>substitute ${x.n} arrival <b>+${q0(y[1])} ${x.u}</b> ${dd(y[0])}</div>`).join('')}${pq.length?`<div class="ppx">${['PO','PR'].map(t=>pq.filter(x=>x[1]==t)).filter(l=>l.length).map(l=>l[0][1]+' ETA '+l.map(x=>'<b>+'+qd(x[2],r)+'</b> '+dd(x[0])).join(', ')).join(' · ')}</div>`:''}${gu.length?`<div class="sbx"><i class="sq" style="background:#3b7dd8"></i>used for ${r.gv.n}: ${usr(gu).map(g=>(g[0]==g[1]?dd(g[0]):dd(g[0])+' – '+dd(g[1]))+' <b>'+q0(g[2])+' '+r.u+'</b>').join(', ')}</div>`:''}</div>`).join('')||'<div class="empty" style="padding:6px 0">No stock-zero day or arrival this week.</div>'}</div>`:'';
   h+=`<div class="card wv"><div class="wh"${one?'':` data-w="${w}"`}><div>Week ${w+1} · ${dd(a)} – ${dd(a+6)}${z.size?'<i class="sq"></i>':''}${B.size?'<i class="sq" style="background:#3b7dd8"></i>':''}${A.size?'<u></u>':''}</div>${one?'':`<span>${op?'hide':'show'}</span>`}</div><div class="cg">${c}</div>${body}</div>`}
  return h}
 function wkDraw(){$('#wkd').innerHTML=wkHtml(R.map((r,i)=>[r,i]).filter(([r])=>!Q||(r.n+' '+r.g+' '+r.wh).toLowerCase().includes(Q)),false)}
@@ -1472,6 +1473,9 @@ def _rv_it(r, s):
 def _pl(n, one, many=None, vb=None):
     """Review headline count: '1 raw material' / '3 raw materials' (+ verb: vb=('runs','run')) (news style, user 29-Nov-2026)."""
     return f"{n} {one if n==1 else (many or one+'s')}"+(f" {vb[0] if n==1 else vb[1]}" if vb else '')
+def _rv_qd(v_, b_):
+    """Review: an arrival quantity of ALERT row b_ as quantity AND days of cover (user 29-Nov-2026, `qty_days`)."""
+    return qty_days(v_,b_.get('need'),b_.get('uom') or '')
 def _review_risks(rm_, t0, D, nm, fd, per, arr):
     """8_Review 'Supply plan & logistics risk' call-outs (user 29-Nov-2026: "most material imported from China and Vietnam. 8_Review should
        call out risk in terms of supply plan and logistics"). Raw materials only (= S&OP / Supply chain scope), at-risk materials (ALERT class
@@ -1514,7 +1518,7 @@ def _review_risks(rm_, t0, D, nm, fd, per, arr):
         return o_
     def lines_txt(xs):
         a_=sorted(x_['ata'] for x_ in xs if isinstance(x_['ata'],(dt.datetime,dt.date)))
-        return (f"{len(xs)} line(s), {q0(sum(x_['qty'] for x_ in xs))} {xs[0]['b'].get('uom') or ''}".rstrip()+
+        return (f"{len(xs)} line(s), {_rv_qd(sum(x_['qty'] for x_ in xs),xs[0]['b'])}"+
                 (f", arrival at plant {D(a_[0])}"+(f" → {D(a_[-1])}" if a_[-1]!=a_[0] else '') if a_ else ''))
     def after_so(b_,xs):
         f_=fd(b_); a_=[x_['ata'] for x_ in xs if isinstance(x_['ata'],(dt.datetime,dt.date))]
@@ -1537,7 +1541,7 @@ def _review_risks(rm_, t0, D, nm, fd, per, arr):
     it_=[]
     for c_,xs in srt(nsh):
         b_=row_of(c_); sh_=sorted({tx(e_['shipper']) for e_,_,_ in xs if tx(e_['shipper'])}); lp_=[e_['late'] for e_,_,_ in xs if e_['passed']]
-        it_.append(_rv_it(b_,f"{nm0(b_)}: {len(xs)} WSA delivery row(s), {q0(sum(e_['qty'] or 0 for e_,_,_ in xs))} {xs[0][2] or ''}".rstrip()
+        it_.append(_rv_it(b_,f"{nm0(b_)}: {len(xs)} WSA delivery row(s), {qty_days(sum(e_['qty'] or 0 for e_,_,_ in xs),b_.get('need'),xs[0][2] or '')}"
                    +(f", ETD passed up to {max(lp_)} day(s) ago" if lp_ else '')+(f", {sum(1 for _,f_,_ in xs if f_==0)} arrive after the stock-out" if any(f_==0 for _,f_,_ in xs) else '')
                    +(f"; shipper {', '.join(sh_)}" if sh_ else '')+rsk(b_)))
     SP.append(('Supplier has not shipped the planned delivery',
@@ -1572,7 +1576,7 @@ def _review_risks(rm_, t0, D, nm, fd, per, arr):
     it_=[]
     for c_,xs in srt(grp(dl)):
         b_=row_of(c_); w_=max(xs,key=lambda x_:x_['delay']); n_=len(grp(L).get(c_) or xs)
-        it_.append(_rv_it(b_,f"{nm0(b_)}: {len(xs)} of {n_} line(s) late, {q0(sum(x_['qty'] for x_ in xs))} {b_.get('uom') or ''}; longest {q0(w_['delay'])} day(s) = "
+        it_.append(_rv_it(b_,f"{nm0(b_)}: {len(xs)} of {n_} line(s) late, {_rv_qd(sum(x_['qty'] for x_ in xs),b_)}; longest {q0(w_['delay'])} day(s) = "
                    f"{w_['vessel'] or '-'} ({w_['pol'] or '-'} → {w_['pod'] or '-'}, booked ETA {dd(w_['eta_b'])}, now {dd(w_['eta_p'])}, arrival at plant {dd(w_['ata'])})"+after_so(b_,xs)+rsk(b_)))
     LG.append(('Vessel delayed against the booking',
                (f"Vessels run late for {_pl(len(it_),'raw material')} - up to {q0(max(x_['delay'] for x_ in dl))} days" if it_ else 'No vessel is late against its booking'),
@@ -1628,7 +1632,7 @@ def _review_holidays(rm_, L, t0, D, nm, nm0, fd, arr, rsk, q0, grp, srt, row_of,
     it_=[]
     for c_,xs in srt(hit):
         b_=row_of(c_)
-        it_.append(_rv_it(b_,f"{nm0(b_)}: {len(xs)} shipment(s), {q0(sum(q_ for _,q_,_ in xs))} {b_.get('uom') or ''}; {', '.join(t_ for t_,_,_ in xs[:6])}"+(f" +{len(xs)-6} more" if len(xs)>6 else '')
+        it_.append(_rv_it(b_,f"{nm0(b_)}: {len(xs)} shipment(s), {_rv_qd(sum(q_ for _,q_,_ in xs),b_)}; {', '.join(t_ for t_,_,_ in xs[:6])}"+(f" +{len(xs)-6} more" if len(xs)>6 else '')
                    +f"; holiday {hn([h_ for _,_,hs_ in xs for h_ in hs_])}"+rsk(b_)))
     H.append(('ETD falls in a China / Vietnam holiday',
               (f"Holiday threatens the ship date of {_pl(len(it_),'raw material')}" if it_ else 'No planned ETD falls in a China / Vietnam holiday'),
@@ -1659,11 +1663,11 @@ def _review_holidays(rm_, L, t0, D, nm, nm0, fd, arr, rsk, q0, grp, srt, row_of,
     for x_ in L:
         for k_,lab_ in (('eta_p','port ETA'),('ata','arrival at plant')):
             hs_=holidays_on('US',x_[k_],0,US_HOL_POST_DAYS) if isinstance(x_[k_],(dt.datetime,dt.date)) and pd.Timestamp(x_[k_]).normalize()>=t0 else []
-            if hs_: us.setdefault(x_['code'],[]).append((f"{lab_} {D(x_[k_])}",x_['qty'],hs_)); break
+            if hs_: us.setdefault(x_['code'],[]).append((f"{lab_} {D(x_[k_])}",x_['qty'],hs_,pd.Timestamp(x_[k_]).normalize())); break
     it_=[]
     for c_,xs in srt(us):
-        b_=row_of(c_); ds_=sorted({t_ for t_,_,_ in xs})
-        it_.append(_rv_it(b_,f"{nm0(b_)}: {len(xs)} line(s), {q0(sum(q_ for _,q_,_ in xs))} {b_.get('uom') or ''}; {', '.join(ds_)}; holiday {hn([h_ for _,_,hs_ in xs for h_ in hs_])}"+rsk(b_)))
+        b_=row_of(c_); ds_=[t_ for t_,d_ in sorted({(t_,d_) for t_,_,_,d_ in xs},key=lambda z_:(z_[1],z_[0]))]   # date order
+        it_.append(_rv_it(b_,f"{nm0(b_)}: {len(xs)} line(s), {_rv_qd(sum(q_ for _,q_,_,_ in xs),b_)}; {', '.join(ds_)}; holiday {hn([h_ for _,_,hs_,_ in xs for h_ in hs_])}"+rsk(b_)))
     H.append(('Arrival on a US holiday',
               (f"{_pl(len(it_),'raw material',vb=('lands','land'))} on a US holiday" if it_ else 'No arrival falls on a US holiday'),
               (f"Port ETA or arrival at plant on a US holiday or up to {US_HOL_POST_DAYS} day(s) after it: customs, trucking and plant receiving run slow." if it_ else
@@ -1687,7 +1691,7 @@ def review_panel_html(rows, d0, out_dir):
     def fd(r): return pd.Timestamp(r['first']).normalize() if r.get('first') is not None else None
     def per(r): return str(r.get('per') or 'none in the plan').replace('\n','; ')
     def arr(r):
-        t_=ata_show(r.get('ata'),[r['code']],r.get('need'))
+        t_=ata_show(r.get('ata'),[r['code']],r.get('need'),r.get('uom') or '')
         return ' | '.join(x_.strip() for x_ in str(t_).split('\n') if x_.strip()) if t_ else ''
     st_path=os.path.join(out_dir,outfile_name('dms','xlsx')); wk,iss=_review_status_read(st_path)
     crit=[r for r in rows if r['cls']==0]
@@ -1738,7 +1742,7 @@ def review_panel_html(rows, d0, out_dir):
         ((f"{_pl(len(nsb),'critical material')} {'has' if len(nsb)==1 else 'have'} no substitute" if nsb else 'Every critical material has a substitute') if crit else 'No critical material today'),
         (f"{len(sb)} of {len(crit)} critical material(s) have a substitute on Settings; {len(nsb)} have none." if crit else 'Nothing needs a substitute today.'),
         ('Qualify a substitute for the materials with none.' if nsb else ''),
-        ([_rv_it(r,f"{nm(r)}: {r['subcov']}") for r in sb]+([f"No substitute: {', '.join(nm(r) for r in nsb)}"] if nsb else [])),'amber' if nsb else 'ok',
+        ([_rv_it(r,f"{nm(r)}: {r['subcov']}") for r in sb]+([f"No substitute: {'; '.join(nm(r) for r in nsb)}"] if nsb else [])),'amber' if nsb else 'ok',
         [(r,f"{nm(r)}: no substitute on Settings") for r in nsb])
     rk_={nm(r) for r in risk}|{str(r['name']).split('\n')[0] for r in risk}; gap=[]
     def n0(v_): return f"{v_:,.0f}" if isinstance(v_,(int,float)) else str(v_ or '-')
@@ -1778,31 +1782,52 @@ def review_panel_html(rows, d0, out_dir):
         (f"Arrivals overdue for {_pl(len(od),'raw material')} - not yet in SAP stock" if od else 'No arrival is overdue'),
         ("PPC In_Transit quantity with a passed arrival date, not yet in SAP stock; Pending GRN shown." if od else 'No arrival date has passed without stock.'),
         ('The warehouse posts the GR; logistics confirms where the rest is.' if od else ''),
-        ([_rv_it(r,f"{nm(r)}: {r['ovd']:,.0f} {r.get('uom') or ''} overdue; Pending GRN {pg(r) if pg(r)!='-' else 'none'}") for r in od]),'amber' if od else 'ok')
+        ([_rv_it(r,f"{nm(r)}: {qty_days(r['ovd'],r.get('need'),r.get('uom') or '')} overdue; Pending GRN {pg(r) if pg(r)!='-' else 'none'}") for r in od]),'amber' if od else 'ok')
     RK=_review_risks(rm_,t0,D,nm,fd,per,arr)
     # ---------- tab (user 29-Nov-2026 "Review in 5_Web is difficult to read": 'At a glance' list on top, one folding card per question
     #            (red open), each line = material name in bold + one detail per line + red flags; same words, same numbers)
     RN=[('sop','S&amp;OP Manager','Can we commit the plan? - raw materials only'),('pm','Production Manager','Will the line stop? - all materials (RM, PM, CS)'),('scm','Supply Chain Manager','Is supply recovering? - raw materials only')]
     CL={'red':('#C9372C','At risk'),'amber':('#B7650B','Watch'),'ok':('#1E8449','OK')}
-    def line(x_, sb_=False):                                           # one answer line -> name / detail lines / flags (text unchanged)
+    def tsp(s_, sep_, ok_=lambda nx_: True):                         # split at sep_ outside ( ), only where the next piece passes ok_
+        out_=['']; dep_=0; i_=0
+        while i_<len(s_):
+            if dep_==0 and s_.startswith(sep_,i_) and ok_(s_[i_+len(sep_):]): out_.append(''); i_+=len(sep_); continue
+            c_=s_[i_]; dep_+=(c_=='(')-(c_==')'); out_[-1]+=c_; i_+=1
+        return [x_ for x_ in out_ if x_.strip()]
+    def sub(p_):                                                        # one fact -> (label, [sub-bullets]) (user 29-Nov-2026: "bullet points, not all on one row")
+        if ' | ' in p_:                                                 # arrival list (ata_show): one arrival per sub-bullet
+            m2=re.match(r'(.*?(?:on the way|next arrival):?)\s(.*)$',p_,re.S); h_,b_=(m2.group(1),m2.group(2)) if m2 else ('',p_)
+            return h_,[re.sub(r'\s+',' ',y_).strip() for c_ in b_.split(' | ') for y_ in re.split(r'\s{3,}',c_) if y_.strip()]
+        xs_=tsp(p_,'; ')
+        if len(xs_)>1:                                                  # stock-zero windows, holidays, substitute covers
+            m2=re.match(r'(stock zero|holiday|short from|Then .*? covers)\s+(.*)$',xs_[0],re.S)
+            return (m2.group(1),[m2.group(2)]+xs_[1:]) if m2 else ('',xs_)
+        m2=re.match(r'customers\s+(.*)$',p_,re.S)
+        if m2 and len(tsp(m2.group(1),', '))>1: return 'customers',tsp(m2.group(1),', ')
+        if p_.endswith(')'):                                            # 'vessel (POL → POD, booked ETA .., now .., arrival at plant ..)'
+            dep_=0
+            for i_ in range(len(p_)-1,-1,-1):
+                dep_+=(p_[i_]==')')-(p_[i_]=='(')
+                if dep_==0: break
+            ys_=tsp(p_[i_+1:-1],', ')
+            if len(ys_)>2: return p_[:i_].rstrip(),ys_
+        return p_,[]
+    def line(x_, sb_=False):                                           # one answer line -> name / one bullet per fact / sub-bullets per list item / flags (text unchanged)
         t_=str(x_); fl=[]
         for pat_ in (r'\s+-\s+(AT RISK, stock zero [^;]+?)$',r'\s+-\s+(ARRIVES AFTER THE STOCK-OUT)(?=\s+-|$)',r'\s+(\(at risk\))$'):
             m_=re.search(pat_,t_)
             if m_: fl.insert(0,m_.group(1).strip('()').replace(', ',' · ')); t_=t_[:m_.start()]+t_[m_.end():]
         m_=re.match(r'([^:]{1,80}?):\s(.*)$',t_,re.S); nm_,rest=(m_.group(1),m_.group(2)) if m_ else ('',t_)
-        parts=[]; cur=''; dep=0                                        # break at '; ' before a new label (lower-case word / POL / WSA row ...), never inside ( )
-        for seg_ in re.split(r'(; )',rest):
-            if seg_=='; ' : cur+=seg_; continue
-            if cur.endswith('; ') and dep==0 and re.match(r'[a-z]|POL |POD |STATUS |ES Status|WSA row|Pending GRN|Then ',seg_): parts.append(cur[:-2]); cur=''
-            cur+=seg_; dep+=seg_.count('(')-seg_.count(')')
-        if cur: parts.append(cur)
-        def chips(p_):
-            if ' | ' not in p_: return '; '.join(f"<span class=nw>{E(w_)}</span>" if len(w_)<=40 else E(w_) for w_ in p_.split('; ')) if ' → ' in p_ else E(p_)   # keep a short date window on one line
-            m2=re.match(r'(.*?(?:on the way|next arrival):\s)(.*)$',p_,re.S); h_,b_=(m2.group(1),m2.group(2)) if m2 else ('',p_)
-            return E(h_)+''.join(f"<span class=ch>{E(c_)}</span>" for c_ in b_.split(' | '))
+        lab_=r'[a-z]|POL |POD |STATUS |ES Status|WSA row|Pending GRN|ETD passed|Not counted'
+        parts=[y_ for x2_ in tsp(rest,'; ',lambda nx_: bool(re.match(lab_+'|Then ',nx_)))         # a new label after '; ' or ', ' = a new bullet
+               for x3_ in tsp(x2_,'. ',lambda nx_: bool(re.match(r'(Then|With) ',nx_)))
+               for y_ in tsp(x3_,', ',lambda nx_: bool(re.match(lab_,nx_)))]
+        def li(p_):
+            h_,ys_=sub(p_.strip())
+            return f"<li>{E(h_)}"+(f"<ul>{''.join(f'<li>{E(y_)}</li>' for y_ in ys_)}</ul>" if ys_ else '')+"</li>"
         fh=''.join(f"<span class=fl>{E(f_)}</span>" for f_ in fl)
         return (f"<div class='it{' sbl' if sb_ else ''}'>"+(f"<div class=nm>{E(nm_)}{fh}</div>" if nm_ else (f"<div class=nm>{fh}</div>" if fh else ''))
-                +''.join(f"<div class=dl>{chips(p_)}</div>" for p_ in parts)+"</div>")
+                +(f"<ul class=dl>{''.join(li(p_) for p_ in parts)}</ul>" if parts else '')+"</div>")
     cards=[]; TOC=[]
     def qa(kick,q,lead,items,tag,anc=None,sec=None,hl='',ask='',ql=''):
         # news style (user 29-Nov-2026 "journalistic, for the weekly S&OP meeting"): headline = the finding, then the question asked,
