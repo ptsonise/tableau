@@ -90,7 +90,7 @@ back through `old_names_copy`. New sheet = add it to the table. 2_WSA keeps the 
 - **5_Web.html** = only web page; light theme; shows every BOM Weekly row and column (`DMS_INFO`), PO / PR ETA,
   Calendar + Weeks tabs (red = RM only). Presentation only.
 - **Daily email**: user's 18-Nov layout, no signature, no counts, facts only; To / Cc from `Daily_Email_Settings.txt` (never in repo).
-- **8_Review.html** (user 28-Nov-2026): challenges 4_Status only - EXACTLY 3 questions each for S&OP / Production / Supply chain manager + planner answers (S&OP + Supply chain = RM only, Production = all materials), from ALERT rows + the finished 4_Status; no new number. Detail: RULES_DETAIL '8_Review'.
+- **8_Review.html** (user 28-Nov-2026): challenges 4_Status only - EXACTLY 3 questions each for S&OP / Production / Supply chain manager + planner answers (S&OP + Supply chain = RM only, Production = all materials), from ALERT rows + the finished 4_Status; no new number. Above the questions (user 29-Nov-2026, imports China / Vietnam): 'Supply plan risk' + 'Logistics risk' + 'Holiday risk' (CN / VN / US, Settings HOLIDAYS, origin = POL `port_country`; flags only, no ETD / ETA moved) call-outs, RM only, at-risk first (`_review_risks`). Detail: RULES_DETAIL '8_Review'.
 - **Supplier sub-rows** (user 28-Nov-2026): a material with Settings ALLOWED VENDORS + 2+ suppliers gets one sub-row per supplier under its row on ALERT,
   Material Status, 4_Status BOM Weekly (after the detail row) and 5_Web Summary = `vp_subs` = the Action List supplier rows (`vendor_pools`); no code / Sr. (checks skip them); no days of cover. 333 = already one row per WSA sheet.
 - **ETA - PO / PR, Pending GRN, POD / STATUS, Arrival at plant as days of cover** = information only, in no calculation.
@@ -120,6 +120,7 @@ A number not listed = DEFAULT; add it here + `check_rules.py` when touched. Chan
 | Safety stock method (`ss_rop`) | service level: z x sqrt(LT x sd_day^2 + Usage/Day^2 x sd_LT^2); ROP = Usage/Day x LT + SS | USER |
 | `SS_SL` service level % | AX 98, AY 97, AZ 95, BX/BY 95, BZ 92, C* 90, PM 90 | DEFAULT |
 | `SS_LT_SD_PCT` (no WSA history) | 25 % of lead time | DEFAULT |
+| `HOL_PRE_DAYS` / `HOL_POST_DAYS` / `US_HOL_POST_DAYS` (8_Review holiday window) | 7 / 7 / 2 | DEFAULT |
 | `IT_STATUS_ONLY` / `UNLIMITED_CODES` | False / PMPKM338, 523 | USER |
 | PPC line without ATA (no Final AtA column) | Revised ETA Port + 5 | USER |
 | PPC In_Transit line needs | ETD + ETA + BL# + Final AtA | USER |
