@@ -981,6 +981,7 @@ def make_daily_material_status(out_path, src_wb, AL_ORDER, bom, cnt_hdr, cnt_row
             for rl_ in cf_.rules: wi.conditional_formatting.add(str(cf_.sqref),rl_)
         for t_ in si.tables.values(): wi.add_table(_Tb(displayName=t_.displayName,ref=t_.ref,tableStyleInfo=t_.tableStyleInfo))
         for dv_ in si.data_validations.dataValidation: wi.data_validations.append(dv_)
+        web_news_sheet(wi,4,None,(1,2))                           # 5_Web news-app look, = 1_MRP sheets 1-5 (user 29-Nov-2026 '4_Status too')
     # In transit supplier name (qty) on EVERY sheet (user, Nov 2026: "Add in transit supplier name in all sheet of daily material status"):
     # right after 'In transit' (Materials Status, ALERT, BOM Weekly), 
     def _col_of(w,hr,t_): return next((c.column for c in w[hr] if isinstance(c.value,str) and c.value.strip().startswith(t_)),None)
