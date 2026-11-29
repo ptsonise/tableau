@@ -33,7 +33,9 @@ def in_transit_catalog(ppc_path, mis_path, DS=None):
             if r and len(r)>6 and r[4]:
                 c=str(r[4]).strip().upper(); e=cat.setdefault(c,dict(desc=str(r[5] or '').strip(),sup=set(),src='PPC BOM'))
                 if r[6]: e['sup'].add(' '.join(str(r[6]).split()))
-    except Exception as _e_: _swallow(7775,_e_); pass
+    except Exception as _e_:            # no catalog = shipments traced to the wrong material
+        if ppc_path and os.path.exists(ppc_path): stop_run('tracing in-transit shipments to your BOM materials',_e_,file=ppc_path,sheet='BOM')
+        _swallow(0,_e_)
     if mis_path:
         try:
             w=wb_ro(mis_path)
@@ -41,7 +43,7 @@ def in_transit_catalog(ppc_path, mis_path, DS=None):
                 if r and r[0] and r[1] and str(r[0]).strip().upper().startswith(('RM','PM','CS')): cat.setdefault(str(r[0]).strip().upper(),dict(desc=str(r[1]),sup=set(),src='MIS'))
             for r in w['MB52'].iter_rows(min_row=2,values_only=True):
                 if r and len(r)>5 and r[2] and r[5] and str(r[2]).strip().upper().startswith(('RM','PM','CS')): cat.setdefault(str(r[2]).strip().upper(),dict(desc=str(r[5]),sup=set(),src='MB52'))
-        except Exception as _e_: _swallow(7783,_e_); pass
+        except Exception as _e_: stop_run('tracing in-transit shipments to the MRP materials',_e_,file=mis_path,sheet='Common Name / MB52')
     for b in (DS or {}).get('blocks') or []:
         cat.setdefault(str(b['mat']).upper(),dict(desc=str(b.get('common') or b['mat']),sup=set(),src='MRP'))
     return cat
@@ -226,7 +228,7 @@ def read_ppc_in_transit(path, cat=None, why=None, info=None, wsa=None):
        why (list) gets the reason when nothing is read, and a NOTE for quantity formulas with no saved result; info (dict) the sheet."""
     why=[] if why is None else why; info={} if info is None else info; bn=os.path.basename(path)
     try: wb=load_workbook(path,read_only=True,data_only=True)
-    except Exception as ex_: why.append(f'{bn} could not be opened ({type(ex_).__name__}: {ex_})'); return None
+    except Exception as ex_: stop_run('reading in transit for the WSA column T (PPC In_Transit)',ex_,file=path,sheet='In_Transit')
     sn=_it_sheet(wb.sheetnames)
     if not sn: why.append(f"{bn} has no In_Transit sheet (its sheets: {', '.join(wb.sheetnames)})"); wb.close(); return None
     info['sheet']=sn; raw=[]; empty=0
@@ -314,11 +316,10 @@ def ppc_arrivals(DS, dates):
 def _ppc_arrivals_safe(DS, dates):
     """ppc_arrivals; an unexpected cell in the In_Transit sheet must not stop the WSA alignment - it is reported instead."""
     try: return ppc_arrivals(DS,dates)
-    except Exception as ex_:
+    except Exception as ex_:           # an empty column T = no arrivals on any 2_WSA sheet: wrong Balance / Plant Days -> stop
         import traceback
         tb_=traceback.extract_tb(ex_.__traceback__)[-1]
-        return dict(arr={},rows=[],skipped=[],src=None,fixes=[],lines=[],sheet=None,
-                    why=[f'error reading the PPC In_Transit sheet ({type(ex_).__name__}: {ex_}, line {tb_.lineno})'])
+        stop_run(f'placing the PPC In_Transit arrivals on the WSA sheets (script line {tb_.lineno}, {tb_.name})',ex_,file=PPC_SRC[0],sheet='In_Transit')
 
 def align_capture(DS, pp_rows, dates):
     """After the OEM step of build_new_mrp: per material its non-OEM plan, OEM plan, own stock and per (MIS customer, line) use;

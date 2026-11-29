@@ -572,7 +572,7 @@ def delete_old_outputs(folder, inbound_today):
         return [(m_.group(1),n_) for n_ in names for m_ in [re.fullmatch(rx,n_)] if m_ and m_.group(1)<today_]
     todo=[]
     if os.path.exists(os.path.join(folder,outfile_name('dms','xlsx'))): todo+=[n_ for d_,n_ in _old(out_rx('dms')+r'_(\d{4}-\d{2}-\d{2})\.xlsx')]
-    if os.path.exists(os.path.join(folder,outfile_name('sum','txt'))): todo+=[n_ for d_,n_ in _old(out_rx('sum')+r'_(\d{4}-\d{2}-\d{2})\.txt')]
+    todo+=[n_ for d_,n_ in _old(out_rx('sum')+r'_(\d{4}-\d{2}-\d{2})\.txt')]     # today's 7_Summary is always written at the end of the run (run_summary)
     if inbound_today and os.path.basename(inbound_today)==outfile_name('inb','xlsx') and os.path.dirname(os.path.abspath(inbound_today))==os.path.abspath(folder) and os.path.exists(inbound_today):
         todo+=[n_ for d_,n_ in _old(out_rx('inb')+r'_(\d{4}-\d{2}-\d{2})\.xlsx')]      # all of them: the user does not use the 'Changes' sheet (12-Nov-2026)
     for n_ in todo:

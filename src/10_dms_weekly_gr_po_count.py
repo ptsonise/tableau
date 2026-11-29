@@ -773,7 +773,7 @@ def read_gr_lines(mis_path, alias=None, fac=None):
     GR_LINES.clear(); GR_SUP.clear(); GR_NODATE.clear(); alias=alias or {}; fac=fac or {}
     read_ppc_gr(mis_path,alias,fac)
     try: rows=list(wb_ro(mis_path)['In Transit'].iter_rows(values_only=True))
-    except Exception as _e_: _swallow(5413,_e_); return
+    except Exception as _e_: stop_run('reading the goods received since the count (PPC GRN)',_e_,file=PPC_SRC[0] or mis_path,sheet='In_Transit')
     I_=IT_CANON.index; iF,iG,iD,iS=I_('Final RM Code'),I_('PPC GRN'),I_('GR. Date'),I_('Supplier Name')
     for r in rows[1:]:
         if not r or len(r)<=iD: continue
@@ -1104,7 +1104,7 @@ def estimate_counted_stock(blocks, mis_path, d0):
         mis=wb_ro(mis_path)
         for r in list(mis['MB52'].iter_rows(values_only=True))[1:]:
             if r and len(r)>14 and r[2] and isinstance(r[14],(int,float)): sap[str(r[2]).strip()]=sap.get(str(r[2]).strip(),0.0)+r[14]
-    except Exception as _e_: _swallow(5515,_e_); pass
+    except Exception as _e_: stop_run('reading the SAP stock for the count estimate',_e_,file=USER_MB52[0] or mis_path,sheet='MB52')
     for b in blocks:
         m=b['mat']; cnt=None; date=None
         if m in COUNTED_RM: cnt=COUNTED_RM[m]['qty']; date=COUNTED_RM[m].get('date')

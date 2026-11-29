@@ -614,6 +614,10 @@ if __name__=='__main__':
     # (the old By Week / MRP_<date> update was retired: your MRP.xlsx is read only, 1_MRP is the output)
     if prev_del:
         cnt=Counter(t[0] for t in out); print(f'Changes vs {os.path.basename(PREV)}: '+', '.join(f'{v} {k.lower()}' for k,v in cnt.items()) if cnt else f'Changes vs {os.path.basename(PREV)}: none')
+    _ERRS=lambda: [m_ for m_ in RUN_NOTES if m_.startswith('ERROR')]
+    if not ALIGN_WSA:                  # ONE summary of every WARNING / NOTE / ERROR of this run, at the very end (also when 1_MRP failed / no MIS)
+        run_summary('1_MRP + Inbound' if MIS else 'Inbound',extra=[f"Materials with no demand (no status / action): {', '.join(c_+' '+n_[:20] for c_,n_,w_ in NODEM_)}"] if NODEM_ else [])
+        if _ERRS(): sys.exit(1)        # an ERROR above = this run is not complete (exit code 1 for a scheduled run)
     if ALIGN_WSA:
         _QUIET[0]=False; _aligned=None; _t1=time.time()
         if ALIGN[0] is None: print('ERROR: the WSA file was not aligned - 1_MRP could not be calculated (see the ERROR above)')
@@ -641,6 +645,7 @@ if __name__=='__main__':
             import json as _js; os.environ['UPD_WSA_PUT']=_js.dumps(WSA_PUT)      # step 2: 3_Inbound 'Shown on' = the 2_WSA sheet of each shipment
         _t2=time.time(); sys.stdout.flush(); _rc=subprocess.call(_cmd); _t3=time.time()
         shutil.rmtree(ROWS_CACHE_DIR,ignore_errors=True)
+        if _rc: print(f'ERROR: step 2 (3_Inbound + 1_MRP) did not finish (exit code {_rc}) - see the ERROR / RUN STOPPED message above')
         if _aligned:
             try:
                 _af=_ref_formula_counts(_aligned)
@@ -677,4 +682,4 @@ if __name__=='__main__':
         if WSA_DAMAGED[0]: _x.insert(0,'WARNING: '+_dm)
         _x.append('WSA file: only the planning sheets were rebuilt; other sheets of your WSA file (Summary, Dashboard, solar cell, JB ...) are carried over, not recalculated')
         run_summary('step 1 - aligned WSA file',extra=_x)
-        sys.exit(_rc)
+        sys.exit(_rc or (1 if _ERRS() else 0))

@@ -47,9 +47,10 @@ UBOM_ALT={}        # customer -> {alternative code: its standard code} from your
 def load_user_bom_rm(mrp_path):
     """Raw-material lines of your BOM (codes RM...), for 'your BOM first, MIS BOM if the customer is not in it'."""
     UBOM_RM.clear(); UBOM_ALT.clear(); META={}
+    if not mrp_path or not os.path.exists(mrp_path): return META
     try:
         rows=[list(r) for r in wb_ro(mrp_path)['BOM'].iter_rows(values_only=True)]
-    except Exception as _e_: _swallow(3270,_e_); return META
+    except Exception as _e_: stop_run('reading your BOM (raw materials)',_e_,file=PPC_SRC[0] or mrp_path,sheet='BOM')
     for d in bom_rows_std(rows) or []:
         c=d['Component']
         if not c.upper().startswith('RM') or not isinstance(d.get('Quantity'),(int,float)) or not d.get('Customer'): continue
@@ -160,15 +161,15 @@ def load_rates(mis_path, mrp_path, alias, factor):
             if r and len(r)>5 and r[2] and r[3] and isinstance(r[5],(int,float)):
                 c=str(r[3]).strip(); m=alias.get(c,c); f=factor.get(c,1.0) if m!=c else 1.0
                 k=(m,str(r[2]).strip()); STD_RATE[k]=STD_RATE.get(k,0.0)+float(r[5])*f
-    except Exception as _e_: _swallow(3383,_e_); pass
+    except Exception as _e_: stop_run('reading the usage per module (MIS Standard BOM)',_e_,file=mis_path,sheet='Standard BOM')
     try:
-        for d in bom_rows_std([list(r) for r in wb_ro(mrp_path)['BOM'].iter_rows(values_only=True)]) or []:
+        for d in (bom_rows_std([list(r) for r in wb_ro(mrp_path)['BOM'].iter_rows(values_only=True)]) or [] if mrp_path and os.path.exists(mrp_path) else []):
             c=d['Component']
             if c[:2].upper() not in ('CS','PM') or not isinstance(d.get('Quantity'),(int,float)): continue
             k=(_norm(d.get('Customer')),c); CS_RATE[k]=CS_RATE.get(k,0.0)+float(d['Quantity'])
             mdl=str(d.get('Module Model') or '').strip()
             if mdl: CS_RATE.setdefault(('model',mdl,c),0.0); CS_RATE[('model',mdl,c)]=max(CS_RATE[('model',mdl,c)],CS_RATE[k])
-    except Exception as _e_: _swallow(3391,_e_); pass
+    except Exception as _e_: stop_run('reading the usage per module (CS / PM, your BOM)',_e_,file=PPC_SRC[0] or mrp_path,sheet='BOM')
 
 def bom_usage_src(mat, cs, pp_row):
     """(usage per module, source) - source: 'your BOM' (MRP.xlsx), 'MIS Standard BOM', or '' when not used."""
