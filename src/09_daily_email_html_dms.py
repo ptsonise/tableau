@@ -686,7 +686,7 @@ table{width:100%;border-collapse:collapse}th{font-weight:400;color:var(--mu);fon
 .xg tr.fb>*{border-bottom:2px solid #a6a6a6}.xg .kl{border-right:2px solid #a6a6a6}.xg tr.hid>*{background:#f5f5f5!important;color:#9a9a9a!important}.xg td.sel{outline:2px solid #1e7145;outline-offset:-2px}
 .xt{display:flex;overflow-x:auto;scrollbar-width:none;border-top:1px solid #d4d4d4;background:#f2f2f2;padding-bottom:env(safe-area-inset-bottom,0px)}.xt::-webkit-scrollbar{display:none}.xt button{flex:none;border:0;border-right:1px solid #dcdcdc;border-top:3px solid transparent;background:none;padding:10px 14px 12px;font:600 13.5px Inter,"Segoe UI",sans-serif;color:#555;white-space:nowrap;cursor:pointer}.xt button.on{background:#fff;color:var(--red);border-top-color:var(--red)}
 .nav.n6 button{font-size:clamp(10px,2.75vw,14px);padding:8px 0 6px}.nav.n6 svg{width:24px;height:24px}.mast h1{font-size:clamp(19px,5.3vw,32px)}.mast .ins{padding:3px 9px;font-size:12.5px}
-.rv .lede{color:var(--mu);font:17px/1.35 var(--sf);margin:16px 0 6px}.rv .lg{display:flex;flex-wrap:wrap;align-items:center;gap:4px 6px;font-size:13.5px;margin:0 0 10px}.rv .lg i,.rv .gr i{display:inline-block;width:10px;height:10px;border-radius:50%;margin-left:6px}.rv .lg i:first-child{margin-left:0}.rv .lg span{color:var(--mu);flex-basis:100%}.rv .gl{border:1px solid var(--line);border-radius:8px;padding:6px 12px 10px;margin:6px 0 8px}.rv .gl h3{font:700 17px/1.3 var(--sf);margin:6px 0 2px}.rv .gs{color:#C9372C;font-size:12px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;margin:10px 0 2px}.rv .gr{display:flex;gap:8px;align-items:center;color:var(--tx);text-decoration:none;font-size:14.5px;line-height:1.3;padding:5px 0;border-bottom:1px solid var(--line)}.rv .gr i{flex:0 0 10px;margin:0}.rv .gr span{flex:1}.rv .gr b{color:var(--mu);font-weight:600;font-size:13px}.rv h2{font:700 25px/1.2 var(--sf);margin:30px 0 2px;padding-top:12px;border-top:1px solid var(--tx)}.rv h2+.sfx{color:var(--mu);font-size:14px;margin:0 0 4px}.rv .qa{border-bottom:1px solid var(--line);padding:12px 0;scroll-margin-top:120px}.rv .qa summary{list-style:none;cursor:pointer}.rv .qa summary::-webkit-details-marker{display:none}.rv .qa .kk{display:flex;gap:8px;align-items:center;font-size:13px;color:var(--mu)}.rv .qa .kk i{font-style:normal;font-size:11.5px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;padding:2px 7px;border-radius:3px;color:#fff}.rv .kk .n{margin-left:auto;font-weight:600}.rv .qa summary .q:after{content:' \25BE';color:var(--mu);font-size:15px}.rv .qa[open] summary .q:after{content:' \25B4'}.rv .q{font:700 21px/1.22 var(--sf);margin:6px 0 4px}.rv .qn{color:var(--mu);font-size:13.5px;line-height:1.35;margin:0 0 6px}.rv .a{font:16.5px/1.4 var(--sf);margin:2px 0 6px}.rv .ask{font-size:15px;line-height:1.4;margin:0 0 10px;padding:6px 10px;border-left:3px solid #C9372C;background:rgba(201,55,44,.06)}.rv .ask b{display:block;color:#C9372C;font-size:11.5px;letter-spacing:.05em;text-transform:uppercase}.rv .kick{color:#C9372C;font-size:12.5px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;margin:16px 0 0}.rv .tops{font:700 27px/1.18 var(--sf);margin:4px 0 0}.rv .tops a{color:var(--tx);text-decoration:none}.rv .pl{font:700 11px var(--ss,inherit);letter-spacing:.05em;text-transform:uppercase;color:var(--mu);margin-right:6px}.rv .its{display:flex;flex-direction:column;gap:6px}.rv .it{border-left:3px solid var(--line);padding:4px 0 4px 10px;font-size:14px;line-height:1.4}.rv .qa.red .it{border-left-color:#E8B4AF}.rv .qa.amber .it{border-left-color:#EBCB9F}.rv .it .nm{font-weight:700;font-size:15px;display:flex;flex-wrap:wrap;gap:4px 8px;align-items:center}.rv .it .dl{color:var(--tx);margin-top:1px}.rv .fl{font-size:11px;font-weight:700;color:#C9372C;border:1px solid #C9372C;border-radius:3px;padding:0 5px;letter-spacing:.02em}.rv .nw{white-space:nowrap}.rv .ch{display:inline-block;background:var(--line);border-radius:10px;padding:0 7px;margin:2px 4px 0 0;font-size:12.5px;max-width:100%;overflow-wrap:anywhere}
+.rv .lede{color:var(--mu);font:17px/1.35 var(--sf);margin:16px 0 6px}.rv .lg{display:flex;flex-wrap:wrap;align-items:center;gap:4px 6px;font-size:13.5px;margin:0 0 10px}.rv .lg i,.rv .gr i{display:inline-block;width:10px;height:10px;border-radius:50%;margin-left:6px}.rv .lg i:first-child{margin-left:0}.rv .lg span{color:var(--mu);flex-basis:100%}.rv .gl{border:1px solid var(--line);border-radius:8px;padding:6px 12px 10px;margin:6px 0 8px}.rv .gl h3{font:700 17px/1.3 var(--sf);margin:6px 0 2px}.rv .gs{color:#C9372C;font-size:12px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;margin:10px 0 2px}.rv .gr{display:flex;gap:8px;align-items:center;color:var(--tx);text-decoration:none;font-size:14.5px;line-height:1.3;padding:5px 0;border-bottom:1px solid var(--line)}.rv .gr i{flex:0 0 10px;margin:0}.rv .gr span{flex:1}.rv .gr b{color:var(--mu);font-weight:600;font-size:13px}.rv h2{font:700 25px/1.2 var(--sf);margin:30px 0 2px;padding-top:12px;border-top:1px solid var(--tx)}.rv h2+.sfx{color:var(--mu);font-size:14px;margin:0 0 4px}.rv .qa{border-bottom:1px solid var(--line);padding:12px 0;scroll-margin-top:120px}.rv .qa summary{list-style:none;cursor:pointer}.rv .qa summary::-webkit-details-marker{display:none}.rv .qa .kk{display:flex;gap:8px;align-items:center;font-size:13px;color:var(--mu)}.rv .qa .kk i{font-style:normal;font-size:11.5px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;padding:2px 7px;border-radius:3px;color:#fff}.rv .kk .n{margin-left:auto;font-weight:600}.rv .qa summary .q:after{content:' \25BE';color:var(--mu);font-size:15px}.rv .qa[open] summary .q:after{content:' \25B4'}.rv .q{font:700 21px/1.22 var(--sf);margin:6px 0 4px}.rv .qn{color:var(--mu);font-size:13.5px;line-height:1.35;margin:0 0 6px}.rv .a{font:16.5px/1.4 var(--sf);margin:2px 0 6px}.rv .ask{font-size:15px;line-height:1.4;margin:0 0 10px;padding:6px 10px;border-left:3px solid #C9372C;background:rgba(201,55,44,.06)}.rv .ask b{display:block;color:#C9372C;font-size:11.5px;letter-spacing:.05em;text-transform:uppercase}.rv .kick{color:#C9372C;font-size:12.5px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;margin:16px 0 0}.rv .tops{font:700 27px/1.18 var(--sf);margin:4px 0 0}.rv .tops a{color:var(--tx);text-decoration:none}.rv .pl{font:700 11px var(--ss,inherit);letter-spacing:.05em;text-transform:uppercase;color:var(--mu);margin-right:6px}.rv .its{display:flex;flex-direction:column;gap:6px;counter-reset:rvn}.rv .its .it .nm:before{counter-increment:rvn;content:counter(rvn) '.';color:var(--mu);font-weight:600}.rv .it ul{margin:2px 0 0;padding-left:20px;list-style:disc}.rv .it ul ul{margin:0;padding-left:18px;list-style:circle}.rv .it li{margin:1px 0}.rv .it{border-left:3px solid var(--line);padding:4px 0 4px 10px;font-size:14px;line-height:1.4}.rv .qa.red .it{border-left-color:#E8B4AF}.rv .qa.amber .it{border-left-color:#EBCB9F}.rv .it .nm{font-weight:700;font-size:15px;display:flex;flex-wrap:wrap;gap:4px 8px;align-items:center}.rv .fl{font-size:11px;font-weight:700;color:#C9372C;border:1px solid #C9372C;border-radius:3px;padding:0 5px;letter-spacing:.02em}
 </style></head><body><div class="pg">
 <div class="tt"><div class="mast"><button class="hb" id="hb" aria-label="Menu" title="Menu"><svg viewBox="0 0 24 24"><path d="M3 6.5h18M3 12h18M3 17.5h18"/></svg></button><h1>Material Daily Update</h1><span class="ins"><i></i>__D0__</span></div><div class="tabs" id="tabs"></div></div><div class="subr"><p class="sub" id="sub"></p><span class="acts"><button class="ab" data-fz="1" aria-label="Text size" title="Text size"><span class="aa">A<b>A</b></span></button><i></i><button class="ab" data-sh="p" aria-label="Share" title="Share"><svg viewBox="0 0 24 24"><path d="M12 15V3.5M7.5 8L12 3.5 16.5 8M6 11H4.5v9.5h15V11H18"/></svg></button></span></div>
 <div id="sumv" style="display:none"><div class="pn" id="w21"></div></div>
@@ -1659,11 +1659,11 @@ def _review_holidays(rm_, L, t0, D, nm, nm0, fd, arr, rsk, q0, grp, srt, row_of,
     for x_ in L:
         for k_,lab_ in (('eta_p','port ETA'),('ata','arrival at plant')):
             hs_=holidays_on('US',x_[k_],0,US_HOL_POST_DAYS) if isinstance(x_[k_],(dt.datetime,dt.date)) and pd.Timestamp(x_[k_]).normalize()>=t0 else []
-            if hs_: us.setdefault(x_['code'],[]).append((f"{lab_} {D(x_[k_])}",x_['qty'],hs_)); break
+            if hs_: us.setdefault(x_['code'],[]).append((f"{lab_} {D(x_[k_])}",x_['qty'],hs_,pd.Timestamp(x_[k_]).normalize())); break
     it_=[]
     for c_,xs in srt(us):
-        b_=row_of(c_); ds_=sorted({t_ for t_,_,_ in xs})
-        it_.append(_rv_it(b_,f"{nm0(b_)}: {len(xs)} line(s), {q0(sum(q_ for _,q_,_ in xs))} {b_.get('uom') or ''}; {', '.join(ds_)}; holiday {hn([h_ for _,_,hs_ in xs for h_ in hs_])}"+rsk(b_)))
+        b_=row_of(c_); ds_=[t_ for t_,d_ in sorted({(t_,d_) for t_,_,_,d_ in xs},key=lambda z_:(z_[1],z_[0]))]   # date order
+        it_.append(_rv_it(b_,f"{nm0(b_)}: {len(xs)} line(s), {q0(sum(q_ for _,q_,_,_ in xs))} {b_.get('uom') or ''}; {', '.join(ds_)}; holiday {hn([h_ for _,_,hs_,_ in xs for h_ in hs_])}"+rsk(b_)))
     H.append(('Arrival on a US holiday',
               (f"{_pl(len(it_),'raw material',vb=('lands','land'))} on a US holiday" if it_ else 'No arrival falls on a US holiday'),
               (f"Port ETA or arrival at plant on a US holiday or up to {US_HOL_POST_DAYS} day(s) after it: customs, trucking and plant receiving run slow." if it_ else
@@ -1738,7 +1738,7 @@ def review_panel_html(rows, d0, out_dir):
         ((f"{_pl(len(nsb),'critical material')} {'has' if len(nsb)==1 else 'have'} no substitute" if nsb else 'Every critical material has a substitute') if crit else 'No critical material today'),
         (f"{len(sb)} of {len(crit)} critical material(s) have a substitute on Settings; {len(nsb)} have none." if crit else 'Nothing needs a substitute today.'),
         ('Qualify a substitute for the materials with none.' if nsb else ''),
-        ([_rv_it(r,f"{nm(r)}: {r['subcov']}") for r in sb]+([f"No substitute: {', '.join(nm(r) for r in nsb)}"] if nsb else [])),'amber' if nsb else 'ok',
+        ([_rv_it(r,f"{nm(r)}: {r['subcov']}") for r in sb]+([f"No substitute: {'; '.join(nm(r) for r in nsb)}"] if nsb else [])),'amber' if nsb else 'ok',
         [(r,f"{nm(r)}: no substitute on Settings") for r in nsb])
     rk_={nm(r) for r in risk}|{str(r['name']).split('\n')[0] for r in risk}; gap=[]
     def n0(v_): return f"{v_:,.0f}" if isinstance(v_,(int,float)) else str(v_ or '-')
@@ -1784,25 +1784,46 @@ def review_panel_html(rows, d0, out_dir):
     #            (red open), each line = material name in bold + one detail per line + red flags; same words, same numbers)
     RN=[('sop','S&amp;OP Manager','Can we commit the plan? - raw materials only'),('pm','Production Manager','Will the line stop? - all materials (RM, PM, CS)'),('scm','Supply Chain Manager','Is supply recovering? - raw materials only')]
     CL={'red':('#C9372C','At risk'),'amber':('#B7650B','Watch'),'ok':('#1E8449','OK')}
-    def line(x_, sb_=False):                                           # one answer line -> name / detail lines / flags (text unchanged)
+    def tsp(s_, sep_, ok_=lambda nx_: True):                         # split at sep_ outside ( ), only where the next piece passes ok_
+        out_=['']; dep_=0; i_=0
+        while i_<len(s_):
+            if dep_==0 and s_.startswith(sep_,i_) and ok_(s_[i_+len(sep_):]): out_.append(''); i_+=len(sep_); continue
+            c_=s_[i_]; dep_+=(c_=='(')-(c_==')'); out_[-1]+=c_; i_+=1
+        return [x_ for x_ in out_ if x_.strip()]
+    def sub(p_):                                                        # one fact -> (label, [sub-bullets]) (user 29-Nov-2026: "bullet points, not all on one row")
+        if ' | ' in p_:                                                 # arrival list (ata_show): one arrival per sub-bullet
+            m2=re.match(r'(.*?(?:on the way|next arrival):?)\s(.*)$',p_,re.S); h_,b_=(m2.group(1),m2.group(2)) if m2 else ('',p_)
+            return h_,[re.sub(r'\s+',' ',y_).strip() for c_ in b_.split(' | ') for y_ in re.split(r'\s{3,}',c_) if y_.strip()]
+        xs_=tsp(p_,'; ')
+        if len(xs_)>1:                                                  # stock-zero windows, holidays, substitute covers
+            m2=re.match(r'(stock zero|holiday|short from|Then .*? covers)\s+(.*)$',xs_[0],re.S)
+            return (m2.group(1),[m2.group(2)]+xs_[1:]) if m2 else ('',xs_)
+        m2=re.match(r'customers\s+(.*)$',p_,re.S)
+        if m2 and len(tsp(m2.group(1),', '))>1: return 'customers',tsp(m2.group(1),', ')
+        if p_.endswith(')'):                                            # 'vessel (POL → POD, booked ETA .., now .., arrival at plant ..)'
+            dep_=0
+            for i_ in range(len(p_)-1,-1,-1):
+                dep_+=(p_[i_]==')')-(p_[i_]=='(')
+                if dep_==0: break
+            ys_=tsp(p_[i_+1:-1],', ')
+            if len(ys_)>2: return p_[:i_].rstrip(),ys_
+        return p_,[]
+    def line(x_, sb_=False):                                           # one answer line -> name / one bullet per fact / sub-bullets per list item / flags (text unchanged)
         t_=str(x_); fl=[]
         for pat_ in (r'\s+-\s+(AT RISK, stock zero [^;]+?)$',r'\s+-\s+(ARRIVES AFTER THE STOCK-OUT)(?=\s+-|$)',r'\s+(\(at risk\))$'):
             m_=re.search(pat_,t_)
             if m_: fl.insert(0,m_.group(1).strip('()').replace(', ',' · ')); t_=t_[:m_.start()]+t_[m_.end():]
         m_=re.match(r'([^:]{1,80}?):\s(.*)$',t_,re.S); nm_,rest=(m_.group(1),m_.group(2)) if m_ else ('',t_)
-        parts=[]; cur=''; dep=0                                        # break at '; ' before a new label (lower-case word / POL / WSA row ...), never inside ( )
-        for seg_ in re.split(r'(; )',rest):
-            if seg_=='; ' : cur+=seg_; continue
-            if cur.endswith('; ') and dep==0 and re.match(r'[a-z]|POL |POD |STATUS |ES Status|WSA row|Pending GRN|Then ',seg_): parts.append(cur[:-2]); cur=''
-            cur+=seg_; dep+=seg_.count('(')-seg_.count(')')
-        if cur: parts.append(cur)
-        def chips(p_):
-            if ' | ' not in p_: return '; '.join(f"<span class=nw>{E(w_)}</span>" if len(w_)<=40 else E(w_) for w_ in p_.split('; ')) if ' → ' in p_ else E(p_)   # keep a short date window on one line
-            m2=re.match(r'(.*?(?:on the way|next arrival):\s)(.*)$',p_,re.S); h_,b_=(m2.group(1),m2.group(2)) if m2 else ('',p_)
-            return E(h_)+''.join(f"<span class=ch>{E(c_)}</span>" for c_ in b_.split(' | '))
+        lab_=r'[a-z]|POL |POD |STATUS |ES Status|WSA row|Pending GRN|ETD passed|Not counted'
+        parts=[y_ for x2_ in tsp(rest,'; ',lambda nx_: bool(re.match(lab_+'|Then ',nx_)))         # a new label after '; ' or ', ' = a new bullet
+               for x3_ in tsp(x2_,'. ',lambda nx_: bool(re.match(r'(Then|With) ',nx_)))
+               for y_ in tsp(x3_,', ',lambda nx_: bool(re.match(lab_,nx_)))]
+        def li(p_):
+            h_,ys_=sub(p_.strip())
+            return f"<li>{E(h_)}"+(f"<ul>{''.join(f'<li>{E(y_)}</li>' for y_ in ys_)}</ul>" if ys_ else '')+"</li>"
         fh=''.join(f"<span class=fl>{E(f_)}</span>" for f_ in fl)
         return (f"<div class='it{' sbl' if sb_ else ''}'>"+(f"<div class=nm>{E(nm_)}{fh}</div>" if nm_ else (f"<div class=nm>{fh}</div>" if fh else ''))
-                +''.join(f"<div class=dl>{chips(p_)}</div>" for p_ in parts)+"</div>")
+                +(f"<ul class=dl>{''.join(li(p_) for p_ in parts)}</ul>" if parts else '')+"</div>")
     cards=[]; TOC=[]
     def qa(kick,q,lead,items,tag,anc=None,sec=None,hl='',ask='',ql=''):
         # news style (user 29-Nov-2026 "journalistic, for the weekly S&OP meeting"): headline = the finding, then the question asked,
