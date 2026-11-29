@@ -112,17 +112,19 @@ def _dms_weekly_style(w, hr, last):
        underline, material name bold, 'Days of cover' bold (red under COV_RED_DAYS, as the web score), stock-zero text red, PO ETA purple,
        substitute blue, and the week cells as the web week chips: red / light red / grey (= the old red / amber / green, same bins) with a
        white gap between chips. Group band rows (RAW MATERIALS ...) = light grey section line. ONE line per cell; material rows 19 high here, `_dms_two_rows` (last step) then adds the detail row under each (18 / 15 high).
+       News-app look of the new 5_Web (user 29-Nov-2026 "4_Status too", = 1_MRP `web_news_sheet`): red tab; group band = white with the group
+       name as a red label over a black rule (no coloured / gradient bands); header underline black; Item name + 'Days of cover' number in
+       Georgia bold (= 5_Web card title / score; name column 15 % wider); ink / grey / line = 5_Web --tx / --mu / --line. Week chip colours unchanged (USER).
        Values, rows, columns, filter and print setup unchanged. Presentation only."""
-    from openpyxl.styles import Border, Side, GradientFill
+    from openpyxl.styles import Border, Side
     wk=lambda h: bool(re.fullmatch(r'\d{1,2}-[A-Za-z]{3}',h))
     heads={c:str(w.cell(hr,c).value or '').strip() for c in range(1,last+1)}
     grp_={'Item name':'M',BOMD_HEAD:'M','Item Category':'M','UOM':'M','Estimated stock today':'S','SAP stock (MB52)':'S','Physical count':'S',
           'Days of cover (stock only)':'C',SUB_HEAD:'C','Usage/Day (module plan)':'C','First stock-zero day':'C',
           'Arrival at plant (Final AtA)':'W',PO_HEAD:'W',PR_HEAD:'W',PGRN_HEAD:'W',POD_HEAD:'W',STS_HEAD:'W',GRR_HEAD:'W',GRL_HEAD:'W'}
-    WINK='15191A'; WMUT='6B7370'; WLINE='E4E7E4'; WRED='C9372C'; WPO='6A4FC7'; WSUB='2F6FC6'      # 5_Web colours (--tx, --mu, --line, .L, .ppx, .sbx)
-    look={'M':('MATERIAL',WINK),'S':('STORE \u00b7 stock','3B9FD8'),'C':('COVER \u00b7 production','1E8A3C'),
-          'Z':('SHORTAGE',WRED),'W':('WAREHOUSE \u00b7 supply',WPO),
-          'K':('DAYS OF COVER AT THE START OF EACH WEEK  (red < 7 \u00b7 light red < lead time \u00b7 grey covered)','3B9FD8')}
+    WINK='0D0D0D'; WMUT='5C5C5C'; WLINE='DCDCDC'; WRED='C9372C'; WACC='E3120B'; WPO='6A4FC7'; WSUB='2F6FC6'; FS='Georgia'      # 5_Web colours (--tx, --mu, --line, .L, --red, .ppx, .sbx)
+    look={'M':'MATERIAL','S':'STORE \u00b7 stock','C':'COVER \u00b7 production','Z':'SHORTAGE','W':'WAREHOUSE \u00b7 supply',
+          'K':'DAYS OF COVER AT THE START OF EACH WEEK  (red < 7 \u00b7 light red < lead time \u00b7 grey covered)'}
     chip={'E5484D':(WRED,'FFFFFF'),'F5B041':('F6C4C4','26302A'),'CFEBD8':('E9EDE9','26302A')}   # old week fill (red / amber / green) -> web chip (.L / .D / .W)
     g={}; seen_name=False
     for c,h in heads.items():
@@ -131,7 +133,7 @@ def _dms_weekly_style(w, hr, last):
         elif h.startswith('Stock zero from'): g[c]='Z'
         else: g[c]=grp_.get(h,'M' if c==1 else g.get(c-1,'M'))
         if h=='Item name': seen_name=True
-    wid={'Item name':34,BOMD_HEAD:34,'Item Category':18,'UOM':6,'Estimated stock today':11,'SAP stock (MB52)':11,'Physical count':11,
+    wid={'Item name':39,BOMD_HEAD:34,'Item Category':18,'UOM':6,'Estimated stock today':11,'SAP stock (MB52)':11,'Physical count':11,
          'Days of cover (stock only)':10,SUB_HEAD:44,'Usage/Day (module plan)':11,'First stock-zero day':11,'Arrival at plant (Final AtA)':48,
          PO_HEAD:42,PR_HEAD:42,PGRN_HEAD:11,POD_HEAD:14,STS_HEAD:40,GRR_HEAD:11,GRL_HEAD:16}
     for c,h in heads.items():
@@ -140,24 +142,22 @@ def _dms_weekly_style(w, hr, last):
         elif h in wid: w.column_dimensions[L(c)].width=wid[h]
     for rng in list(w.merged_cells.ranges):
         if rng.min_row<=hr: w.unmerge_cells(str(rng))
-    FN='Segoe UI'; none=Side(style=None); line=Side(style='thin',color=WLINE); gap=Side(style='medium',color='FFFFFF')
+    FN='Segoe UI'; line=Side(style='thin',color=WLINE); gap=Side(style='medium',color='FFFFFF'); rule=Side(style='medium',color=WINK)
     c0=1
     while c0<=last:                                               # band row 1: one merged title per group run
         c1=c0
         while c1+1<=last and g[c1+1]==g[c0]: c1+=1
-        t,col=look[g[c0]]
-        for c in range(c0,c1+1):
-            x=w.cell(1,c); x.value=t if c==c0 else None
-            x.font=Font(name=FN,size=10,bold=True,color='FFFFFF')
-            x.fill=GradientFill(type='linear',degree=0,stop=('3B9FD8','7DC242')) if g[c0]=='K' else PatternFill('solid',fgColor=col)
-            x.alignment=Alignment(horizontal='center',vertical='center'); x.border=Border(left=gap,right=gap)
+        for c in range(c0,c1+1):                                  # white band, red group label over a black rule, thin grey line where a group starts
+            x=w.cell(1,c); x.value=look[g[c0]] if c==c0 else None
+            x.font=Font(name=FN,size=10,bold=True,color=WACC); x.fill=PatternFill('solid',fgColor='FFFFFF')
+            x.alignment=Alignment(horizontal='center',vertical='center'); x.border=Border(top=rule,left=line if c==c0 else None)
         if c1>c0: w.merge_cells(start_row=1,start_column=c0,end_row=1,end_column=c1)
         c0=c1+1
     w.row_dimensions[1].height=24
-    for c in range(1,last+1):                                     # header row: muted grey bold 9 pt on white, group-colour underline (the only wrapped row)
+    for c in range(1,last+1):                                     # header row: muted grey bold 9 pt on white, black underline (the only wrapped row)
         x=w.cell(hr,c); x.font=Font(name=FN,size=9,bold=True,color=WMUT); x.fill=PatternFill('solid',fgColor='FFFFFF')
         x.alignment=Alignment(horizontal='center',vertical='center',wrap_text=True)
-        x.border=Border(bottom=Side(style='medium',color=look[g[c]][1]))
+        x.border=Border(bottom=rule)
     w.row_dimensions[hr].height=45
     jc_=next((c for c in heads if heads[c]=='Days of cover (stock only)'),None)
     muted={BOMD_HEAD,'Item Category','UOM',PR_HEAD,PGRN_HEAD,POD_HEAD,STS_HEAD,GRR_HEAD,GRL_HEAD}
@@ -168,28 +168,28 @@ def _dms_weekly_style(w, hr, last):
         for c in range(1,last+1):
             x=w.cell(r_,c); v=x.value; h=heads[c]; num=isinstance(v,(int,float,dt.datetime,dt.date)) and not isinstance(v,bool)
             old=str(x.fill.fgColor.rgb or '').upper()[-6:] if (x.fill and x.fill.fill_type=='solid') else ''
-            col=WINK; bold=False; sz=9; fill='FFFFFF'; bd=Border(bottom=line)
+            col=WINK; bold=False; sz=9; fill='FFFFFF'; bd=Border(bottom=line); fn=FN
             if band:
-                bold=True; sz=10; fill='E8ECF1'; bd=Border()
+                bold=True; sz=10; fill='E8ECF1'; bd=Border(); fn=FS        # section line (fill E8ECF1 = the band key `_dms_cover_filter` reads)
             elif g[c]=='K':                                       # week chip
                 ch=chip.get(old)
                 if ch and v is not None: fill,col=ch; bold=True; sz=10
                 bd=Border(left=gap,right=gap,top=gap,bottom=gap)
-            elif h=='Item name' and g[c]=='M': bold=True; sz=10
+            elif h=='Item name' and g[c]=='M': bold=True; sz=10; fn=FS
             elif h in muted or (h=='Item name' and g[c]=='Z'): col=WMUT
             elif h=='Days of cover (stock only)':
-                bold=True; sz=11
+                bold=True; sz=11; fn=FS
                 if isinstance(v,(int,float)) and v<COV_RED_DAYS: col=WRED
             elif h=='First stock-zero day' or h.startswith('Stock zero from'):
                 if v not in (None,'','-'): col=WRED; bold=h=='First stock-zero day'
             elif h==PO_HEAD: col=WPO
             elif h==SUB_HEAD: col=WSUB
             elif num and v==0 and h in ('Estimated stock today','SAP stock (MB52)','Physical count'): col='9AA29D'
-            x.font=Font(name=FN,size=sz,bold=bold,color=col); x.fill=PatternFill('solid',fgColor=fill); x.border=bd
+            x.font=Font(name=fn,size=sz,bold=bold,color=col); x.fill=PatternFill('solid',fgColor=fill); x.border=bd
             x.alignment=Alignment(horizontal='left' if band or not (num or g[c]=='K' or v in ('-','na') or h=='UOM') else 'center',vertical='center',wrap_text=False)
         w.row_dimensions[r_].height=19
     w.sheet_view.showGridLines=False
-    w.sheet_properties.tabColor='7DC242'
+    w.sheet_properties.tabColor=WACC
     for c in range(5,min(19,last)+1): w.column_dimensions[L(c)].width=11     # user 25-Nov-2026: "column width 11 from column E to S"
     _dms_cover_filter(w,hr,last)
 def _dms_cover_filter(w, hr, last):
@@ -242,7 +242,7 @@ def _dms_two_rows(w, ck, d0, hr=2):
     mat=sorted(r_ for r_ in ck if r_>hr)
     if not (mat and jn and jc and wkc and jz): return 0
     lastwk=max(wkc); keep={c for c in (jn,ju,js,jc) if c}|set(wkc)
-    WRED='C9372C'; WMUT='6B7370'; WLINE='E4E7E4'; WAMB='F5A623'; FN='Segoe UI'
+    WRED='C9372C'; WMUT='5C5C5C'; WLINE='DCDCDC'; WAMB='F5A623'; FN='Segoe UI'      # = `_dms_weekly_style` / 5_Web
     hid={r_:bool(w.row_dimensions[r_].hidden) for r_ in range(hr+1,w.max_row+1)}
     per={r_:w.cell(r_,jz).value for r_ in mat}; days={r_:w.cell(r_,jc).value for r_ in mat}
     used=set(); miss=[]; AR_={}; SUB_={}
