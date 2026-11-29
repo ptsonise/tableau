@@ -509,97 +509,19 @@ def _shared_txt(S_, jb, blocks):
     oth='; '.join(f"'{_out_sheet_name(blocks[j])}' {fmt(S_['by_v'][j])}" for j in S_['sheets'] if j!=jb)
     return f"stock by supplier (Settings ALLOWED VENDORS, as 1_MRP): here {fmt(S_['by_v'][jb])} for {who or 'no customer'}; other sheet: {oth}"
 
-WSA_OLD_DIR='old WSA files'; WSA_BACKUP=[None]; WSA_MOVED=[]
-WSA_DAMAGED=[None]  # (file, safety copy) when an in-place write failed half-way AND could not be undone - repeated at the end of the run
-WSA_LOCKED=[None]   # set when your WSA file could not be replaced (open in Excel / OneDrive): the WSA daily went to WSA_LOCKED[0]
-def _put_file(tmp, out):
-    """Put tmp in place of out when Windows may lock out (OneDrive sync / Excel). Returns None when done, else the last error (tmp kept).
-       1) replace, 5 tries over ~15 s (OneDrive holds a file a few seconds); 2) write the content INTO out (a rename-only lock - OneDrive -
-       still allows it; Excel's lock refuses the open, so nothing is touched). Before writing in place, out is copied to '<tmp>.keep'; a
-       write that fails half-way is undone from it, and if even that fails the console names the copy (it is kept). Removing tmp after a
-       good save is cleanup only - its failure never undoes the save (checker findings Nov 2026)."""
-    import shutil
-    last=None
-    for w_ in (0,1,2,4,8):
-        if w_: time.sleep(w_)
-        try: os.replace(tmp,out); return None
-        except PermissionError as e_: last=e_
-    if not os.path.exists(out): return last
-    try: f_=open(out,'r+b')                                           # refused while Excel has it open -> the file is not touched
-    except OSError as e_: return e_
-    keep=tmp+'.keep'
-    try: shutil.copyfile(out,keep)
-    except OSError as e_: f_.close(); return e_                       # no safety copy -> no in-place write
-    try:
-        with f_, open(tmp,'rb') as s_:
-            shutil.copyfileobj(s_,f_); f_.truncate()
-    except Exception as e_:                                           # half written: put the file back as it was
-        try: shutil.copyfile(keep,out); os.remove(keep)
-        except OSError as e2_:
-            WSA_DAMAGED[0]=(out,keep)
-            print('#'*100+f"\nWARNING: {os.path.basename(out)} WAS HALF WRITTEN AND COULD NOT BE PUT BACK ({e2_}).\n"
-                  f"  Your file as it was before this run: {keep} - close Excel / pause OneDrive and copy it over {os.path.basename(out)}.\n"+'#'*100,flush=True)
-        return e_
-    for f2_ in (tmp,keep):                                            # cleanup only
-        try: os.remove(f2_)
-        except OSError as e_: _swallow(0,e_)
-    return None
-def _wsa_save(tmp, out, stem, d0):
-    """Save the rebuilt WSA file as today's 2_WSA (your WSA file is never written - user answer '1', 11-Nov-2026). History: (user, Nov 2026: "I don't see the WSA daily anymore" - the file is on OneDrive and Windows said
-       'Access is denied' when the rename replaced it, so no WSA daily was made and step 2 ran on the old layout). _put_file (retry, write
-       in place); when the file stays locked (open in Excel): save as '<stem> (aligned <date>).xlsx' next to it - today's WSA daily exists,
-       the next run with the file closed reads the newest of the two and puts the result back in '<stem>.xlsx' (the aligned one goes to
-       deleted by _wsa_tidy). Returns the path written."""
-    WSA_LOCKED[0]=None
-    last=_put_file(tmp,out)
-    if last is None: return out
-    alt=os.path.join(os.path.dirname(os.path.abspath(out)),f'{stem} (2).xlsx')     # today's WSA daily is open in Excel: a second name
-    os.replace(tmp,alt)                                               # raises when this fails too (then nothing was saved)
-    WSA_LOCKED[0]=(alt,f'{type(last).__name__}: {last}'); return alt
-def _same_file(a, b):
-    import filecmp
-    try: return os.path.getsize(a)==os.path.getsize(b) and filecmp.cmp(a,b,shallow=False)
-    except OSError: return False
-def delete_old_outputs(folder, inbound_today):
-    """User, Nov 2026: "Too many output, can old output be deleted after the script produces the new output file?" - once today's files
-       are saved, the files of EARLIER dates go (1_MRP / 2_WSA / 6_Email already did): 4_Status_<date>.xlsx,
-       7_Summary_<date>.txt and 3_Inbound_<date>.xlsx (all of them - the user does not use the 'Changes' sheet, which compares with
-       the previous Inbound file; today's file is read for it before this runs). A kind is only cleaned when today's file of that kind exists. --keep-old keeps everything."""
-    gone=[]; kept=[]
-    if globals().get('KEEP_OLD') or not os.path.isdir(folder): return gone,kept
-    today_=f'{dt.date.today():%Y-%m-%d}'; names=sorted(os.listdir(folder))
-    def _old(rx):
-        return [(m_.group(1),n_) for n_ in names for m_ in [re.fullmatch(rx,n_)] if m_ and m_.group(1)<today_]
-    todo=[]
-    if os.path.exists(os.path.join(folder,outfile_name('dms','xlsx'))): todo+=[n_ for d_,n_ in _old(out_rx('dms')+r'_(\d{4}-\d{2}-\d{2})\.xlsx')]
-    todo+=[n_ for d_,n_ in _old(out_rx('sum')+r'_(\d{4}-\d{2}-\d{2})\.txt')]     # today's 7_Summary is always written at the end of the run (run_summary)
-    if inbound_today and os.path.basename(inbound_today)==outfile_name('inb','xlsx') and os.path.dirname(os.path.abspath(inbound_today))==os.path.abspath(folder) and os.path.exists(inbound_today):
-        todo+=[n_ for d_,n_ in _old(out_rx('inb')+r'_(\d{4}-\d{2}-\d{2})\.xlsx')]      # all of them: the user does not use the 'Changes' sheet (12-Nov-2026)
-    for n_ in todo:
-        try: os.remove(os.path.join(folder,n_)); gone.append(n_)
-        except OSError: kept.append(n_)
-    return gone,kept
-def _wsa_backup(out, ran_on, d0):
-    """No backup copies any more (user, Nov 2026: "old WSA files folder? I don't want this, too complicated"): the WSA file lives on
-       OneDrive, whose version history keeps the earlier versions; the save itself is safe (atomic replace, or an in-place write with a
-       temporary safety copy - _put_file). Kept as a stub so callers stay unchanged."""
-    return None
-def _wsa_tidy(out, stem, ran_on=None, ran_mtime=None):
-    """Your WSA file is never changed (user, Nov 2026, answer '1'); the WSA daily is '2_WSA_<date>.xlsx' next to it. Like the older
-       1_MRP files, 2_WSA files of EARLIER dates are deleted (today's file and its '(2)' copy stay). Old '<your file> (aligned
-       <date>).xlsx' files of earlier versions are only named in a NOTE (never read when your own file is there). The 'old WSA files'
-       folder of earlier versions is removed - only the names the script made there (stem = your file's name)."""
-    d_=os.path.dirname(os.path.abspath(out)); gone=[]
-    today_=f'{dt.date.today():%Y-%m-%d}'
+WSA_OLD_DIR='old WSA files'
+def _wsa_tidy(stem, ran_on):
+    """Your WSA file is never changed (user, Nov 2026, answer '1'); the WSA daily is '2_WSA_<date>.xlsx' next to it (older 2_WSA files
+       go to the backup folder with the rest of the previous set - commit_outputs). Old '<your file> (aligned <date>).xlsx' files of
+       earlier versions are only named in a NOTE (never read when your own file is there). The 'old WSA files' folder of earlier versions
+       is removed - only the names the script made there (stem = your file's name)."""
+    d_=os.path.dirname(os.path.abspath(ran_on))
     for n_ in sorted(os.listdir(d_)):
-        p_=os.path.join(d_,n_); m_=re.fullmatch(out_rx('wsa')+r'_(\d{4}-\d{2}-\d{2})( \(2\))?\.xlsx',n_)
-        if m_ and m_.group(1)<today_ and p_!=os.path.abspath(out) and not globals().get('KEEP_OLD'):   # --keep-old keeps them, like 1_MRP
-            try: os.remove(p_); gone.append(n_)
-            except OSError as e_: print(f'NOTE: {n_} could not be deleted ({e_}) - close it in Excel; it can be deleted by hand')
-        elif n_.lower().endswith('.xlsx') and _ALIGN_SFX.search(os.path.splitext(n_)[0]) and _ALIGN_SFX.sub('',os.path.splitext(n_)[0])==stem and p_!=(os.path.abspath(ran_on) if ran_on else None):
+        p_=os.path.join(d_,n_)
+        if n_.lower().endswith('.xlsx') and _ALIGN_SFX.search(os.path.splitext(n_)[0]) and _ALIGN_SFX.sub('',os.path.splitext(n_)[0])==stem and p_!=os.path.abspath(ran_on):
             print(f"NOTE: {n_} = an older WSA output (not read, not changed) - the WSA daily is now 2_WSA_<date>.xlsx; delete it when you no longer need it")
         elif n_==f'{stem}.xlsx.tmp.keep':                             # safety copy of an earlier version's in-place write
-            try: os.remove(p_); gone.append(n_)
+            try: os.remove(p_)
             except OSError as e_: _swallow(0,e_)
     od=os.path.join(d_,WSA_OLD_DIR)
     if os.path.isdir(od):
@@ -608,9 +530,8 @@ def _wsa_tidy(out, stem, ran_on=None, ran_mtime=None):
             if mine_.fullmatch(n_) and ('(before ' in n_ or '(aligned ' in n_):
                 try: os.remove(os.path.join(od,n_))
                 except OSError as e_: _swallow(0,e_)
-        try: os.rmdir(od); gone.append(f"folder '{WSA_OLD_DIR}'")
+        try: os.rmdir(od)
         except OSError: print(f"NOTE: folder '{WSA_OLD_DIR}' kept - it holds files the script did not make")
-    return gone
 def align_wsa(src, AD, today=None, name_from=None):
     """Write the rebuilt WSA file as '2_WSA_<date>.xlsx' next to your WSA file (yours is only read). Returns (path, report rows)."""
     ALIGN_STAT['ppc_sheets']=[0,0]
@@ -630,7 +551,7 @@ def align_wsa(src, AD, today=None, name_from=None):
     serial=lambda d: (pd.Timestamp(d).normalize()-pd.Timestamp('1899-12-30')).days
     nf_=name_from or src; stem=_ALIGN_SFX.sub('',os.path.splitext(os.path.basename(nf_))[0])
     own_stem=stem; stem=outfile_name('wsa')               # user, Nov 2026 (answer '1'): YOUR WSA FILE IS NEVER CHANGED -
-    out=os.path.join(os.path.dirname(os.path.abspath(nf_)),f'{stem}.xlsx')     # the WSA daily is a new file each day (was: saved over your file, option 2):
+    out=os.path.join(out_dir(),f'{stem}.xlsx')                                # the WSA daily is a new file each day (was: saved over your file, option 2):
     wv=load_workbook(src,data_only=True,read_only=True); wf=load_workbook(src,read_only=True)
     blocks,GS=_glass_split(_wsa_read(wv,wf),AD)
     look,lookcu=_wsa_lookup(src)
@@ -1254,15 +1175,13 @@ def align_wsa(src, AD, today=None, name_from=None):
         except OSError: pass
         raise RuntimeError(f'the aligned file did not pass its own check ({type(ex_).__name__}: {ex_}) - nothing was replaced')
     try:
-        ran_mt_=os.path.getmtime(nf_) if os.path.exists(nf_) else None   # the file this run read: second files newer than it are kept (_wsa_tidy)
-        WSA_BACKUP[0]=_wsa_backup(out,nf_,d0)                        # no backup folder (user, Nov 2026); OneDrive version history keeps old versions
-        out=_wsa_save(tmp,out,stem,d0)                                # OneDrive / Excel lock: retry, write in place, else '<stem> (aligned <date>).xlsx'
+        os.replace(tmp,out)                                           # into the staging folder (safe save: commit_outputs moves it in at the end)
     except Exception as ex_:                                          # every way failed: your file stays as it is, the run goes on
         try: os.remove(tmp)
         except OSError: pass
         raise RuntimeError(f"could not save {os.path.basename(out)} ({type(ex_).__name__}: {ex_}) - is it open in Excel? Close it and run again; "
                            "your WSA file was NOT changed") from ex_
-    WSA_MOVED[:]=_wsa_tidy(out,own_stem,nf_)           # 2_WSA files of earlier dates: deleted
+    _wsa_tidy(own_stem,nf_)                            # leftovers of older versions next to your WSA file (older 2_WSA files: commit_outputs -> backup)
     # ---------- console ----------
     oct_open=[r for r in arch_add if r[-1]=='Not delivered' and pd.Timestamp(r[1])>=keep_from-pd.Timedelta(days=31)]
     print(f"WSA aligned: {os.path.basename(out)} - {len(plan_sheets)} planning sheets in one layout (header row {WSA_HDR}, columns A to {LC}), rows {keep_from:%d-%b-%y} to {end_d:%d-%b-%y}")

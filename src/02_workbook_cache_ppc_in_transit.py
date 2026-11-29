@@ -665,7 +665,7 @@ def die(m): print('ERROR:',m); sys.exit(1)
 ARGS=sys.argv[1:]; PREV=None; MRP=None; MIS=None
 NO_MRP='--no-mrp' in ARGS
 if NO_MRP: ARGS.remove('--no-mrp')
-KEEP_OLD='--keep-old' in ARGS                  # keep the older 1_MRP_<date>.xlsx files (default: they are deleted once the new one is saved)
+KEEP_OLD='--keep-old' in ARGS                  # keep the older-date outputs in place (default: they go to the backup folder when the new set is saved)
 if KEEP_OLD: ARGS.remove('--keep-old')
 NO_ALIGN='--no-align' in ARGS                   # default: the WSA planning columns are rebuilt (aligned copy of the WSA file) on every run
 if NO_ALIGN: ARGS.remove('--no-align')
@@ -744,7 +744,7 @@ if len(ARGS)>1:
     if os.path.exists(ARGS[1]) and USER_MRP is None and _is_user_mrp(ARGS[1]): USER_MRP=ARGS[1]
     else: OUT=ARGS[1]
 if len(ARGS)>2 and OUT is None: OUT=ARGS[2]
-OUTDIR=os.path.dirname(os.path.abspath(SRC))
+OUTDIR=os.environ['UPD_OUTDIR'] if os.environ.get('UPD_STAGE') and os.environ.get('UPD_OUTDIR') else os.path.dirname(os.path.abspath(SRC))   # step 2 reads 2_WSA from the staging folder
 def _find_user_mrp():
     """MRP.xlsx next to the daily file (or in the current folder); else the newest MRP*.xlsx with BOM + Production Plan sheets."""
     folders=[OUTDIR]+([os.path.abspath(os.getcwd())] if os.path.abspath(os.getcwd())!=OUTDIR else [])
@@ -797,7 +797,8 @@ if MIS is None:   # newest MIS*Dashboard*.xlsx next to the daily file (or in the
         if _is_mis(p): MIS=p; print(f'MIS RM Dashboard found: {p}'); break
 if MIS and not os.path.exists(MIS): die(f'MIS RM Dashboard not found: {MIS}')
 if not MIS: print('NOTE: no MIS RM Dashboard found (needs MB52 and Standard BOM sheets) - 1_MRP is not built, only the Inbound file.')
-OUT=OUT or os.path.join(OUTDIR,outfile_name('inb','xlsx'))
+if not CHECK_ONLY: stage_start()                 # safe save: an open output file stops the run here; outputs are written into the staging folder
+OUT=OUT or os.path.join(out_dir(),outfile_name('inb','xlsx'))
 
 CODE=re.compile(r'^(JW)?RM[A-Z]{3,5}\d+$')
 LABELS={('Tapes',0):'Tapes - Cell Fixation',('Tapes',1):'Tapes - Perforated 500m',('Potting Material',0):'Potting Material - Part A',('Potting Material',1):'Potting Material - Part B'}

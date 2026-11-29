@@ -3,7 +3,7 @@ RMI_PREV={}
 def load_rmi_prev(paths):
     """Your RM Issues entries from the newest existing 4_Status (else 1_MRP of an older run; same-day re-runs included) - read before it is overwritten."""
     RMI_PREV.clear()
-    dirs_={os.path.dirname(os.path.abspath(q)) for q in paths if q}          # since 19-Nov-2026 RM Issues lives in 4_Status (older runs: 1_MRP)
+    dirs_={os.path.dirname(os.path.abspath(q)) for q in paths if q}|{OUTDIR}   # since 19-Nov-2026 RM Issues lives in 4_Status (older runs: 1_MRP); OUTDIR = the real folder (new files are staged)
     dms_=sorted([os.path.join(d_,n_) for d_ in dirs_ if os.path.isdir(d_) for n_ in os.listdir(d_) if re.fullmatch(out_rx('dms')+r'_\d{4}-\d{2}-\d{2}\.xlsx',n_)],
                 key=lambda f_: os.path.basename(f_),reverse=True)
     for p_ in [q for q in dms_+list(paths) if q and os.path.exists(q)]:
@@ -764,8 +764,7 @@ def sort_wsa_dashboard(path, d0):
     z.close()
     try:
         zipfile.ZipFile(tmp).testzip(); load_workbook(tmp,read_only=True)['Dashboard']   # read-back check before it replaces the file
-        err_=_put_file(tmp,path)                                     # OneDrive / Excel lock: retry, write in place (checker finding Nov 2026)
-        if err_ is not None: raise err_
+        _mv(tmp,path)                                                # the 2_WSA in the staging folder (safe save); OneDrive: retried
     finally:
         if os.path.exists(tmp):                                      # never leave '<stem>.sorting.xlsx' behind (the next run could read it)
             try: os.remove(tmp)
@@ -984,7 +983,7 @@ def _email_settings(out_dir):
     """To / Cc of the daily email from the text file Daily_Email_Settings.txt (next to the outputs, the inputs or the
        script; lines 'To: a@x; b@y', 'Cc: ...'; Name / Title lines of older files are ignored - no signature). The addresses are the planner's own data, so they are in
        that file and not in the script. No file yet -> an empty one is written once for the planner to fill."""
-    cfg={}
+    cfg={}; out_dir=globals().get('OUTDIR') or out_dir          # the real output folder, not the staging folder (this file is the planner's, it stays)
     dirs=list(dict.fromkeys([out_dir]+list(globals().get('_PPC_DIRS') or [])+[os.getcwd(),os.path.dirname(os.path.abspath(__file__))]))
     f_=next((os.path.join(d_,EMAIL_CFG) for d_ in dirs if d_ and os.path.isfile(os.path.join(d_,EMAIL_CFG))),None)
     if f_ is None:

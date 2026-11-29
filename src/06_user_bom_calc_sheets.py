@@ -662,7 +662,7 @@ def run_summary(title, extra=()):
     else: L_.append('No silent error handler caught an error this run.')
     for l_ in L_: _bi.print(l_)
     try:
-        fp_=os.path.join(OUTDIR,outfile_name('sum','txt'))
+        fp_=summary_path()
         with open(fp_,'a',encoding='utf-8') as h_: h_.write('\n'.join(L_)+'\n\n')
     except Exception as e_: _bi.print(f'NOTE: 7_Summary file not written ({e_})')
 

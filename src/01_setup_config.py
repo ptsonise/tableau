@@ -51,8 +51,10 @@ HOW TO RUN
     Potting Material and Tapes (two materials side by side) become two sheets each. The Dashboard reads column S (19).
     Each planning sheet opens at today's row. Keep typing in YOUR WSA file; 2_WSA is rebuilt from it on every run.
     To skip the rebuild (old behaviour):  python update_inbound.py --no-align
-    Older output files (1_MRP, 2_WSA, 4_Status, 6_Email, 7_Summary, Inbound) are deleted
-    once the new ones are saved. To keep them:  python update_inbound.py --keep-old
+    SAFE SAVE: every output is written into the folder '_new_outputs' first. Only when the whole run worked and every new
+    file reads back are they moved in; the previous set goes to the folder 'backup' (one set: the one before is deleted).
+    A failed run changes no output (its summary: 7_Summary_<date>_FAILED.txt). An output file open in Excel = the run
+    stops with the file name, nothing changed. To keep older dates next to the new files:  python update_inbound.py --keep-old
     Every run starts with an INPUT CHECK (files, sheets, columns by name, numbers, dates, duplicate keys, file age):
     ERROR = the run stops, WARNING = it goes on. Only the check:  python update_inbound.py --check-only
     File age limit: Settings row 'Input file max age (days)' (default 2), or for one run:  --max-age 3
@@ -155,6 +157,137 @@ def finalize_sheet_names(*files):
             ch_,un_=rename_sheets(p_,key)
             if un_: print(f'NOTE: {os.path.basename(p_)}: sheets not in OUT_SHEETS (left as they are, at the end): '+', '.join(un_))
         except Exception as e_: print(f'NOTE: sheet numbers not set on {os.path.basename(p_)} ({type(e_).__name__}: {e_}) - close it in Excel and run again')
+# ---------- SAFE OUTPUT SAVE (user 29-Nov-2026): "write to a temp file, rename only after a successful save; delete the old outputs only after
+#            all new files are verified; keep the last good set in a backup folder; a file open in Excel = clear message, no changes".
+#            Every output is written into STAGE_DIR next to the outputs (same disk: the final move is a rename). Only when the WHOLE run worked
+#            does `commit_outputs` read every new file back (`verify_output`), move the previous set to BACKUP_DIR (one set kept) and the new
+#            set in. `locked_outputs` runs before the run and again before the move: a file open = message, exit 1, nothing changed.
+#            A failed run changes no output; only its summary is kept as 7_Summary_<date>_FAILED.txt.
+STAGE_DIR='_new_outputs'; BACKUP_DIR='backup'
+STAGE={'dir':None,'own':False,'failed_note':True,'keep':False,'done':False}   # own = this process made it (step 2 of the alignment writes into its parent's)
+_KIND={v:k for k,v in list(_OUT_OLD.items())+list(OUT_NAME.items())}
+_FINAL_RX=re.compile('('+'|'.join(map(re.escape,_KIND))+r')_\d{4}-\d{2}-\d{2}(?:_report\.txt|_FAILED\.txt| \(2\)\.xlsx|\.xlsx|\.html|\.eml|\.txt)')
+def output_kind(n):
+    """'mrp' for '1_MRP_2026-11-29.xlsx' (exact script names only, old long names too); None for anything else (temp / part files)."""
+    m_=_FINAL_RX.fullmatch(n); return _KIND[m_.group(1)] if m_ else None
+def out_dir():
+    """Where this run writes its outputs: the staging folder (moved in by commit_outputs), else the output folder (--check-only)."""
+    return STAGE['dir'] or OUTDIR
+def summary_path():
+    """7_Summary of this run: in the staging folder; after the commit the one moved in; a run stopped before the staging folder
+       exists writes 7_Summary_<date>_FAILED.txt (today's good summary is never touched by a failed run)."""
+    if STAGE['dir']: return os.path.join(STAGE['dir'],outfile_name('sum','txt'))
+    return os.path.join(OUTDIR,outfile_name('sum','txt') if STAGE['done'] else outfile_name('sum')+'_FAILED.txt')
+def _is_locked(p):
+    """True when another program (Excel / Outlook) holds the file. Windows: the file cannot be opened for writing (3 tries over 2 s,
+       OneDrive holds a file a moment while it syncs). Elsewhere: Excel's owner file '~$<name>' next to it."""
+    d_,n_=os.path.split(p)
+    if os.name!='nt': return any(os.path.exists(os.path.join(d_,o_)) for o_ in ('~$'+n_,'~$'+n_[2:]))
+    for w_ in (0,1,1):
+        if w_: time.sleep(w_)
+        try:
+            with open(p,'r+b'): return False
+        except PermissionError: continue
+        except OSError: return False
+    return True
+def locked_outputs():
+    """Output files (output folder + backup folder) that are open in another program."""
+    hit=[]
+    for f_ in (OUTDIR,os.path.join(OUTDIR,BACKUP_DIR)):
+        if os.path.isdir(f_): hit+=[os.path.join(f_,n_) for n_ in sorted(os.listdir(f_)) if output_kind(n_) and _is_locked(os.path.join(f_,n_))]
+    return hit
+def _say_locked(files, when):
+    print('#'*100+f'\nERROR: OUTPUT FILE OPEN ({when}) - NOTHING WAS CHANGED. Close these files (Excel / Outlook), then run again:\n'
+          +'\n'.join('    '+os.path.relpath(f_,OUTDIR) for f_ in files)+'\n'+'#'*100,flush=True)
+def stage_start():
+    """Before anything is written: stop when an output file is open; make an empty staging folder (one left by a killed run is removed -
+       never used). Step 2 of the alignment (env UPD_STAGE) writes into its parent's folder; the parent commits."""
+    env_=os.environ.get('UPD_STAGE')
+    if env_ and os.path.isdir(env_): STAGE.update(dir=env_,own=False); return
+    lk_=locked_outputs()
+    if lk_: _say_locked(lk_,'before the run'); sys.exit(1)
+    import shutil, atexit
+    st_=os.path.join(OUTDIR,STAGE_DIR); shutil.rmtree(st_,ignore_errors=True); os.makedirs(st_)
+    STAGE.update(dir=st_,own=True); os.environ['UPD_STAGE']=st_; os.environ['UPD_OUTDIR']=OUTDIR
+    atexit.register(_stage_drop)
+def _stage_drop():
+    """End of a run that did NOT commit (atexit): the new files go, the previous outputs stay as they were; the run summary is kept as
+       7_Summary_<date>_FAILED.txt (not for an open file: nothing changes then)."""
+    import shutil
+    st_=STAGE['dir']
+    if not (st_ and STAGE['own'] and os.path.isdir(st_)) or STAGE['keep']: return
+    sm_=os.path.join(st_,outfile_name('sum','txt'))
+    if STAGE['failed_note'] and os.path.exists(sm_):
+        try: os.replace(sm_,os.path.join(OUTDIR,outfile_name('sum')+'_FAILED.txt'))
+        except OSError as e_: _swallow(0,e_)
+    shutil.rmtree(st_,ignore_errors=True)
+def verify_output(p):
+    """None when the file reads back, else why not: .xlsx = every zip part (CRC) + opens with its sheets; .eml = parses with a Subject;
+       .html = complete page; .txt = UTF-8 text."""
+    try:
+        if os.path.getsize(p)==0: return 'empty file'
+        x_=p.lower()
+        if x_.endswith('.xlsx'):
+            import zipfile
+            with zipfile.ZipFile(p) as z_:
+                b_=z_.testzip()
+                if b_: return f'damaged part {b_}'
+            w_=load_workbook(p,read_only=True)
+            try: n_=len(w_.sheetnames)
+            finally: w_.close()
+            return None if n_ else 'no sheet'
+        if x_.endswith('.eml'):
+            import email
+            with open(p,'rb') as h_: m_=email.message_from_bytes(h_.read())
+            return None if m_['Subject'] else 'no Subject line'
+        with open(p,encoding='utf-8') as h_: t_=h_.read()
+        return 'page not complete (no </html>)' if x_.endswith('.html') and '</html>' not in t_[-200:].lower() else None
+    except Exception as e_: return f'{type(e_).__name__}: {e_}'
+def _mv(a, b):
+    """Rename a -> b; OneDrive may hold a file a few seconds while it syncs: 4 tries over ~7 s."""
+    for w_ in (0,1,2,4):
+        if w_: time.sleep(w_)
+        try: os.replace(a,b); return
+        except PermissionError as e_: last=e_
+    raise last
+def commit_outputs(required=()):
+    """Last step of a good run (the process that made the staging folder): verify every new file and that each kind in `required` is
+       there; check again that no output is open; then backup/ <- the previous set (the set before it is deleted), output folder <- the new
+       set. Only the kinds made in this run move (an old file of a kind not made today stays); --keep-old keeps older dates in place.
+       Any failure puts back what moved and returns False (ERROR line = exit 1). Returns True when the new set is in place."""
+    import shutil
+    st_=STAGE['dir']
+    if not (st_ and STAGE['own']): return True
+    new_=sorted(n_ for n_ in os.listdir(st_) if output_kind(n_))
+    have_={output_kind(n_) for n_ in new_}
+    bad_=[f'{n_}: {w_}' for n_ in new_ for w_ in [verify_output(os.path.join(st_,n_))] if w_]+[f'{OUT_NAME[k_]}: not made' for k_ in required if k_ not in have_]
+    if bad_:
+        print('#'*100+'\nERROR: NEW OUTPUTS NOT SAVED - a new file did not pass its read-back check; the previous outputs are unchanged:\n'
+              +'\n'.join('    '+b_ for b_ in bad_)+'\n'+'#'*100,flush=True); return False
+    lk_=locked_outputs()
+    if lk_: STAGE['failed_note']=False; _say_locked(lk_,'at the end of the run'); return False
+    bk_=os.path.join(OUTDIR,BACKUP_DIR); old_bk=os.path.join(st_,'_previous_backup')
+    old_=[n_ for n_ in sorted(os.listdir(OUTDIR)) if output_kind(n_) in have_ and (n_ in new_ or not globals().get('KEEP_OLD'))]
+    done=[]
+    try:
+        os.makedirs(bk_,exist_ok=True); os.makedirs(old_bk,exist_ok=True)
+        for a_,b_ in ([(os.path.join(bk_,n_),os.path.join(old_bk,n_)) for n_ in sorted(os.listdir(bk_)) if output_kind(n_)]     # 1) older backup aside
+                      +[(os.path.join(OUTDIR,n_),os.path.join(bk_,n_)) for n_ in old_]                                        # 2) previous set -> backup
+                      +[(os.path.join(st_,n_),os.path.join(OUTDIR,n_)) for n_ in new_]):                                     # 3) new set in
+            _mv(a_,b_); done.append((a_,b_))
+    except OSError as e_:
+        stuck=[]
+        for a_,b_ in reversed(done):
+            try: os.replace(b_,a_)
+            except OSError: stuck.append(f'{b_} -> {a_}')
+        if stuck: STAGE['keep']=True
+        print('#'*100+f'\nERROR: NEW OUTPUTS NOT SAVED - a file could not be moved ({type(e_).__name__}: {e_}); '
+              +('the previous outputs are back as they were.' if not stuck else 'COULD NOT PUT BACK - move these by hand:\n    '+'\n    '.join(stuck))
+              +'\n'+'#'*100,flush=True); return False
+    shutil.rmtree(st_,ignore_errors=True); STAGE.update(dir=None,own=False,done=True)
+    print(f'OUTPUTS SAVED: {len(new_)} new files checked and moved into {OUTDIR}; the previous set ({len(old_)} files) is in the folder '
+          f"'{BACKUP_DIR}' there (the set before it was deleted)",flush=True)
+    return True
 _T0=time.time()      # start of the run - progress lines show seconds since start
 SWALLOWED={}      # source line -> [count, exception type, message]: errors caught by a silent handler (listed in the run summary)
 def _swallow(line,e):
@@ -178,17 +311,14 @@ def _run_stop_hook(t_, v_, tb_):
     if not issubclass(t_,RunStop): return sys.__excepthook__(t_,v_,tb_)
     import builtins, shutil
     g_=globals(); msg='RUN STOPPED - the numbers would be wrong: '+str(v_)
-    od_=g_.get('OUTDIR'); made_=[]
-    if od_ and os.path.isdir(od_):     # today's outputs written by THIS run before the stop (older outputs are never deleted before the end)
-        made_=sorted(n_ for n_ in os.listdir(od_) if g_['is_output_file'](n_) and os.path.getmtime(os.path.join(od_,n_))>=_T0-1)
     builtins.print('#'*100+'\nERROR: '+msg+'\n  Close the file in Excel / check that sheet and its column headers, then run again.'
-                   +'\n  Older output files were NOT deleted.'+(f"\n  Written by this run before the stop - DO NOT USE: {', '.join(made_)}" if made_ else '')+'\n'+'#'*100,flush=True)
+                   +'\n  NO output file was changed (the new files of this run are not used).\n'+'#'*100,flush=True)
     if g_.get('_QUIET'): g_['_QUIET'][0]=False
-    ex_=['ERROR: '+msg]+([f"Written before the stop - do not use: {', '.join(made_)}"] if made_ else [])
+    ex_=['ERROR: '+msg,'No output file was changed (the new files of this run are not used).']
     try:
         if 'run_summary' in g_: g_['run_summary']('STOPPED',extra=ex_)
-        elif od_ and os.path.isdir(od_):                   # stopped while the inputs were being found (before the summary code is loaded)
-            with open(os.path.join(od_,outfile_name('sum','txt')),'a',encoding='utf-8') as h_: h_.write('--- RUN SUMMARY: STOPPED ---\n'+'\n'.join(ex_)+'\n\n')
+        elif g_.get('OUTDIR') and os.path.isdir(g_['OUTDIR']):   # stopped while the inputs were being found (before the summary code is loaded)
+            with open(summary_path(),'a',encoding='utf-8') as h_: h_.write('--- RUN SUMMARY: STOPPED ---\n'+'\n'.join(ex_)+'\n\n')
     except Exception as e_: builtins.print(f'NOTE: run summary not written ({type(e_).__name__}: {e_})')
     if g_.get('ALIGN_MODE') and g_['ALIGN_MODE'][0]:      # step 1 stopped: its temporary folders go (step 2 never starts)
         for d_ in (g_.get('ROWS_CACHE_DIR'),g_.get('_ALIGN_TMP')):
