@@ -351,6 +351,15 @@ def build_new_mrp(DS, BW, mis_path, out_path, prev_path=None, TD=None, old_mrp=N
         for k_,v_ in alt_bom_substitutes(A,DS,mis_path,pp_rows,nd).items(): valt.setdefault(k_,[]).extend(v_)
     except Exception as ex_: print(f'NOTE: alternatives not used for line run days ({type(ex_).__name__}: {ex_})')
     alloc_stop,alloc_used=allocate_lines(DS,valt,cmap,line_rank,nd,mat_rank)
+    for x in A:                       # 1 line + 1 source (skipped by allocate_lines): stop = pooled rule of line_run_days (user 29-Nov-2026, RMJUB167 'covered here' while the line stops)
+        ln_={}
+        for (cu,ln),arr in (x['b'].get('cust_line') or {}).items():
+            if ln and any(arr):
+                a_=ln_.setdefault(_line_key(ln),[0.0]*nd)
+                for k in range(min(nd,len(arr))): a_[k]+=arr[k]
+        for lk,a_ in ln_.items():
+            if (x['b']['mat'],lk) not in alloc_stop:
+                alloc_stop[(x['b']['mat'],lk)]=next((k for k in range(nd) if x['S'][k]<0 and a_[k]>0),nd)
     LR=line_run_days(A,d0,nd,alloc_stop)
     for x in A:
         lks={_line_key(ln) for (cu,ln) in (x['b'].get('cust_line') or {}) if ln}

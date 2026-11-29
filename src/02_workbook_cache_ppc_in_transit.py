@@ -299,6 +299,74 @@ def _ppc_nodate_txt(desc, inv, q, miss=None):
     try: q_=f"{float(q):,.0f}"
     except Exception: q_=str(q)
     return f"{' '.join(str(desc or '').split())[:40]} inv {inv} qty {q_}"+(f" (no {' / '.join(miss)})" if miss else '')
+GR_DOUBLE=[None]   # (user 29-Nov-2026 '5 A') PPC In_Transit quantities left out because SAP GR is already in the MB52 stock: list of texts
+_GR_IDX=[None]
+GR_INV_HEADS=('Invoice Number','Invoice No','Invoice No.','Invoice','Reference','Ref. Doc. No.','Reference Document')   # = INPUT_SPEC GR row (one list)
+def _inv_key(v):
+    """Invoice number for matching: no spaces, upper case, no trailing '.0' (81117083.0 = 81117083)."""
+    s_=re.sub(r'\s+','',str(v if v is not None else '')).upper()
+    return s_[:-2] if s_.endswith('.0') and s_[:-2].isdigit() else s_
+def _gr_double_index():
+    """PPC GR sheet -> {(invoice, SAP material): net qty posted on / before the MB52 date} + the materials with a PPC count (main table)
+       + the alias of this run. The ONE use of the GR sheet in a calculation (user 29-Nov-2026 '5 A'); else GR stays reference only.
+       Posting Date via `_any_date` (Excel serial / text too); sign: 'H' = minus when the Debit/Credit column is there, else the qty's own sign."""
+    if _GR_IDX[0] is not None: return _GR_IDX[0]
+    idx={}; cnt=set(); inv_col=None
+    try: mb_=file_data_date(USER_MB52[0]) if USER_MB52[0] else None
+    except NameError: mb_=None
+    mb_=mb_ or base_d0()
+    try:
+        w=wb_ro(PPC_SRC[0]) if PPC_SRC[0] else None
+        n_=next((n for n in w.sheetnames if n.strip().lower()=='gr'),None) if w else None
+        rows=list(w[n_].iter_rows(values_only=True)) if n_ else []
+    except Exception as ex_: stop_run('reading SAP GR for the double-count check (PPC GR)',ex_,file=PPC_SRC[0],sheet='GR')
+    if rows:
+        hl=[' '.join(str(x or '').split()).lower() for x in rows[0]]
+        inv_col=next((hl.index(h.lower()) for h in GR_INV_HEADS if h.lower() in hl),None)
+        iM=hl.index('material') if 'material' in hl else None; iD=hl.index('posting date') if 'posting date' in hl else None
+        iQ=hl.index('qty in unit of entry') if 'qty in unit of entry' in hl else None; iH=hl.index('debit/credit ind') if 'debit/credit ind' in hl else None
+        if inv_col is None or None in (iM,iD,iQ):
+            print(f"WARNING: PPC GR sheet has no invoice column ({' / '.join(GR_INV_HEADS)}) - the SAP GR double-count check is NOT done this run",flush=True)
+        else:
+            for r in rows[1:]:
+                if not r or len(r)<=max(inv_col,iM,iD,iQ): continue
+                k_=(_inv_key(r[inv_col]),str(r[iM] or '').strip().upper()); q_=_num_cell(r[iQ]); d_=_any_date(r[iD])
+                if not k_[0] or not k_[1] or not q_ or d_ is None or d_>mb_: continue     # posted after the MB52 date = not in the stock yet
+                q_=(abs(q_)*(-1.0 if str(r[iH] or '').strip().upper()=='H' else 1.0)) if iH is not None else q_
+                idx[k_]=idx.get(k_,0.0)+q_
+        try:
+            cr=list(_count_main_table(w).iter_rows(values_only=True)) if (w and 'Count' in w.sheetnames) else []
+            h1=next((i for i,r in enumerate(cr) if r and str(r[0] or '').strip()=='Material'),None)
+            if h1 is not None:
+                hc=[' '.join(str(x or '').split()).lower() for x in cr[h1]]
+                iq=hc.index('physical count qty_bom') if 'physical count qty_bom' in hc else None
+                for r in cr[h1+1:]:
+                    if r and r[0] not in (None,'') and iq is not None and iq<len(r) and isinstance(r[iq],(int,float)) and not isinstance(r[iq],bool):
+                        cnt.add(str(r[0]).strip().upper())
+        except Exception as ex_: stop_run('reading the PPC Count for the double-count check',ex_,file=PPC_SRC[0],sheet='Count')
+    _GR_IDX[0]=(idx,cnt,mb_); return _GR_IDX[0]
+def gr_in_stock(invoice, codes, qty, used):
+    """Option A (user 29-Nov-2026): the part of a pending PPC In_Transit line that SAP already posted (PPC GR: same invoice + material,
+       Posting Date on / before the MB52 date) is IN the MB52 stock -> counted twice -> taken off in transit. Only the posted qty leaves
+       (a partial GR keeps the rest); one GR qty is used once over the lines of that invoice + material (`used` = per reader, sheet order).
+       ONLY for a material whose stock is MB52: a counted material (its PPC code in the PPC Count) gets its receipts from
+       PPC In_Transit 'GR. Date' only -> nothing taken. ONE rule for 1_MRP (`ppc_it_rows`) and 2_WSA (`read_ppc_in_transit`).
+       Returns (qty to take off, NOTE text) or (0, None)."""
+    if not PPC_SRC[0] or not _inv_key(invoice) or not qty or qty<=0: return 0.0,None
+    idx,cnt,mb_=_gr_double_index()
+    if not idx: return 0.0,None
+    cs=[str(c).strip().upper() for c in codes if c and str(c).strip()]
+    if any(c in cnt for c in cs): return 0.0,None      # counted material (raw PPC code; the run's alias is not built yet when In_Transit is read): receipt not in its stock yet
+    for c in cs:
+        k_=(_inv_key(invoice),c); left_=idx.get(k_,0.0)-used.get(k_,0.0)
+        if left_<=1e-9: continue
+        t_=min(float(qty),left_); used[k_]=used.get(k_,0.0)+t_
+        return t_,f"invoice {invoice} {c} {t_:,.0f} of {qty:,.0f} (SAP GR on / before MB52 {mb_:%d-%b})"
+    return 0.0,None
+def gr_double_note():
+    """One NOTE (run summary) with the quantities taken off by `gr_in_stock`."""
+    if GR_DOUBLE[0]: print(f"NOTE: {len(GR_DOUBLE[0])} PPC In_Transit line(s) reduced - SAP GR already posted, so the MB52 stock holds that part (user 29-Nov-2026 '5 A'): "
+                           +'; '.join(GR_DOUBLE[0][:10])+(' ...' if len(GR_DOUBLE[0])>10 else ''),flush=True)
 def ppc_it_rows(mis_rows):
     """User, 21-Nov-2026: "Script find in transit from PPC only. Ignore mis in transit". Every reader of the MIS 'In Transit' sheet
        (1_MRP projection, ALERT, dashboards, email, Check, In Transit Status, glass split by BL#) gets the rows of your PPC
@@ -332,7 +400,7 @@ def ppc_it_rows(mis_rows):
     ix=lambda *ns: next((hn.index(n) for n in ns if n in hn),None)
     iA2,iA,iQ,iFQ,iG,iE=ix('final ata2'),ix('final ata'),ix('final pending qty.','final pending qty'),ix('final qty.'),ix('ppc grn'),ix('revised eta port')
     out=[tuple(hdr)]
-    iDs,iInv=ix('description'),ix('invoice number'); nod_=[]
+    iDs,iInv=ix('description'),ix('invoice number'); nod_=[]; iFC,iRC=ix('final rm code'),ix('rm code'); gr_used_={}
     iETD,iEB,iHB,iMB=ix('etd'),ix('eta as per booking'),ix('hblno.','hbl no.','hbl'),ix('mbl'); has_=_ppc_it_has(iETD,iE,iEB,iHB,iMB,iA)
     for r in raw[hi+1:]:
         r=list(r)+[None]*max(0,len(hdr)-len(r))
@@ -349,10 +417,16 @@ def ppc_it_rows(mis_rows):
         if iQ is not None and (_num_cell(r[iQ]) or 0)>0:                       # pending: needs ETD + ETA + BL# + Final AtA (user, 21-Nov-2026)
             if mi_ or (d_ is None and iA is not None):
                 nod_.append(_ppc_nodate_txt(g_(iDs),g_(iInv),r[iQ],mi_ or ['arrival date'])); continue
+            tq_,gx_=gr_in_stock(g_(iInv),[g_(i_) for i_ in (iFC,iRC)],_num_cell(r[iQ]),gr_used_)   # SAP GR already in MB52 = counted twice (user 29-Nov-2026 '5 A')
+            if gx_:
+                if GR_DOUBLE[0] is None: GR_DOUBLE[0]=[]
+                GR_DOUBLE[0].append(gx_); r[iQ]=_num_cell(r[iQ])-tq_
+                if r[iQ]<=1e-6: continue
         out.append(tuple(r))
     if not PPC_IT_NOTE[0]:
         PPC_IT_NOTE[0]=True
         print(f"IN TRANSIT = {os.path.basename(p_)} sheet {sn} ONLY ({len(out)-1} lines; MIS In Transit is not used - user, 21-Nov-2026)",flush=True)
+        gr_double_note()
         if nod_: print(f"NOTE: {len(nod_)} PPC In_Transit line(s) with a pending qty are NOT counted as in transit - a line needs ETD + ETA + BL# + Final AtA "
                        "(user, 21-Nov-2026): "+'; '.join(nod_[:10])+(' ...' if len(nod_)>10 else ''),flush=True)
     return out
@@ -735,9 +809,14 @@ if len(ARGS)>=2 and os.path.exists(ARGS[0]) and os.path.exists(ARGS[1]):      # 
 SRC=ARGS[0]
 if not os.path.exists(SRC): die(f'File not found: {SRC}')
 OUT=None
+def _mrp_readable(p):
+    """MRP.xlsx FOUND but not an Excel file / cannot be opened = stop the run (rule 8, user 29-Nov-2026: was 'no MRP.xlsx' + MIS plan only)."""
+    try: wb_ro(p).sheetnames
+    except Exception as e_: stop_run('open your MRP.xlsx (Settings sheet)',e_,p,why='the file is there but is not a readable Excel file - save it again as .xlsx')
 def _is_user_mrp(p):
     n=_sheetnames(p)                     # Nov 2026: the planner's MRP.xlsx may hold only Settings (plan + BOM + counts from the PPC file)
     return ('Settings' in n or ('Production Plan' in n and 'BOM' in n)) and not is_output_file(os.path.basename(p))
+if MRP and os.path.exists(MRP): _mrp_readable(MRP)
 USER_MRP=MRP if (MRP and os.path.exists(MRP)) else None     # your MRP workbook (BOM, Stock Count, Production Plan, Customer Supplier): read only
 MRP=None                                                      # the old By Week / MRP_<date> update is retired - 1_MRP is the output
 if len(ARGS)>1:
@@ -750,6 +829,7 @@ def _find_user_mrp():
     folders=[OUTDIR]+([os.path.abspath(os.getcwd())] if os.path.abspath(os.getcwd())!=OUTDIR else [])
     for f in folders:
         p=os.path.join(f,'MRP.xlsx')
+        if os.path.exists(p): _mrp_readable(p)
         if os.path.exists(p) and _is_user_mrp(p): return p
     cands=[os.path.join(f,n) for f in folders for n in os.listdir(f)
            if n.lower().startswith('mrp') and n.lower().endswith('.xlsx') and not n.startswith('~$') and not is_output_file(n)]

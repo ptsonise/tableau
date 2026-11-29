@@ -252,7 +252,7 @@ def read_ppc_in_transit(path, cat=None, why=None, info=None, wsa=None):
     iV=ix('vessel / voy'); iS=ix('status'); iPD=ix('pod'); iSup=ix('supplier name'); iInv=ix('invoice number'); iDs=ix('description'); iUR=ix('unit rate')
     iETD,iEB=ix('etd'),ix('eta as per booking'); has_=_ppc_it_has(iETD,iE,iEB,iHB,iMB,iA1)
     up=lambda v: str(v or '').strip().upper()
-    out=[]; noq=[]
+    out=[]; noq=[]; gr_used_={}
     for xr,r in raw[hi+1:]:
         q=_num_cell(g(r,iQ))
         if q is None:
@@ -264,6 +264,8 @@ def read_ppc_in_transit(path, cat=None, why=None, info=None, wsa=None):
         if mi_: PPC_NODATE.append(_ppc_nodate_txt(g(r,iDs),g(r,iInv),q,mi_)); continue
         d=_ppc_it_date(g(r,iA2),g(r,iA1),g(r,iE),iA2 is not None,iA1 is not None)
         if d is None: PPC_NODATE.append(_ppc_nodate_txt(g(r,iDs),g(r,iInv),q)); continue   # no arrival date = not counted (user, 21-Nov-2026: 1c)
+        q-=gr_in_stock(g(r,iInv),[g(r,iC),g(r,iC2)],q,gr_used_)[0]        # SAP GR already in MB52 = counted twice: = 1_MRP `ppc_it_rows` (user 29-Nov-2026 '5 A')
+        if q<=1e-6: continue
         out.append(dict(final_code=up(g(r,iC)),rm_code=up(g(r,iC2)),match=up(g(r,iC3)),po_codes=re.findall(r'\b(?:RM|PM|CS)[A-Z0-9]{6,}\b',up(g(r,iPW))),
                         description=' '.join(str(g(r,iDs) or '').split()),qty=float(q),date=d,
                         po=g(r,iPO),bl=g(r,iB),bls=_bl_set(g(r,iHB))|_bl_set(g(r,iMB)),vessel=' '.join(str(g(r,iV) or '').split()),status=' '.join(str(g(r,iS) or '').split()),pod=' '.join(str(g(r,iPD) or '').split()),

@@ -22,7 +22,7 @@ changing that area. New rule = one line here + detail there. Old history: `git l
 7. **One calculation = one function, every output** (user 26-Nov-2026): a fix to a value fixes it in EVERY output that shows it (1_MRP, 2_WSA,
    3_Inbound, 4_Status, 5_Web, 6_Email, 7_Summary) without being asked, e.g. 'Arrival at plant' = `ata_show`. `python check_align.py` must PASS.
 8. **No silent wrong numbers** (user 29-Nov-2026): an input FOUND but not readable (file, sheet, column) = `stop_run(step, err, file, sheet)`
-   (never NOTE / `_swallow`); a file NOT THERE keeps its fallback + WARNING. Warnings go to the ONE `run_summary` at the end; ERROR = exit 1.
+   (never NOTE / `_swallow`); a file NOT THERE keeps its fallback + WARNING. MRP.xlsx found but unreadable = stop too (`_mrp_readable`). Warnings go to the ONE `run_summary` at the end; ERROR = exit 1.
 9. **Input check first** (user 29-Nov-2026): `validate_inputs` (src/02b) runs before anything is read; one report. ERROR (calc sheet / column /
    number / date wrong) = stop; WARNING (info sheet, duplicate key, file age, row not read) = go on. A new input / column the code reads = one line in `INPUT_SPEC`.
 
@@ -49,7 +49,8 @@ back through `old_names_copy`. New sheet = add it to the table. 2_WSA keeps the 
 - **Stock** = MB52 (Unrestricted + QI), replaced by PPC Count (main table, 'Physical Count Qty_BOM' + 'Count date') rolled forward
   (count - usage + PPC GRN receipts since count). BASE DATE = MB52 file date when older than today. Count by supplier: usage by count share
   of the suppliers a customer with demand may use; a DEAD supplier (312 FLAT) keeps its count (`count_dead_sup`, user 28-Nov-2026).
-- **PPC GR sheet = reference only** (no calculation). A receipt goes to ITS OWN supplier.
+- **PPC GR sheet = reference only**, ONE exception (user 29-Nov-2026 '5 A', `gr_in_stock`): the part of a pending PPC In_Transit line whose invoice
+  ('Reference') + material is posted on GR on / before the MB52 date leaves in transit, for an MB52-stock material only (counted material keeps it). A receipt goes to ITS OWN supplier.
 - **OEM**: OEM plan and JW stock at OEM are in NO calculation (stay visible as data). Subtract JW once (`own_stock` before the OEM step).
   OEM customer = Settings OEM = Yes + every PPC 'OEM Plan' customer + its MIS link (`oem_names` / `is_oem_cust`, one rule).
 - **In transit = PPC In_Transit ONLY** (MIS ignored). A line counts only with ETD + ETA + BL# + Final AtA; qty = Final Pending Qty;
@@ -151,16 +152,12 @@ A number not listed = DEFAULT; add it here + `check_rules.py` when touched. Chan
   master on request, the 5 input files to upload, open points below.
 
 ## Known data quirks (NOT bugs)
-MB52.xlsx date = Windows file date. Planner's 'Glass G12R Topcon Subanci' sheet mixes 356 + 333 (aligned file splits it).
+MB52.xlsx date = Windows file date. PPC Count second list at row 170 = scratch (user 29-Nov-2026), ignored. MRP Daily supplier rows stop at 0 (unserved demand
+not shown there, user 29-Nov-2026 'no'). Planner's 'Glass G12R Topcon Subanci' sheet mixes 356 + 333 (aligned file splits it).
 268 = back glass, 280 = front. 'Clenera' vs 'Cleanera' Crimson = fix on Settings. "In PPC In_Transit, not in WSA" = planner not
 updated yet. DMS 'Other Materials' mostly 'No demand' (PPC Count col K XLOOKUP).
 
 ## Open points (ask the user; remove when answered)
-- Broken MRP.xlsx (found, not an Excel file) is treated as 'no MRP.xlsx' (NOTE + MIS plan only) instead of `stop_run` (rule 8). Offer fix.
 - Substitute RTV drum RMRTV00000006-DCR (DR) / RMRTV00000013 (ML): no KG conversion known -> substitute cover blank. Ask: KG per DR / per ML (PPC Count row).
-- MRP Daily supplier rows stop at 0 after the material runs out (unserved demand not shown on them; 2_WSA AL goes negative). Ask: show it?
-- JB 500/30A-WOSP (RMJUB167, one line key): MRP by Line 'short from' says 'covered here' while the line stops 01-Dec (`allocate_lines` skips a material with 1 line, no supplier rows). Older; offer fix.
-- SAP GR posted while PPC In_Transit still pending = counted twice (invoice 81117083). Offered: drop those lines. Not done.
+- A counted material whose SAP GR is posted BEFORE its count date is also in stock twice (count + pending line). Not in 5 A. Ask: drop those too?
 - Speed (~70 s): which outputs are opened daily + 'Timing:' line from user's PC - not answered.
-- PPC Count second list at row 170: newer count or scratch? Ignored until answered.
-- Low: RM Issues 'Project' blank for EPE 480 + 420; Stock Management KEY RISK counts that group twice.
