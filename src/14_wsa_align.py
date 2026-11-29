@@ -274,43 +274,41 @@ def vendor_pools(dem, stock, arr, nd, vend):
     return dict(lock=lock,eff=eff,pools=pools,who={**{V:who[V] for V in tied},'any vendor':who['ANY'],'unknown vendor':[]},first=first,
                 sup={lab:sum(x) for lab,x in (('any vendor' if p=='ANY' else 'unknown vendor' if p=='FREE' else p,v) for p,v in sup.items())},
                 dead_st=dst,st_by=({n:float(q or 0.0) for n,q in stock.items() if pool_of(n)=='ANY'} if dead else {}),dead_T=dT,dead_cum=list(Dc),dead=bool(dead and any(abs(x)>1e-9 for x in sup['ANY'])),tied=list(tied))
-def qty_days(q, need, uom='', qty=False):
-    """ONE text for an arrival quantity as days of cover (qty / Usage/Day, `ata_days` rule). qty=True = quantity AND days (user 29-Nov-2026:
-       "Arrival qty in all Review need to show both quantity and inv day converted"): '93,480 PC = 16.7 days'. No Usage/Day = quantity only."""
+def qty_days(q, need, uom=''):
+    """ONE text for an arrival quantity: quantity AND its days of cover = qty / Usage/Day (user 29-Nov-2026: "Arrival qty in all Review need to
+       show both quantity and inv day converted" + "Yes" for 1_MRP / 4_Status / 5_Web / 6_Email): '93,480 PC = 16.7 days'. No Usage/Day = quantity only."""
     q=float(str(q).replace(',','')); n_=f"{q:,.0f}"+(f" {uom}" if uom else '')
-    if not need or float(need)<=1e-9: return n_
-    d_=f"{q/float(need):,.1f} days"
-    return f"{n_} = {d_}" if qty else d_
-def ata_days(txt, need, qty=False, uom=''):
+    return f"{n_} = {q/float(need):,.1f} days" if need and float(need)>1e-9 else n_
+def ata_days(txt, need, uom=''):
     """'Arrival at plant (Final AtA)' text with every PPC arrival QUANTITY replaced by its days of cover = qty / Usage/Day (user 25-Nov-2026:
        "replace arrival quantity by cover days of that quantity"; DMS BOM Weekly + web page only - the ALERT / email keep quantities).
        'Sun 29-Nov: 93,480' -> 'Sun 29-Nov: 16.7 days'; 'Passed, not received: 1,234 (..)' and '+N more:  218,880  (..)' the same.
        No Usage/Day = text unchanged. PO / PR ETA texts are not touched (they keep quantities)."""
     if not txt or not need or float(need)<=1e-9: return txt
-    f=lambda m_: f"{m_.group(1)}{qty_days(m_.group(2),need,uom,qty)}"
+    f=lambda m_: f"{m_.group(1)}{qty_days(m_.group(2),need,uom)}"
     t=re.sub(r'((?:Mon|Tue|Wed|Thu|Fri|Sat|Sun) \d{2}-[A-Za-z]{3}: )([\d,]+(?:\.\d+)?)',f,str(txt))
     t=re.sub(r'(Passed, not received: )([\d,]+(?:\.\d+)?)',f,t)
     return re.sub(r'(\+\d+ more: +)([\d,]+(?:\.\d+)?)',f,t)
-def eta_days(txt, need, qty=False, uom=''):
+def eta_days(txt, need, uom=''):
     """'ETA - PO' / 'ETA - PR' text (`pr_po_text`) with every quantity replaced by its days of cover = qty / Usage/Day (user 25-Nov-2026:
        "also pr and po qty make it cover day with that qty"; same rule as `ata_days`). '10-Jan 400,000' -> '10-Jan 11.2 days';
        'Date passed: 1,234 (..)', '+N more: 5,000 (..)' and 'No date: 800' the same. No Usage/Day = text unchanged. DMS BOM Weekly only."""
     if not txt or not need or float(need)<=1e-9: return txt
-    f=lambda m_: f"{m_.group(1)}{qty_days(m_.group(2),need,uom,qty)}"
+    f=lambda m_: f"{m_.group(1)}{qty_days(m_.group(2),need,uom)}"
     t=str(txt)
     for pat in (r'(Date passed: )([\d,]+(?:\.\d+)?)',r'(\+\d+ more: +)([\d,]+(?:\.\d+)?)',r'(No date: )([\d,]+(?:\.\d+)?)'):
         t=re.sub(pat,f,t)
     return re.sub(r'(\b\d{2}-[A-Za-z]{3} )([\d,]+(?:\.\d+)?)(?![\d.]| days)',f,t)
-def ata_show(txt, codes, need, qty=False, uom=''):
+def ata_show(txt, codes, need, uom=''):
     """'Arrival at plant (Final AtA)' as SHOWN - ONE rule for EVERY output (user 26-Nov-2026: "Arrival at plant (Final AtA) in 6_email
        should be same as 4_Status and 1_MRP"): 1_MRP ALERT / Action List (-> MRP by Line), 4_Status BOM Weekly (copied from the ALERT),
        5_Web, 6_Email. = the 4_Status rule of 25-Nov-2026: PPC In_Transit arrivals (`_ata_text`) with every quantity as its days of cover
        (`ata_days`); no arrival -> the dated open PO lines, then the PR lines ('PO ETA: dd-Mmm N days  ;  PR ETA: ...', `pr_po_text`,
-       `eta_days`); nothing on any = None (blank). Information only - in no calculation. qty=True (5_Web Review only, user 29-Nov-2026) =
-       quantity AND days of cover ('Sun 29-Nov: 93,480 PC = 16.7 days', `qty_days`)."""
-    if txt and str(txt).strip(): return ata_days(txt,need,qty,uom)
+       `eta_days`); nothing on any = None (blank). Information only - in no calculation. Every quantity =
+       quantity AND days of cover ('Sun 29-Nov: 93,480 PC = 16.7 days', `qty_days`, user 29-Nov-2026)."""
+    if txt and str(txt).strip(): return ata_days(txt,need,uom)
     codes=[c_ for c_ in (codes or []) if c_]
-    t=[k_+' ETA: '+eta_days(x_,need,qty,uom) for k_ in ('PO','PR') for x_ in [pr_po_text(codes,kind=k_,dated_only=True) if codes and PRPO_LINES else '-'] if x_ and x_!='-']
+    t=[k_+' ETA: '+eta_days(x_,need,uom) for k_ in ('PO','PR') for x_ in [pr_po_text(codes,kind=k_,dated_only=True) if codes and PRPO_LINES else '-'] if x_ and x_!='-']
     return '  ;  '.join(t) or None
 def _ata_text(shs, d0):
     """'Arrival at plant (Final AtA)' text of a list of shipments, one line each: dates already passed (not yet received) as one total,

@@ -885,15 +885,16 @@ def read_pr_po(mis_path, alias, fac):
     print(f"PR_PO (open PR / PO lines, information only, in no calculation) read from {os.path.basename(PPC_SRC[0])} sheet '{n_}': {len(rows)-1} lines -> {n} open lines, {len(PRPO_LINES)} materials",flush=True)
     return True
 def _eta_cols_days(w, hr, rows_, code_col):
-    """'ETA - PO' / 'ETA - PR' columns of the BOM Weekly: quantity -> days of cover of that quantity (`eta_days`, user 25-Nov-2026)."""
+    """'ETA - PO' / 'ETA - PR' columns of the BOM Weekly: quantity -> quantity AND days of cover of that quantity (`eta_days`, user 25-Nov-2026 / 29-Nov-2026)."""
     jn=next((c_.column for c_ in w[hr] if str(c_.value or '').strip()=='Item name'),None); n=0
+    ju=next((c_.column for c_ in w[hr] if str(c_.value or '').strip().upper() in ('UOM','UNIT')),None)
     for j in [c_.column for c_ in w[hr] if str(c_.value or '').strip() in (PO_HEAD,PR_HEAD)]:
         for r_ in rows_:
             c=w.cell(r_,j)
             if not isinstance(c.value,str) or c.value.strip() in ('','-'): continue
             cd_=str(w.cell(r_,code_col).value or '').strip().upper(); nm_=str(w.cell(r_,jn).value or '').strip() if jn else ''
             nd_=HEAT_NEED.get((cd_,nm_),HEAT_NEED.get((cd_,None)))
-            v_=eta_days(c.value,nd_)
+            v_=eta_days(c.value,nd_,str(w.cell(r_,ju).value or '').strip() if ju else '')
             if v_!=c.value: c.value=v_; n+=1
     return n
 def _prpo_by(codes, kind=None):

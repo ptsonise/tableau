@@ -127,7 +127,7 @@ def write_daily_email(rows, d0, out_dir, attach=None):
         # (Final AtA)' = `ata_show` (ONE rule for every output, user 26-Nov-2026: same as 4_Status and 1_MRP)
         hd=['Material','Supplier','Cover today',PER_HEAD,'Arrival at plant (Final AtA)','Situation']; k_=0
         for pk_,gl_ in GRP_:
-            body=[([mat(r),sup_[id(r)],cover(r.get('days')),str(r.get('per') or '-'),ata_show(r.get('ata'),[r['code']],r.get('need')) or '',note(r)],3) for r in crit if egrp(r['code'])==pk_]
+            body=[([mat(r),sup_[id(r)],cover(r.get('days')),str(r.get('per') or '-'),ata_show(r.get('ata'),[r['code']],r.get('need'),r.get('uom') or '') or '',note(r)],3) for r in crit if egrp(r['code'])==pk_]
             if not body: continue
             k_+=1; sub_(k_,gl_); H.append(table(hd,body,nw=4))
             T+=[f"- {b_[0][0]} | {b_[0][1]} | cover {b_[0][2]} | stock zero {b_[0][3].replace(chr(10),'; ')} | arrival at plant {b_[0][4].replace(chr(10),'; ')} | {b_[0][5]}" for b_ in body]
@@ -264,7 +264,7 @@ def next_arrival_text(r, d0=None):
     """'next:' line of the 5_Web Summary AND the 4_Status BOM Weekly detail row = the 'Arrival at plant (Final AtA)' text, nothing else (user
        28-Nov-2026: "make the next line match the Arrival at plant column"): `ata_show` (days of cover, next ATA_SHOW dates + '+N more', PO / PR ETA
        when nothing is in transit), its lines joined with ' | ' exactly as the sheet column shows them. Nothing on the way -> 'next: none'."""
-    t=ata_show(r.get('ata'),[r.get('code')],r.get('need'))
+    t=ata_show(r.get('ata'),[r.get('code')],r.get('need'),r.get('uom') or '')
     return 'next: '+(' | '.join(x.strip() for x in str(t).split('\n') if x.strip()) if t else 'none')
 # ===================== 5_Web 'Reports' (user 29-Nov-2026: "I want 5_Web also has 1_MRP 2_WSA 3_Inbound and 4_Status inside") =====================
 WEB_RPT_KINDS=('mrp','wsa','inb','dms')          # the four Excel outputs shown inside 5_Web, menu order
@@ -590,7 +590,7 @@ def write_material_daily_update(rows, d0, out_dir, reports=None):
             dy=num(r.get('days')),di=num(r.get('days_it')),dn=num(r.get('days_nx')),
             dw=num(r.get('days_nx')) if need>0 else None,   # next arrival ONLY (user 23-Nov-2026)
             per=e(str(r.get('per') or '').replace('\n',' · ')),wh=e(str(r.get('where') or '')),
-            ata=[e(l_) for l_ in re.split(r'\n|  ;  ',str(ata_show(r.get('ata'),[r.get('code')],r.get('need')) or '')) if l_.strip()],bu=bu_,bl=bl_,sb=e(str(r.get('subcov') or '')),
+            ata=[e(l_) for l_ in re.split(r'\n|  ;  ',str(ata_show(r.get('ata'),[r.get('code')],r.get('need'),r.get('uom') or '') or '')) if l_.strip()],bu=bu_,bl=bl_,sb=e(str(r.get('subcov') or '')),
             runs=runs,zd=zd,ar=arr,aw=aw,ac=ac,arl=sum(t_ for k_,t_ in arr if k_<=lt),
             cv=[(None if (isinstance(v,str) or v is None) else round(min(float(v),60.0),1)) for v in cvd],wk=wk,wa=wa,
             nx=([f"{pd.Timestamp(r['nx'][0]):%d-%b}",num(r['nx'][1])] if r.get('nx') else None),
@@ -702,6 +702,7 @@ __RZ__<script>
 const D=__DATA__,M=D.meta,R=D.rows,$=s=>document.querySelector(s);R.forEach(r=>r.g=["RM","PM","CS"][r.g]||"");
 const f1=v=>v==null?'-':(Math.abs(v)>=100?Math.round(v).toLocaleString('en-US'):(Math.round(v*10)/10).toString());
 const q0=v=>v==null?'-':Math.round(v).toLocaleString('en-US');
+const qd=(v,r)=>q0(v)+(r.u?' '+r.u:'')+(r.nd>1e-9?' = '+(v/r.nd).toLocaleString('en-US',{minimumFractionDigits:1,maximumFractionDigits:1})+' days':'');   // arrival quantity AND days of cover = qty_days (user 29-Nov-2026)
 const dd=k=>{const d=new Date(M.d0+'T00:00:00');d.setDate(d.getDate()+k);return d.toLocaleDateString('en-GB',{day:'2-digit',month:'short'})};
 const STAT=['Stock-out in lead time','Stock-out later','Under 21 days','Under 21 days later','Low cover'];
 const stl=r=>r.k<4?STAT[r.k]:(r.il?'Low cover':(r.k==5?'No demand':'OK'));   // all materials listed (25-Nov-2026): ALERT OK / NO DEMAND keep their own label (checker finding)
@@ -733,7 +734,7 @@ function calHtml(rs,one){const H=M.CH,T0=M.to,d0=new Date(M.d0+'T00:00:00'),t0=n
 function calDraw(){const H=M.CH,T0=M.to,rs=R.map((r,i)=>[r,i]).filter(([r])=>!Q||(r.n+' '+r.g+' '+r.wh).toLowerCase().includes(Q));
  $('#cal').innerHTML=calHtml(rs,false);
  let h='';for(let k=T0;k<T0+H;k++){if(CK!=null&&CK!=k)continue;const l=rs.filter(([r])=>r.zd.includes(k)),ar=rs.map(([r,i])=>[r,i,r.ar.filter(x=>x[0]==k).reduce((s,x)=>s+x[1],0)]).filter(x=>x[2]>0),gv=rs.filter(([r])=>r.gv&&r.gv.us.some(y=>y[0]==k));if(!l.length&&!ar.length&&!gv.length)continue;
-  h+=`<div class="ev dl2"><div class="mi">${dd(k)}</div><div style="flex:1">${l.map(([r,i])=>`<div class="mrow" data-j="${i}">${(r.zc||[]).includes(k)?`<span class="sq" style="background:#3b7dd8"></span><b>${r.n}</b> <span class="tg">${r.g}</span> <span style="color:#2f6fc6">own stock zero, covered by ${sxq(r,k,k).map(([x,u])=>x.n+' '+q0(u[0][1])+' '+x.u).join(' / ')}</span>`:`<span class="sq"${r.g=='RM'?'':' style="background:#9aa39d"'}></span><b>${r.n}</b> <span class="tg">${r.g}</span> <span class="${r.g=='RM'?'rd':'mu'}">stock zero${r.sx&&r.sx.length?' (also with '+sxn(r)+')':''}</span>`}</div>`).join('')}${gv.map(([r,i])=>`<div class="mrow" data-j="${i}"><span class="sq" style="background:#3b7dd8"></span><b>${r.n}</b> <span class="tg">${r.g}</span> <span style="color:#2f6fc6">used for ${r.gv.n}: ${q0(r.gv.us.find(y=>y[0]==k)[1])} ${r.u}</span></div>`).join('')}${ar.map(([r,i,q])=>`<div class="mrow" data-j="${i}"><u class="ar"></u><b>${r.n}</b> <span class="tg">${r.g}</span> arrival <b>+${q0(q)} ${r.u}</b></div>`).join('')}</div></div>`}
+  h+=`<div class="ev dl2"><div class="mi">${dd(k)}</div><div style="flex:1">${l.map(([r,i])=>`<div class="mrow" data-j="${i}">${(r.zc||[]).includes(k)?`<span class="sq" style="background:#3b7dd8"></span><b>${r.n}</b> <span class="tg">${r.g}</span> <span style="color:#2f6fc6">own stock zero, covered by ${sxq(r,k,k).map(([x,u])=>x.n+' '+q0(u[0][1])+' '+x.u).join(' / ')}</span>`:`<span class="sq"${r.g=='RM'?'':' style="background:#9aa39d"'}></span><b>${r.n}</b> <span class="tg">${r.g}</span> <span class="${r.g=='RM'?'rd':'mu'}">stock zero${r.sx&&r.sx.length?' (also with '+sxn(r)+')':''}</span>`}</div>`).join('')}${gv.map(([r,i])=>`<div class="mrow" data-j="${i}"><span class="sq" style="background:#3b7dd8"></span><b>${r.n}</b> <span class="tg">${r.g}</span> <span style="color:#2f6fc6">used for ${r.gv.n}: ${q0(r.gv.us.find(y=>y[0]==k)[1])} ${r.u}</span></div>`).join('')}${ar.map(([r,i,q])=>`<div class="mrow" data-j="${i}"><u class="ar"></u><b>${r.n}</b> <span class="tg">${r.g}</span> arrival <b>+${qd(q,r)}</b></div>`).join('')}</div></div>`}
  $('#cald').innerHTML=`<h3 style="font-size:18px;margin:16px 0 8px">${CK!=null?dd(CK)+' · tap the day again to see all':'Stock zero and arrivals, by day'}</h3><div class="card">${h||'<div class="empty">No stock-zero day or arrival in the next 4 weeks.</div>'}</div>`}
 $('#calv').addEventListener('click',e=>{const j=e.target.closest('[data-j]');if(j){TAB='ov';show(+j.dataset.j);$('#ov').scrollTop=0;return}const c=e.target.closest('.zk');if(c){CK=CK==+c.dataset.k?null:+c.dataset.k;calDraw()}});
 let WO=new Set([0]);
@@ -744,7 +745,7 @@ function wkHtml(rs,one){const T0=M.to,d0=new Date(M.d0+'T00:00:00'),t0=new Date(
   rs.forEach(([r,i])=>{const lo=Math.max(a,T0),cs=cvd_(r),zs=r.zd.filter(k=>k>=lo&&k<a+7&&!cs.has(k)),zb=r.zd.filter(k=>k>=lo&&k<a+7&&cs.has(k)),as=r.aw.filter(x=>x[0]>=lo&&x[0]<a+7),sa=one?sxar(r,lo,a+6):[],pq=(r.pp||[]).filter(x=>x[0]>=lo&&x[0]<a+7),su=sxq(r,lo,a+6),gu=r.gv?r.gv.us.filter(y=>y[0]>=lo&&y[0]<a+7):[];
    if(one||r.g=='RM'){zs.forEach(k=>z.add(k));zb.forEach(k=>B.add(k))}as.forEach(x=>A.add(x[0]));sa.forEach(([x,y])=>A.add(y[0]));if(zs.length||zb.length||as.length||sa.length||su.length||gu.length||pq.length)ln.push([r,i,zs,as,zb,sa,su,gu,pq])});
   let c='';for(let n=0;n<7;n++){const k=a+n,dt=new Date(d0);dt.setDate(dt.getDate()+k);const lb=dt.getDate()==1||(w==0&&n==0)?`<small>${dt.toLocaleDateString('en-GB',{month:'short'})}</small>`:'';c+=`<div class="${k<T0?'f ':''}${z.has(k)?'z ':(B.has(k)?'zb ':'')}${k==T0?'t':''}">${dt.getDate()}${lb}${A.has(k)?'<u></u>':''}</div>`}
-  const op=one||WO.has(w),body=op?`<div class="wl">${ln.map(([r,i,zs,as,zb,sa,su,gu,pq])=>`<div class="mrow wm"${one?'':` data-j="${i}"`}>${one?'':`<div><b>${r.n}</b> <span class="tg">${r.g}</span></div>`}${zs.length?`<div class="${one||r.g=='RM'?'rd':'mu'}"><i class="sq"${one||r.g=='RM'?'':' style="background:#9aa39d"'}></i>stock zero ${rn(zs).map(g=>g.length==1?dd(g[0]):dd(g[0])+' – '+dd(g[g.length-1])).join(', ')}</div>`:''}${as.length?`<div><u class="ar"></u>arrival ${as.map(x=>'<b>+'+q0(x[1])+' '+r.u+'</b> '+dd(x[0])).join(', ')}</div>`:''}${su.map(([x,u])=>`<div class="sbx"><i class="sq" style="background:#3b7dd8"></i>covered by ${x.n}: ${usr(u).map(g=>(g[0]==g[1]?dd(g[0]):dd(g[0])+' – '+dd(g[1]))+' <b>'+q0(g[2])+' '+x.u+'</b>').join(', ')}</div>`).join('')}${sa.map(([x,y])=>`<div class="sbx"><u class="ar"></u>substitute ${x.n} arrival <b>+${q0(y[1])} ${x.u}</b> ${dd(y[0])}</div>`).join('')}${pq.length?`<div class="ppx">${['PO','PR'].map(t=>pq.filter(x=>x[1]==t)).filter(l=>l.length).map(l=>l[0][1]+' ETA '+l.map(x=>'<b>+'+q0(x[2])+' '+r.u+'</b> '+dd(x[0])).join(', ')).join(' · ')}</div>`:''}${gu.length?`<div class="sbx"><i class="sq" style="background:#3b7dd8"></i>used for ${r.gv.n}: ${usr(gu).map(g=>(g[0]==g[1]?dd(g[0]):dd(g[0])+' – '+dd(g[1]))+' <b>'+q0(g[2])+' '+r.u+'</b>').join(', ')}</div>`:''}</div>`).join('')||'<div class="empty" style="padding:6px 0">No stock-zero day or arrival this week.</div>'}</div>`:'';
+  const op=one||WO.has(w),body=op?`<div class="wl">${ln.map(([r,i,zs,as,zb,sa,su,gu,pq])=>`<div class="mrow wm"${one?'':` data-j="${i}"`}>${one?'':`<div><b>${r.n}</b> <span class="tg">${r.g}</span></div>`}${zs.length?`<div class="${one||r.g=='RM'?'rd':'mu'}"><i class="sq"${one||r.g=='RM'?'':' style="background:#9aa39d"'}></i>stock zero ${rn(zs).map(g=>g.length==1?dd(g[0]):dd(g[0])+' – '+dd(g[g.length-1])).join(', ')}</div>`:''}${as.length?`<div><u class="ar"></u>arrival ${as.map(x=>'<b>+'+qd(x[1],r)+'</b> '+dd(x[0])).join(', ')}</div>`:''}${su.map(([x,u])=>`<div class="sbx"><i class="sq" style="background:#3b7dd8"></i>covered by ${x.n}: ${usr(u).map(g=>(g[0]==g[1]?dd(g[0]):dd(g[0])+' – '+dd(g[1]))+' <b>'+q0(g[2])+' '+x.u+'</b>').join(', ')}</div>`).join('')}${sa.map(([x,y])=>`<div class="sbx"><u class="ar"></u>substitute ${x.n} arrival <b>+${q0(y[1])} ${x.u}</b> ${dd(y[0])}</div>`).join('')}${pq.length?`<div class="ppx">${['PO','PR'].map(t=>pq.filter(x=>x[1]==t)).filter(l=>l.length).map(l=>l[0][1]+' ETA '+l.map(x=>'<b>+'+qd(x[2],r)+'</b> '+dd(x[0])).join(', ')).join(' · ')}</div>`:''}${gu.length?`<div class="sbx"><i class="sq" style="background:#3b7dd8"></i>used for ${r.gv.n}: ${usr(gu).map(g=>(g[0]==g[1]?dd(g[0]):dd(g[0])+' – '+dd(g[1]))+' <b>'+q0(g[2])+' '+r.u+'</b>').join(', ')}</div>`:''}</div>`).join('')||'<div class="empty" style="padding:6px 0">No stock-zero day or arrival this week.</div>'}</div>`:'';
   h+=`<div class="card wv"><div class="wh"${one?'':` data-w="${w}"`}><div>Week ${w+1} · ${dd(a)} – ${dd(a+6)}${z.size?'<i class="sq"></i>':''}${B.size?'<i class="sq" style="background:#3b7dd8"></i>':''}${A.size?'<u></u>':''}</div>${one?'':`<span>${op?'hide':'show'}</span>`}</div><div class="cg">${c}</div>${body}</div>`}
  return h}
 function wkDraw(){$('#wkd').innerHTML=wkHtml(R.map((r,i)=>[r,i]).filter(([r])=>!Q||(r.n+' '+r.g+' '+r.wh).toLowerCase().includes(Q)),false)}
@@ -1474,7 +1475,7 @@ def _pl(n, one, many=None, vb=None):
     return f"{n} {one if n==1 else (many or one+'s')}"+(f" {vb[0] if n==1 else vb[1]}" if vb else '')
 def _rv_qd(v_, b_):
     """Review: an arrival quantity of ALERT row b_ as quantity AND days of cover (user 29-Nov-2026, `qty_days`)."""
-    return qty_days(v_,b_.get('need'),b_.get('uom') or '',True)
+    return qty_days(v_,b_.get('need'),b_.get('uom') or '')
 def _review_risks(rm_, t0, D, nm, fd, per, arr):
     """8_Review 'Supply plan & logistics risk' call-outs (user 29-Nov-2026: "most material imported from China and Vietnam. 8_Review should
        call out risk in terms of supply plan and logistics"). Raw materials only (= S&OP / Supply chain scope), at-risk materials (ALERT class
@@ -1540,7 +1541,7 @@ def _review_risks(rm_, t0, D, nm, fd, per, arr):
     it_=[]
     for c_,xs in srt(nsh):
         b_=row_of(c_); sh_=sorted({tx(e_['shipper']) for e_,_,_ in xs if tx(e_['shipper'])}); lp_=[e_['late'] for e_,_,_ in xs if e_['passed']]
-        it_.append(_rv_it(b_,f"{nm0(b_)}: {len(xs)} WSA delivery row(s), {qty_days(sum(e_['qty'] or 0 for e_,_,_ in xs),b_.get('need'),xs[0][2] or '',True)}"
+        it_.append(_rv_it(b_,f"{nm0(b_)}: {len(xs)} WSA delivery row(s), {qty_days(sum(e_['qty'] or 0 for e_,_,_ in xs),b_.get('need'),xs[0][2] or '')}"
                    +(f", ETD passed up to {max(lp_)} day(s) ago" if lp_ else '')+(f", {sum(1 for _,f_,_ in xs if f_==0)} arrive after the stock-out" if any(f_==0 for _,f_,_ in xs) else '')
                    +(f"; shipper {', '.join(sh_)}" if sh_ else '')+rsk(b_)))
     SP.append(('Supplier has not shipped the planned delivery',
@@ -1690,7 +1691,7 @@ def review_panel_html(rows, d0, out_dir):
     def fd(r): return pd.Timestamp(r['first']).normalize() if r.get('first') is not None else None
     def per(r): return str(r.get('per') or 'none in the plan').replace('\n','; ')
     def arr(r):
-        t_=ata_show(r.get('ata'),[r['code']],r.get('need'),qty=True,uom=r.get('uom') or '')   # quantity AND days of cover (user 29-Nov-2026)
+        t_=ata_show(r.get('ata'),[r['code']],r.get('need'),r.get('uom') or '')
         return ' | '.join(x_.strip() for x_ in str(t_).split('\n') if x_.strip()) if t_ else ''
     st_path=os.path.join(out_dir,outfile_name('dms','xlsx')); wk,iss=_review_status_read(st_path)
     crit=[r for r in rows if r['cls']==0]
@@ -1781,7 +1782,7 @@ def review_panel_html(rows, d0, out_dir):
         (f"Arrivals overdue for {_pl(len(od),'raw material')} - not yet in SAP stock" if od else 'No arrival is overdue'),
         ("PPC In_Transit quantity with a passed arrival date, not yet in SAP stock; Pending GRN shown." if od else 'No arrival date has passed without stock.'),
         ('The warehouse posts the GR; logistics confirms where the rest is.' if od else ''),
-        ([_rv_it(r,f"{nm(r)}: {qty_days(r['ovd'],r.get('need'),r.get('uom') or '',True)} overdue; Pending GRN {pg(r) if pg(r)!='-' else 'none'}") for r in od]),'amber' if od else 'ok')
+        ([_rv_it(r,f"{nm(r)}: {qty_days(r['ovd'],r.get('need'),r.get('uom') or '')} overdue; Pending GRN {pg(r) if pg(r)!='-' else 'none'}") for r in od]),'amber' if od else 'ok')
     RK=_review_risks(rm_,t0,D,nm,fd,per,arr)
     # ---------- tab (user 29-Nov-2026 "Review in 5_Web is difficult to read": 'At a glance' list on top, one folding card per question
     #            (red open), each line = material name in bold + one detail per line + red flags; same words, same numbers)
