@@ -580,7 +580,10 @@ if __name__=='__main__':
             for _s in _wsh:                                          # open WSA deliveries for the detail panel of the other two web pages (user 22-Nov-2026)
                 _a=_s.get('_a')
                 if _a: WSA_DLV.setdefault(str(_a.get('where') or _a.get('code') or '').strip(),(_s.get('dlv') or [],_s.get('nd') or 0))
-            try: write_material_daily_update(ALERT_ROWS,ALERT_D0[0],os.path.dirname(os.path.abspath(outn)))     # 5_Web (+ 'Review' tab = old 8_Review, user 29-Nov-2026)
+            try:                                                     # 1_MRP / 2_WSA / 3_Inbound / 4_Status inside 5_Web (user 29-Nov-2026); 2_WSA = this run's aligned file only
+                _rpt=web_reports([('mrp',outn),('wsa',SRC if os.path.basename(SRC).startswith(OUT_NAME['wsa']+'_') else None),('inb',OUT),('dms',os.path.join(os.path.dirname(os.path.abspath(outn)),outfile_name('dms','xlsx')))])
+            except Exception as ex_: _rpt=[]; print(f'NOTE: 5_Web Reports not built ({type(ex_).__name__}: {ex_})')
+            try: write_material_daily_update(ALERT_ROWS,ALERT_D0[0],os.path.dirname(os.path.abspath(outn)),reports=_rpt)     # 5_Web (+ 'Review' tab = old 8_Review, user 29-Nov-2026)
             except Exception as ex_: print(f'NOTE: Material Daily Update not written ({type(ex_).__name__}: {ex_})')
         except _CaptureDone: pass                                    # step 1 of the alignment: numbers captured, no 1_MRP needed
         except PermissionError as ex_:                               # outputs are written in the staging folder: a lock here is an input / temp file
