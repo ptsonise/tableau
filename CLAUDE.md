@@ -22,7 +22,7 @@ changing that area. New rule = one line here + detail there. Old history: `git l
 7. **One calculation = one function, every output** (user 26-Nov-2026): a fix to a value fixes it in EVERY output that shows it (1_MRP, 2_WSA,
    3_Inbound, 4_Status, 5_Web, 6_Email, 7_Summary) without being asked, e.g. 'Arrival at plant' = `ata_show`. `python check_align.py` must PASS.
 8. **No silent wrong numbers** (user 29-Nov-2026): an input FOUND but not readable (file, sheet, column) = `stop_run(step, err, file, sheet)`
-   (never NOTE / `_swallow`); a file NOT THERE keeps its fallback + WARNING. Warnings go to the ONE `run_summary` at the end; ERROR = exit 1.
+   (never NOTE / `_swallow`); a file NOT THERE keeps its fallback + WARNING. MRP.xlsx found but unreadable = stop too (`_mrp_readable`). Warnings go to the ONE `run_summary` at the end; ERROR = exit 1.
 9. **Input check first** (user 29-Nov-2026): `validate_inputs` (src/02b) runs before anything is read; one report. ERROR (calc sheet / column /
    number / date wrong) = stop; WARNING (info sheet, duplicate key, file age, row not read) = go on. A new input / column the code reads = one line in `INPUT_SPEC`.
 
@@ -151,16 +151,14 @@ A number not listed = DEFAULT; add it here + `check_rules.py` when touched. Chan
   master on request, the 5 input files to upload, open points below.
 
 ## Known data quirks (NOT bugs)
-MB52.xlsx date = Windows file date. Planner's 'Glass G12R Topcon Subanci' sheet mixes 356 + 333 (aligned file splits it).
+MB52.xlsx date = Windows file date. PPC Count second list at row 170 = scratch (user 29-Nov-2026), ignored. MRP Daily supplier rows stop at 0 (unserved demand
+not shown there, user 29-Nov-2026 'no'). Planner's 'Glass G12R Topcon Subanci' sheet mixes 356 + 333 (aligned file splits it).
 268 = back glass, 280 = front. 'Clenera' vs 'Cleanera' Crimson = fix on Settings. "In PPC In_Transit, not in WSA" = planner not
 updated yet. DMS 'Other Materials' mostly 'No demand' (PPC Count col K XLOOKUP).
 
 ## Open points (ask the user; remove when answered)
-- Broken MRP.xlsx (found, not an Excel file) is treated as 'no MRP.xlsx' (NOTE + MIS plan only) instead of `stop_run` (rule 8). Offer fix.
 - Substitute RTV drum RMRTV00000006-DCR (DR) / RMRTV00000013 (ML): no KG conversion known -> substitute cover blank. Ask: KG per DR / per ML (PPC Count row).
-- MRP Daily supplier rows stop at 0 after the material runs out (unserved demand not shown on them; 2_WSA AL goes negative). Ask: show it?
-- JB 500/30A-WOSP (RMJUB167, one line key): MRP by Line 'short from' says 'covered here' while the line stops 01-Dec (`allocate_lines` skips a material with 1 line, no supplier rows). Older; offer fix.
-- SAP GR posted while PPC In_Transit still pending = counted twice (invoice 81117083). Offered: drop those lines. Not done.
+- SAP GR posted while PPC In_Transit still pending (invoice 81117083): user said 'drop' (29-Nov-2026) but it conflicts with 'PPC GR = reference only' and is
+  counted twice ONLY for MB52-stock materials (a count-rolled material gets receipts from PPC In_Transit GR. Date = counted once). Ask: option A / B.
 - Speed (~70 s): which outputs are opened daily + 'Timing:' line from user's PC - not answered.
-- PPC Count second list at row 170: newer count or scratch? Ignored until answered.
-- Low: RM Issues 'Project' blank for EPE 480 + 420; Stock Management KEY RISK counts that group twice.
+- Low (user 29-Nov-2026 'fix'): RM Issues 'Project' blank for EPE 480 + 420; KEY RISK counts that group twice. Needs the input files to reproduce.

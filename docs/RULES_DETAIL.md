@@ -53,7 +53,7 @@ the other output, say why and ask. Shared logic (one source, check both when cha
   Plan customer -> MRP customer only through `LINKS` / Settings MIS LINK (`link_override()`), never exact spelling.
 - **Stock = MB52**, replaced by the PPC `Count` sheet ONLY (newest date column with a number; a 0 there is a real 0), rolled forward
   (count - usage + GR since count). No PPC file = no counts (WARNING). MRP.xlsx / old 1_MRP 'Stock Count' are never read for counts.
-  PPC Count = its MAIN table only (`_count_main_table` cuts a second list). Count sheet layout since 19-Nov-2026: the count column is
+  PPC Count = its MAIN table only (`_count_main_table` cuts a second list; the list at row 170 = scratch, user 29-Nov-2026). Count sheet layout since 19-Nov-2026: the count column is
   'Physical Count Qty_BOM' (BOM unit; text 'no counting' = not counted) + ONE 'Count date' column (user 19-Nov-2026: "must read Physical
   Count Qty_BOM and Count date"). `_count_main_table` puts Qty_BOM / Quantity into the 'Count Closing Stock (BUN)' column renamed
   'Physical Count Qty' (MRP unit stays: RTV 006 plans in DR, 39,460 KG / 270 = 146 DR; CS / PM use Qty_BOM). 'SAP Closing Stock (BUN)' is not a count.
@@ -519,14 +519,18 @@ user 21-Nov-2026: "delete rows" -> removed from MRP.xlsx Settings (cleaned copy 
 - The user wants fewer messages per result: when a request has open choices, build the recommended option and say so, instead of asking
   (ask only when the answer changes the numbers).
 
+- **Line stop for a 1-line, 1-source material** (user 29-Nov-2026, RMJUB167 'covered here' while the line stopped 01-Dec): `allocate_lines`
+  skips it (pooled = exact); `build_new_mrp` now fills its stop with the `line_run_days` pooled rule (first day projected stock < 0 AND the
+  line needs it), so MRP by Line 'Short from', MRP Daily line rows (red) and line run days use the same day.
+- **Broken MRP.xlsx** (user 29-Nov-2026): found but not a readable Excel file = `stop_run` (`_mrp_readable`, rule 8); was 'no MRP.xlsx' + MIS plan only.
+
 ## Open points (ask the user; remove when answered)
 - GR posted in SAP (PPC GR) while PPC / MIS In_Transit still shows it pending = counted twice (20-Nov-2026: invoice 81117083,
-  3,600 front 312 + 3,600 back 333, AtA 20-Nov). Offered: drop pending in-transit lines whose invoice is on the GR sheet. Not done until asked.
+  3,600 front 312 + 3,600 back 333, AtA 20-Nov). User 29-Nov-2026: 'yes, drop'. NOT built: conflicts with 'PPC GR = reference only', and
+  a count-rolled material gets its receipts from PPC In_Transit GR. Date only, so dropping would lose the receipt (counted 0 times). Asked: A / B.
 - SPEED (user, 12-Nov-2026: "The script is too slow"): 68-74 s on the real files (step 1 11-13 / aligned WSA 17-20 / step 2 39-43); no single
   hotspot (30 saves + 28 loads in step 2, `make_daily_material_status` ~1/3). Real gains need (a) dropping outputs / sheets the user does not
   open, or (b) a calc / presentation split. Asked which outputs they open daily + the 'Timing:' line from their PC (not answered).
-- PPC Count second list at row 170 (24 packaging rows, stock units): newer count or scratch list? Ignored until answered; if newer it
-  must be typed into the main table (pallets 535 / 447, 620, 603, 506 would change).
 - Open (Low): RM Issues 'Project' blank for the EPE 480 + 420 group; Stock Management KEY RISK counts that group twice.
 
 - **5_Web_<date>.html** (`write_material_daily_update`, named 'Material Daily Update' by the user 22-Nov-2026; was Match_Centre, user 22-Nov-2026 "new dashboard inspired by OneFootball match page" + 4 app screenshots): 4th web page, one material = one 'match' (list of cards -> match screen: dark scoreboard header Inv. Days today vs Inv. Days + 21 d arrivals, arrivals = goals, stock-outs = red cards; pills Overview / Arrival / Weeks (user 23-Nov-2026 "weeks view tab next to arrival": the same 16 week cards for this material only, `wkHtml(rs,one)`, always open) (BOM usage tab DELETED 23-Nov-2026 "move per module to overview details": Per module + customer lines are now a row in Overview Details; the "Arrival at plant" block of that tab is gone; user 22-Nov-2026: Stats + 'Will it last?' + bell deleted, Ticker renamed Arrival); Overview = 'Coverage' (was Recent form; user 22-Nov-2026; design = the Shortage_Board week strip, user 22-Nov-2026 'Apply this design': one box per week up to the longest lead time of the listed rows, green triangle = PPC arrival that week, day / month under it, weeks after the row's own lead-time week faded) = Inv. Days per week; no 'D+N' day offsets anywhere, dates only (user 22-Nov-2026 'D+ is confusing') (whole number rounded down, red < 7, light red 7-21, grey 21+), Details, Live table = risk rank with neighbours, Top arrivals; header 'vs' = the material name). Same rows / order as Material_Shortage; dark header only on the match screen (user's reference), page light. Presentation only; older ones deleted.

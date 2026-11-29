@@ -735,9 +735,14 @@ if len(ARGS)>=2 and os.path.exists(ARGS[0]) and os.path.exists(ARGS[1]):      # 
 SRC=ARGS[0]
 if not os.path.exists(SRC): die(f'File not found: {SRC}')
 OUT=None
+def _mrp_readable(p):
+    """MRP.xlsx FOUND but not an Excel file / cannot be opened = stop the run (rule 8, user 29-Nov-2026: was 'no MRP.xlsx' + MIS plan only)."""
+    try: wb_ro(p).sheetnames
+    except Exception as e_: stop_run('open your MRP.xlsx (Settings sheet)',e_,p,why='the file is there but is not a readable Excel file - save it again as .xlsx')
 def _is_user_mrp(p):
     n=_sheetnames(p)                     # Nov 2026: the planner's MRP.xlsx may hold only Settings (plan + BOM + counts from the PPC file)
     return ('Settings' in n or ('Production Plan' in n and 'BOM' in n)) and not is_output_file(os.path.basename(p))
+if MRP and os.path.exists(MRP): _mrp_readable(MRP)
 USER_MRP=MRP if (MRP and os.path.exists(MRP)) else None     # your MRP workbook (BOM, Stock Count, Production Plan, Customer Supplier): read only
 MRP=None                                                      # the old By Week / MRP_<date> update is retired - 1_MRP is the output
 if len(ARGS)>1:
@@ -750,6 +755,7 @@ def _find_user_mrp():
     folders=[OUTDIR]+([os.path.abspath(os.getcwd())] if os.path.abspath(os.getcwd())!=OUTDIR else [])
     for f in folders:
         p=os.path.join(f,'MRP.xlsx')
+        if os.path.exists(p): _mrp_readable(p)
         if os.path.exists(p) and _is_user_mrp(p): return p
     cands=[os.path.join(f,n) for f in folders for n in os.listdir(f)
            if n.lower().startswith('mrp') and n.lower().endswith('.xlsx') and not n.startswith('~$') and not is_output_file(n)]
