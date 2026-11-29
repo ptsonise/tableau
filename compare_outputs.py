@@ -2,17 +2,24 @@
 
 Every output file of the run (1_MRP .. 8_Review, the names in OUT_NAME, '<n>_<name>_<date>.<ext>') found in the BEFORE folder is
 compared with the file of the same name in the AFTER folder:
-  .xlsx  - sheet names and order, then every cell of every sheet: the value as written (formula text for a formula cell) AND the
-           cached value Excel shows. Formatting is not compared.
+  .xlsx  - 1) sheet names and order, 2) per sheet: row count (last used row), number of filled cells and formulas,
+           3) key totals = the sum of every numeric column (cached values; labelled 'col <letter> <header>'),
+           4) every cell: the value as written (formula text for a formula cell) AND the cached value Excel shows.
+           Formatting is not compared.
   .html / .txt - line by line.   .eml - headers, every text part line by line, the attached 4_Status cell by cell.
 Run-time stamps are reported apart as 'time stamps only' (not a difference): a time of day (00:17, 00:17:42), a 'took 63 s' /
 'step 1 ... 20 s' duration, today's date-time cells with a time of day, the e-mail Date header and MIME boundaries.
+Files are matched by number + name, NOT by date (1_MRP_2026-11-29 vs 1_MRP_2026-11-30), so a baseline from another day still pairs.
 Exit code 0 = same output, 1 = differences (listed, first 15 per file), 2 = a file is missing.
 """
 import sys, os, re, datetime as dt, warnings
 warnings.filterwarnings('ignore')      # openpyxl: 'marked as a date but outside the limits' on the planner's own WSA cells (same in both runs)
 
 OUT_RX = re.compile(r'^[1-8]_[A-Za-z]+_\d{4}-\d{2}-\d{2}( \(2\))?\.(xlsx|html|eml|txt)$')
+_DATE = re.compile(r'_\d{4}-\d{2}-\d{2}')
+
+
+def file_key(n): return _DATE.sub('', n)
 _TIME = re.compile(r'\b\d{1,2}:\d{2}(:\d{2})?\b')
 _SECS = re.compile(r'\b\d+(\.\d+)? ?s\b')
 _MIME = re.compile(r'={5,}\d+={0,2}|boundary="[^"]*"')
@@ -61,20 +68,62 @@ def col(c):
     return s
 
 
+def header_of(d, c):
+    """Header text of column c, from the header row = the row among rows 1-8 with the most text cells (ALERT = row 2, 2_WSA = row 7)."""
+    txt = lambda v: isinstance(v, str) and not v.startswith('=')
+    hr = max(range(1, 9), key=lambda r: (sum(txt(v) for (rr, _), v in d.items() if rr == r), -r))
+    v = d.get((hr, c))
+    return ' '.join(v.split())[:40] if txt(v) else ''
+
+
+def sheet_stats(d):
+    """Row count, filled cells and per-column numeric totals of one sheet (cell dict)."""
+    rows = max((k[0] for k in d), default=0)
+    tot = {}
+    for (r, c), v in d.items():
+        if isinstance(v, (int, float)) and not isinstance(v, bool): tot[c] = tot.get(c, 0.0) + v
+    return rows, len(d), tot
+
+
+def cmp_structure(a_vals, a_cache, b_vals, b_cache):
+    """Row counts, formula counts and key totals per sheet - the summary lines, printed before the cell list."""
+    out = []
+    for sh in [s for s in a_vals if s in b_vals]:
+        ra, na, _ = sheet_stats(a_vals[sh]); rb, nb, _ = sheet_stats(b_vals[sh])
+        fa = sum(isinstance(v, str) and v.startswith('=') for v in a_vals[sh].values())
+        fb = sum(isinstance(v, str) and v.startswith('=') for v in b_vals[sh].values())
+        if ra != rb: out.append(f"'{sh}': rows {ra} -> {rb}")
+        if na != nb: out.append(f"'{sh}': filled cells {na} -> {nb}")
+        if fa != fb: out.append(f"'{sh}': formulas {fa} -> {fb}")
+        _, _, ta = sheet_stats(a_cache.get(sh, {})); _, _, tb = sheet_stats(b_cache.get(sh, {}))
+        for c in sorted(set(ta) | set(tb)):
+            x, y = ta.get(c), tb.get(c)
+            if x is not None and y is not None and abs(x - y) <= 1e-6 * max(1.0, abs(x), abs(y)): continue
+            h = header_of(b_vals[sh], c) or header_of(a_vals[sh], c)
+            fmt = lambda v: '-' if v is None else f'{v:,.2f}'
+            out.append(f"'{sh}': total col {col(c)}{' ' + repr(h) if h else ''}: {fmt(x)} -> {fmt(y)}")
+    return out
+
+
 def cmp_xlsx(a, b):
+    """Returns (summary lines, cell differences, time stamps)."""
     diffs, stamps = [], 0
-    for mode, label in ((False, 'value'), (True, 'cached')):
-        na, A = cells(a, mode); nb, B = cells(b, mode)
-        if na != nb:
-            diffs.append(f'sheets differ: {na} -> {nb}')
-        for sh in [s for s in na if s in B]:
-            x, y = A[sh], B[sh]
+    na, A = cells(a, False); nb, B = cells(b, False)
+    _, Ac = cells(a, True); _, Bc = cells(b, True)
+    summ = []
+    if na != nb:
+        gone, new = [s for s in na if s not in nb], [s for s in nb if s not in na]
+        summ.append(f'sheets differ: {na} -> {nb}' + (f'  (removed {gone})' if gone else '') + (f'  (added {new})' if new else ''))
+    summ += cmp_structure(A, Ac, B, Bc)
+    for X, Y, label in ((A, B, 'value'), (Ac, Bc, 'cached')):
+        for sh in [s for s in na if s in Y]:
+            x, y = X[sh], Y[sh]
             for k in sorted(set(x) | set(y)):
                 va, vb = x.get(k), y.get(k)
                 if same(va, vb): continue
                 if is_stamp(va, vb): stamps += 1; continue
                 diffs.append(f"[{label}] '{sh}'!{col(k[1])}{k[0]}: {va!r} -> {vb!r}")
-    return diffs, stamps
+    return summ, diffs, stamps
 
 
 def cmp_text(a, b):
@@ -110,7 +159,7 @@ def cmp_eml(a, b):
             if fx and fx.lower().endswith('.xlsx'):
                 tx, ty = os.path.join(td, f'a{i}.xlsx'), os.path.join(td, f'b{i}.xlsx')
                 open(tx, 'wb').write(x.get_content()); open(ty, 'wb').write(y.get_content())
-                d, s = cmp_xlsx(tx, ty); diffs += [f'attachment {fx}: {e}' for e in d]; stamps += s
+                sm, d, s = cmp_xlsx(tx, ty); diffs += [f'attachment {fx}: {e}' for e in sm + d]; stamps += s
             elif x.get_content_maintype() == 'text':
                 la, lb = x.get_content().splitlines(), y.get_content().splitlines()
                 for j in range(max(len(la), len(lb))):
@@ -123,22 +172,27 @@ def cmp_eml(a, b):
 
 
 def main(before, after):
-    files = sorted(n for n in os.listdir(before) if OUT_RX.match(n))
-    extra = sorted(n for n in os.listdir(after) if OUT_RX.match(n) and n not in files)
-    if not files: print(f'No output files in {before}'); return 2
+    A = {file_key(n): n for n in sorted(os.listdir(before)) if OUT_RX.match(n)}
+    B = {file_key(n): n for n in sorted(os.listdir(after)) if OUT_RX.match(n)}
+    if not A: print(f'No output files in {before}'); return 2
     rc = 0
     print(f'BEFORE {before}\nAFTER  {after}\n')
-    for n in files:
-        pa, pb = os.path.join(before, n), os.path.join(after, n)
-        if not os.path.exists(pb): print(f'MISSING  {n} (not in the after folder)'); rc = 2; continue
-        d, s = (cmp_xlsx if n.endswith('.xlsx') else cmp_eml if n.endswith('.eml') else cmp_text)(pa, pb)
+    for k, n in A.items():
+        if k not in B: print(f'MISSING  {n} (not in the after folder)'); rc = 2; continue
+        pa, pb = os.path.join(before, n), os.path.join(after, B[k])
+        label = n if n == B[k] else f'{n} vs {B[k]}'
+        if n.endswith('.xlsx'): sm, d, s = cmp_xlsx(pa, pb)
+        else: (d, s), sm = (cmp_eml if n.endswith('.eml') else cmp_text)(pa, pb), []
         st = f' ({s} time stamps only)' if s else ''
-        if d:
-            rc = max(rc, 1); print(f'DIFF     {n}: {len(d)} difference(s){st}')
+        if d or sm:
+            rc = max(rc, 1); print(f'DIFF     {label}: {len(d)} cell / line difference(s){st}')
+            for x in sm[:SHOW * 2]: print('         * ' + x)
+            if len(sm) > SHOW * 2: print(f'         * ... {len(sm) - SHOW * 2} more summary lines')
             for x in d[:SHOW]: print('           ' + x)
             if len(d) > SHOW: print(f'           ... {len(d) - SHOW} more')
-        else: print(f'SAME     {n}{st}')
-    for n in extra: print(f'NEW      {n} (only in the after folder)'); rc = max(rc, 1)
+        else: print(f'SAME     {label}{st}')
+    for k in B:
+        if k not in A: print(f'NEW      {B[k]} (only in the after folder)'); rc = max(rc, 1)
     print('\nRESULT: ' + ('PASS - same output' if rc == 0 else 'FAIL - see above'))
     return rc
 

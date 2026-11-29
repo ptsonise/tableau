@@ -121,7 +121,8 @@ A number not listed = DEFAULT; add it here + `check_rules.py` when touched. Chan
 ## How to work on this repo
 1. Get a concrete symptom first (material code, sheet, value shown, value expected). Don't guess.
 2. Reproduce with the real input files (uploaded by the user; not in the repo).
-3. Prove the fix: before/after run, `python compare_outputs.py <before> <after>` (every file, sheet, cell); before/after table for affected materials.
+3. Prove the fix: `python regress.py baseline <inputs folder>` on the OLD code, then `python regress.py check` on the new (output/regress/,
+   same day; = `compare_outputs.py`: sheets, rows, column totals, every cell value + formula); before/after table for affected materials.
 4. Python 3.9+: no same-kind quotes inside f-string expressions. Check:
    `/usr/bin/python3.11 -c "import ast,glob;[ast.parse(open(p).read()) for p in glob.glob('src/*.py')]"` and `python check_rules.py` (PASS).
    After the run: `python check_align.py` (PASS = same material, same field, same value in every output).
