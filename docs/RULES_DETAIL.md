@@ -435,6 +435,14 @@ columns, RM Issues). Rule-based, offline. Separate file because 4_Status = exact
   from - `HOL_PRE_DAYS` .. to + `HOL_POST_DAYS`; US = from .. to + `US_HOL_POST_DAYS` (`holidays_on`). 1 planned ETD (PPC line not sailed, or WSA row
   with a future ETD not on PPC) in an origin window; 2 latest ETD = first stock-zero - lead time in an origin window (ship before window start; origin
   unknown = CN + VN checked); 3 port ETA (Revised ETA Port) or arrival at plant on / after a US holiday. Flags only: no ETD / ETA / projection is moved.
+- **Material page 'Review' pill** (user 29-Nov-2026: "review tab next to Weeks tab when I go inside; just about the material that I click"): 4th pill after
+  Overview / Arrival / Weeks. Every Review line is built with `_rv_it(row, text)` (a str that keeps its ALERT row(s); text unchanged, so the Review tab is
+  byte-identical); `review_panel_html` returns (tab HTML, {id(row): lines}) and each material gets the question / risk heading + its own line. Status
+  per line: a block that is red only because of 'AT RISK' lines shows a line without it as Watch. Extra material-only line: Production Q2 'no substitute
+  on Settings' (the tab joins those names in one line). 4_Status Item name -> row by name; RM Issues 'Material (code + code)' -> rows by code.
+  No line = 'No Review question or risk call-out names this material today.' Presentation only, no new number.
+  Substitute first (user 29-Nov-2026: "EPE 420 ... substitution material"): the line that carries the material's `subcov` text goes to the top; a
+  material with a substitute but no such line (not critical) gets a 'Covered by substitute' card with the same `subcov` text (= Overview Details).
 - Every answer lists EVERY material and every customer (user 28-Nov-2026: no '+N more on 4_Status', no '...'; e.g. the Subanci glass 356 was hidden). REVIEW_* numbers = DEFAULT. Old 8_Review files deleted.
 
 ## Numbers register (added 21-Nov-2026; enforced by `check_rules.py`)
