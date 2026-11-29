@@ -1,5 +1,5 @@
 def ppc_bom_suppliers():
-    """Supplier names per material on the PPC BOM (code -> set), for `_email_suppliers` (6_Email + 8_Review). No PPC file = {}."""
+    """Supplier names per material on the PPC BOM (code -> set), for `_email_suppliers` (6_Email + 5_Web Review tab). No PPC file = {}."""
     out={}
     try:
         for x_ in wb_ro(PPC_SRC[0])['BOM'].iter_rows(min_row=2,values_only=True):
@@ -353,38 +353,39 @@ def write_material_daily_update(rows, d0, out_dir):
     meta=dict(H=DET_DAYS,CH=CAL_DAYS,WW=WEEK_VIEW_WEEKS,to=max(0,(pd.Timestamp(dt.date.today())-pd.Timestamp(d0).normalize()).days),d0=f"{d0:%Y-%m-%d}",d0t=f"{d0:%d-%b-%Y}",tot=n_all,run=f"{dt.datetime.now():%d-%b-%Y %H:%M}",
               cls=[c[0].title().replace('In Transit Lead Time','In Lead Time').replace('Ok','OK') for c in ALERT_CLS])
     js_data=_j.dumps(dict(meta=meta,rows=data)).replace('</','<\\/')
+    try: rv_=review_panel_html(rows,d0,out_dir)                       # 'Review' tab = the old 8_Review page (user 29-Nov-2026)
+    except Exception as ex_: rv_='<p class="lede">Review not built - see 7_Summary.</p>'; print(f'NOTE: 5_Web Review tab not built ({type(ex_).__name__}: {ex_})')
     page=r"""<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Material Daily Update</title><style>
-@import url("https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700;800&display=swap");
-:root{--bg:#f7f7f7;--card:#fff;--c2:#eef0ee;--card2:#eef0ee;--tx:#15191a;--mu:#6b7370;--line:#e4e7e4;--red:#e5384d;--acc:#1e8a3c;--acc2:#2b7a3e;--or:#f5a623;color-scheme:light}
-*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}body{margin:0;background:var(--bg);color:var(--tx);font:16px/1.35 Poppins,"Segoe UI",system-ui,sans-serif}
-.pg{max-width:620px;margin:0 auto;padding:0 14px 110px}
-.tt{background:#fff;margin:0 -14px;padding:18px 16px 12px;position:sticky;top:0;z-index:5;box-shadow:0 1px 0 var(--line)}.tt h1{display:inline-block;margin:0 0 6px;padding:5px 18px;border-radius:12px;background:linear-gradient(90deg,#3b9fd8,#7dc242);color:#fff;font-size:21px;font-weight:700;letter-spacing:0}.tt .sub{color:#2b6b3a;font-size:13.5px}
-.brand{display:flex;flex-direction:column;line-height:1;font-style:italic}.brand b{font-size:26px;font-weight:800;color:#2b7a3e;letter-spacing:-.6px}.brand span{font-size:10px;font-weight:700;color:#f5a623;letter-spacing:.02em;margin-top:1px}
-#q{width:100%;margin:12px 0;font:inherit;font-size:16px;padding:10px 14px;border-radius:999px;border:1px solid var(--line);background:var(--card)}
-.mc{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:12px 14px;margin-bottom:10px;cursor:pointer}.mc:active{background:var(--c2)}
-.row{display:flex;justify-content:space-between;gap:10px;align-items:center}.nm{font-weight:600;font-size:16px;line-height:1.25}
+@import url("https://fonts.googleapis.com/css2?family=Source+Serif+4:opsz,wght@8..60,400;8..60,600;8..60,700&family=Inter:wght@400;500;600;700&display=swap");
+:root{--bg:#fff;--card:#fff;--c2:#f2f2f2;--card2:#f2f2f2;--tx:#0d0d0d;--mu:#5c5c5c;--line:#dcdcdc;--red:#e3120b;--acc:#1e8a3c;--acc2:#2b7a3e;--or:#f5a623;--sf:"Source Serif 4",Georgia,"Times New Roman",serif;color-scheme:light}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}body{margin:0;background:var(--bg);color:var(--tx);font:16px/1.4 Inter,"Segoe UI",system-ui,sans-serif}
+.pg{max-width:680px;margin:0 auto;padding:0 16px 120px}
+.tt{background:#fff;margin:0 -16px;position:sticky;top:0;z-index:5;border-bottom:1px solid var(--line)}.mast{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:8px;padding:14px 16px 4px}.mast h1{grid-column:2;margin:0;text-align:center;font:700 clamp(22px,6.4vw,32px)/1.1 var(--sf);color:var(--red);letter-spacing:-.4px;white-space:nowrap}.ins{justify-self:end;display:inline-flex;align-items:center;gap:6px;border:1.5px solid #c8c8c8;border-radius:999px;padding:4px 11px;font-size:13px;font-weight:600;white-space:nowrap}.ins i{width:9px;height:9px;border-radius:50%;background:var(--red)}.tabs{display:flex;gap:26px;overflow-x:auto;scrollbar-width:none;padding:0 16px}.tabs::-webkit-scrollbar{display:none}.tabs button{flex:none;border:0;background:none;font:600 17px Inter,"Segoe UI",sans-serif;color:var(--tx);padding:11px 0 8px;border-bottom:4px solid transparent;cursor:pointer;white-space:nowrap}.tabs button.on{border-bottom-color:var(--red)}.tabs small{color:var(--mu);font-weight:500;font-size:13px}.sub{color:var(--mu);font:17px/1.35 var(--sf);margin:16px 0 4px}
+#q{width:100%;margin:12px 0 4px;font:inherit;font-size:16px;padding:10px 12px;border-radius:4px;border:1px solid var(--line);background:var(--card)}
+.mc{background:none;border:0;border-bottom:1px solid var(--line);padding:18px 0 16px;cursor:pointer}.mc:active{background:var(--c2)}.kk{color:var(--red);font-size:15px;font-weight:600;margin-bottom:5px}.kk.g{color:var(--mu)}
+.row{display:flex;justify-content:space-between;gap:10px;align-items:center}.nm{font:600 22px/1.2 var(--sf)}
 .tg{font-size:11px;color:var(--mu);border:1px solid var(--line);border-radius:6px;padding:0 5px;margin-left:5px;font-weight:500;vertical-align:1px}
-.sub2{color:var(--mu);font-size:12.5px;margin-top:2px}.sc{font-weight:800;font-size:28px;line-height:1;text-align:right;white-space:nowrap}.sc small{display:block;font-size:10.5px;font-weight:500;color:var(--mu);margin-top:3px;white-space:normal;max-width:96px;margin-left:auto;line-height:1.25}.sc.r{color:var(--red)}.rd{color:var(--red);font-weight:600}
+.sub2{color:var(--mu);font-size:12.5px;margin-top:2px}.sc{font:700 32px var(--sf);line-height:1;text-align:right;white-space:nowrap}.sc small{display:block;font-size:10.5px;font-weight:500;color:var(--mu);margin-top:3px;white-space:normal;max-width:96px;margin-left:auto;line-height:1.25}.sc.r{color:var(--red)}.rd{color:var(--red);font-weight:600}
 .tl{position:relative;height:10px;border-radius:5px;background:#e3e8e3;margin:10px 0 4px}.tl s{position:absolute;top:0;bottom:0;background:var(--red);border-radius:3px}
 .tl u{position:absolute;top:-5px;border-left:5px solid transparent;border-right:5px solid transparent;border-top:8px solid var(--acc);transform:translateX(-5px)}
 .tl b{position:absolute;top:-3px;bottom:-3px;width:2px;background:var(--tx)}
-.fade{position:fixed;left:0;right:0;bottom:0;height:96px;background:linear-gradient(rgba(247,247,247,0),#f7f7f7 62%);pointer-events:none;z-index:9}
-.nav{position:fixed;left:50%;transform:translateX(-50%);bottom:14px;display:flex;gap:4px;background:#fff;border:1px solid var(--line);border-radius:999px;padding:6px;box-shadow:0 4px 18px rgba(0,0,0,.12);z-index:10;max-width:calc(100vw - 24px)}
-.nav{overflow-x:auto;scrollbar-width:none;padding:6px;gap:0;width:calc(100vw - 24px);max-width:596px;justify-content:space-between}.nav::-webkit-scrollbar{display:none}.nav button{border:0;background:none;font:inherit;flex:1 1 auto;font-size:clamp(12.5px,3.5vw,15px);font-weight:700;padding:11px 6px;border-radius:999px;cursor:pointer;color:var(--tx);white-space:nowrap}.nav button.on{background:linear-gradient(90deg,#3b9fd8,#7dc242);color:#fff}.nav small{color:var(--mu);font-weight:700}.nav button.on small{color:#fff}
+.fade{position:fixed;left:0;right:0;bottom:0;height:100px;background:linear-gradient(rgba(255,255,255,0),#fff 60%);pointer-events:none;z-index:9}
+.nav{position:fixed;left:50%;transform:translateX(-50%);bottom:12px;display:flex;justify-content:space-between;width:calc(100vw - 24px);max-width:640px;background:#fff;border:1px solid var(--line);border-radius:34px;padding:6px;box-shadow:0 2px 16px rgba(0,0,0,.09);z-index:10}
+.nav button{flex:1 1 0;min-width:0;border:0;background:none;font:600 clamp(11px,3.3vw,14px) Inter,"Segoe UI",sans-serif;color:var(--tx);padding:8px 2px 6px;border-radius:26px;cursor:pointer;display:flex;flex-direction:column;align-items:center;gap:3px;white-space:nowrap}.nav svg{width:26px;height:26px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linejoin:round;stroke-linecap:round}.nav button.on{background:#ececec;color:var(--red)}
 .ov{position:fixed;inset:0;background:var(--bg);display:none;z-index:20;overflow-y:auto}.ov.on{display:block}
 .shw{max-width:620px;margin:0 auto}
-.hero{background:linear-gradient(180deg,#1b5c2d 0,#0b0f0c 62%);color:#fff;padding:14px 14px 14px}
-.bt{display:flex;justify-content:space-between}.cb{width:42px;height:42px;border-radius:50%;border:0;background:rgba(255,255,255,.16);color:#fff;font-size:20px;cursor:pointer}
-.bd0{display:grid;grid-template-columns:1fr auto 1fr;align-items:start;gap:6px;text-align:center;margin-top:6px}
-.tn{font-size:14px;margin-top:6px}.xg{font-size:12px;opacity:.65;margin-top:3px}
-.bd0 .n{font-size:40px;font-weight:800;line-height:1.1;margin-top:6px}.bd0 .n.r{color:#ff9aa6}.mid{padding-top:6px}.chip{display:inline-block;font-size:12px;font-weight:600;background:rgba(255,255,255,.18);border-radius:999px;padding:4px 10px}.chip.rc{background:var(--red)}.vs{opacity:.85;font-size:13px;font-weight:600;margin-top:10px;line-height:1.25}
-.sg{display:grid;grid-template-columns:max-content 22px max-content;justify-content:center;align-items:center;gap:6px 10px;margin:16px 6px 2px;font-size:13.5px;white-space:nowrap}.sg .l{text-align:right}.sg .m{text-align:center;line-height:1;font-size:12px;color:#7ddc8f}.sg .m.cL{color:#ff6b6b}.sg .m.cD{color:#f6c4c4}.sg .m.cW{color:#c9cfca}.sg .m.cX{color:#8f9792}.sg .m.k{color:#ff6b6b;font-size:14px}.sg .rr{text-align:left;color:#ff9aa6}
-.sg b{opacity:.65;font-weight:500}
-.pills{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;max-width:420px;margin:0 auto;padding:14px 14px 4px}
-.pill{min-width:0;border:2px solid var(--line);background:var(--card);border-radius:999px;padding:9px 4px;font:inherit;font-size:15px;cursor:pointer;color:var(--tx);text-align:center;white-space:nowrap}.pill.on{border:3px solid #1c2224;padding:8px 3px;font-weight:600}
-.sec{padding:0 14px}.sec h3{font-size:20px;font-weight:700;margin:22px 0 10px}
-.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px 14px}
+.hero{background:#fff;color:var(--tx);padding:12px 16px 6px}.hero .kk{margin-top:10px}.hl{font:600 clamp(28px,7.5vw,38px)/1.12 var(--sf);margin:0 0 10px;letter-spacing:-.3px}.sf{font:19px/1.35 var(--sf);margin:0 0 14px}
+.bt{display:flex;justify-content:space-between}.cb{width:40px;height:40px;border-radius:50%;border:1px solid var(--line);background:#fff;color:var(--tx);font-size:20px;cursor:pointer}
+.bd0{display:grid;grid-template-columns:1fr 1fr;gap:12px;border-top:1px solid var(--line);border-bottom:1px solid var(--line);padding:12px 0}
+.tn{font-size:13.5px;margin-top:4px;color:var(--mu)}.xg{font-size:12.5px;color:var(--mu);margin-top:2px}
+.bd0 .n{font:700 40px/1.05 var(--sf)}.bd0 .n.r{color:var(--red)}
+.sg{display:grid;grid-template-columns:max-content 22px max-content;justify-content:center;align-items:center;gap:6px 10px;margin:14px 6px 2px;font-size:13.5px;white-space:nowrap}.sg .l{text-align:right}.sg .m{text-align:center;line-height:1;font-size:12px;color:var(--acc)}.sg .m.cL{color:#c9372c}.sg .m.cD{color:#e08a82}.sg .m.cW{color:#9aa29d}.sg .m.cX{color:#c5cbc7}.sg .m.k{color:#c9372c;font-size:14px}.sg .rr{text-align:left;color:#c9372c}
+.sg b{color:var(--mu);font-weight:500}
+.pills{display:flex;gap:26px;padding:0 16px;border-bottom:1px solid var(--line);overflow-x:auto;scrollbar-width:none}
+.pill{flex:none;border:0;border-bottom:4px solid transparent;background:none;padding:11px 0 8px;font:600 17px Inter,"Segoe UI",sans-serif;cursor:pointer;color:var(--tx);white-space:nowrap}.pill.on{border-bottom-color:var(--red)}
+.sec{padding:0 16px}.sec h3{font:700 23px/1.2 var(--sf);margin:26px 0 10px;padding-top:12px;border-top:1px solid var(--tx)}
+.card{background:var(--card);border:1px solid var(--line);border-radius:4px;padding:12px 14px}
 .wk{display:flex;gap:4px}.wk>div{flex:1;min-width:0;text-align:center}.wk>div.x{opacity:.4}.wk b{display:block;height:38px;line-height:38px;border-radius:8px;font-size:15px;font-weight:700;color:#fff}.wk .tri{display:flex;justify-content:center;align-items:flex-start;height:16px;padding-top:3px;line-height:0;font-size:0}.wk .tri u{display:block;border-left:6px solid transparent;border-right:6px solid transparent;border-bottom:9px solid #3b7a3e}.wk .tri u{background:none!important}.wk .tri u.L{border-bottom-color:#c9372c}.wk .tri u.D{border-bottom-color:#e49a9a}.wk .tri u.W{border-bottom-color:#9aa29d}.wk .tri u.X{border-bottom-color:#c5cbc7}.wk .dd{display:block;font-weight:700;font-size:14px;line-height:1.1}.wk .mo{display:block;font-size:12px;color:var(--mu)}.fc{font-size:12px;color:var(--mu);margin-bottom:10px}
 .W{background:#e9ede9;color:#26302a!important}.L{background:#c9372c}.D{background:#f6c4c4;color:#26302a!important}.X{background:#e9ede9;color:#9aa29d!important}
 .dt{display:flex;gap:14px;padding:13px 4px;border-bottom:1px solid var(--line);align-items:center}.dt:last-child{border:0}.dt .ic{width:30px;font-size:22px;text-align:center}.dt .t{font-size:16.5px}.dt .t small{display:block;color:var(--mu);font-size:14px}
@@ -399,7 +400,7 @@ table{width:100%;border-collapse:collapse}th{font-weight:400;color:var(--mu);fon
 .empty{color:var(--mu);text-align:center;padding:30px 0}
 .mc .wk{margin:12px 0 4px}.w16s{overflow-x:auto;-webkit-overflow-scrolling:touch;margin:0 -4px;padding:0 4px}.wk.w16>div{flex:0 0 40px}
 
-.pn{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:9px 12px;margin:0 0 4px;overflow-y:auto;overflow-x:hidden;touch-action:pan-y;-webkit-overflow-scrolling:touch}
+.pn{background:var(--card);border:1px solid var(--line);border-radius:4px;padding:9px 12px;margin:0 0 4px;overflow-y:auto;overflow-x:hidden;touch-action:pan-y;-webkit-overflow-scrolling:touch}
 .pn .ph{display:flex;align-items:baseline;gap:8px;margin-bottom:3px}.pn .ph b{font-size:22px;color:var(--red)}.pn .ph span{color:var(--mu);font-size:12.5px}
 .pn table{border-collapse:collapse;width:100%;table-layout:fixed}.pn th{padding:4px 2px;color:var(--mu);font-weight:500;font-size:10.5px;text-align:right;position:sticky;top:-9px;background:var(--card)}.pn th:first-child{text-align:left;width:40%}.pn td{padding:8px 2px 0;vertical-align:top;font-size:13.5px}.pn td.r{text-align:right;font-weight:600;overflow-wrap:normal}.pn td.mt b{font-size:13.5px;line-height:1.2;display:block}.pn td.sub{padding:3px 2px 8px;border-bottom:1px solid var(--line);font-size:11.5px;line-height:1.35}.pn td.sub .z{color:var(--red)}.pn td.sub .nx{color:var(--mu)}.pn td.sub .z b{font-weight:500}.pn tr.vs td.sub{padding-left:14px;background:#fafbfa;font-style:italic}.pn tr.vs .vn{font-weight:600;color:#2b3a35}.pn tr.vs .vn.nc{color:var(--mu)}.pn tr.vs .z{color:var(--red)}.pn tbody tr.tp{cursor:pointer}.pn .sm{color:var(--mu);font-size:12px;font-weight:400}.pn .rd{color:var(--red);font-weight:700}
 .cal{margin-bottom:14px}.cal h4{margin:0 0 6px;font-size:15px;display:flex;justify-content:space-between;align-items:baseline}.cal h4 span{font-size:12px;font-weight:400;color:var(--mu)}
@@ -409,11 +410,13 @@ table{width:100%;border-collapse:collapse}th{font-weight:400;color:var(--mu);fon
 .cl{display:flex;gap:10px;flex-wrap:wrap;font-size:12px;color:var(--mu);margin:4px 0 12px}.cl i{display:inline-block;width:12px;height:12px;border-radius:4px;vertical-align:-2px;margin-right:4px}
 .dl .ev{cursor:pointer}.ico.po{background:#6a4fc7!important;color:#fff!important;font-size:11px;font-weight:700}.ico.pr{background:#9aa3ae!important;color:#fff!important;font-size:11px;font-weight:700}.ppx{color:#6a4fc7}.ico.sbt{background:#3b7dd8!important;color:#fff!important}.ico.trg.sbt u{border-bottom-color:#fff!important}
 .dch .lg,.dtb h4{margin:0}.dtb{margin-top:8px}.dch{margin-top:0}
+.rv .lede{color:var(--mu);font:17px/1.35 var(--sf);margin:16px 0 4px}.rv h2{font:700 25px/1.2 var(--sf);margin:30px 0 2px;padding-top:12px;border-top:1px solid var(--tx)}.rv h2+.sfx{color:var(--mu);font-size:14px;margin:0 0 4px}.rv .qa{border-bottom:1px solid var(--line);padding:16px 0 14px}.rv .qa .kk{display:flex;gap:8px;align-items:center}.rv .qa .kk i{font-style:normal;font-size:11.5px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;padding:2px 7px;border-radius:3px;color:#fff}.rv .q{font:600 21px/1.25 var(--sf);margin:0 0 8px}.rv .a{font:17px/1.4 var(--sf);margin:0 0 6px}.rv ul{margin:4px 0 0 18px;padding:0;font-size:14.5px;line-height:1.45}.rv li{margin:3px 0}
 </style></head><body><div class="pg">
-<div class="tt"><h1>Material Daily Update</h1><div class="sub" id="sub"></div></div>
+<div class="tt"><div class="mast"><h1>Material Daily Update</h1><span class="ins"><i></i>__D0__</span></div><div class="tabs" id="tabs"></div></div><p class="sub" id="sub"></p>
 <div id="sumv" style="display:none"><div class="pn" id="w21"></div></div>
 <div id="calv" style="display:none"><div class="card" style="margin-top:12px"><div class="cl"><span><i style="background:#eef0ee"></i>no stock-zero</span><span><i style="background:#c9372c"></i>at least one RM material at stock zero</span><span><i style="background:#3b7dd8"></i>RM own stock zero, covered by its substitute</span><span><i style="background:#9aa39d"></i>PM / CS stock zero: listed below, day not coloured</span><span><u style="display:inline-block;border-left:5px solid transparent;border-right:5px solid transparent;border-bottom:8px solid #F5A623"></u> PPC arrival that day</span><span>tap a day to see the materials</span></div><div id="cal"></div></div><div id="cald"></div></div>
 <div id="wkv" style="display:none"><div class="card" style="margin-top:12px"><div class="cl"><span><i style="background:#eef0ee"></i>no stock-zero</span><span><i style="background:#c9372c"></i>an RM material at stock zero</span><span><i style="background:#3b7dd8"></i>RM covered by a substitute</span><span><i style="background:#9aa39d"></i>PM / CS stock zero (listed, day not coloured)</span><span><u style="display:inline-block;border-left:5px solid transparent;border-right:5px solid transparent;border-bottom:8px solid #F5A623"></u> PPC arrival</span><span>tap a week to open it</span></div></div><div id="wkd"></div></div>
+<div id="rvv" class="rv" style="display:none">__REVIEW__</div>
 <input id="q" placeholder="Search material" aria-label="Search"><div id="out"></div></div>
 <div class="fade"></div><div class="nav" id="nav"></div>
 <div class="ov" id="ov"><div class="shw" id="sh"></div></div>
@@ -439,8 +442,7 @@ function wkb(r,vs,wa,cl){const L=Math.floor(r.lt/7),A=wa||r.wa;return `<div clas
 const tl=wkb;   // every bar = the Shortage_Board week strip (user 22-Nov-2026 "I want all the bar look like this")
 const lead=r=>r.runs.length&&r.runs[0][0]<=r.lt;
 function draw(){const rs=R.map((r,i)=>[r,i]).filter(([r])=>(F=='all'||(F=='lt'&&r.k==0)||(F=='low'&&r.k!=0&&r.il))&&(!Q||(r.n+' '+r.g+' '+r.wh).toLowerCase().includes(Q)));
- $('#out').innerHTML=rs.length?rs.map(([r,i])=>`<div class="mc" data-i="${i}"><div class="row"><div><span class="nm">${r.n}</span><span class="tg">${r.g}</span>
- <div class="sub2"><span class="${r.k==0?'rd':''}">${stl(r)}</span></div><div class="sub2">Usage/Day ${f1(r.nd)} ${r.u} · stock ${q0(r.st)}</div>${r.bu?`<div class="sub2">BOM usage <b>${r.bu}</b> / module</div>`:''}<div class="sub2">Cover + next arrival: <b>${f1(r.dw)}</b> days</div></div><div class="sc${r.dy<7?' r':''}">${f1(r.dy)}<small>Days of cover (stock only)</small></div></div>${tl(r)}
+ $('#out').innerHTML=rs.length?rs.map(([r,i])=>`<div class="mc" data-i="${i}"><div class="row"><div><div class="kk${r.k==0?'':' g'}">${stl(r)} · ${r.g}</div><span class="nm">${r.n}</span><div class="sub2">Usage/Day ${f1(r.nd)} ${r.u} · stock ${q0(r.st)}</div>${r.bu?`<div class="sub2">BOM usage <b>${r.bu}</b> / module</div>`:''}<div class="sub2">Cover + next arrival: <b>${f1(r.dw)}</b> days</div></div><div class="sc${r.dy<7?' r':''}">${f1(r.dy)}<small>Days of cover (stock only)</small></div></div>${tl(r)}
  <div class="sub2${r.per?' rd':''}">${r.per?'Stock zero '+r.per:'No stock-zero day in '+r.N+' days'}</div>${subStrip(r)}${r.sn?`<div class="sub2" style="color:#2f6fc6">⇄ ${r.sn}</div>`:''}</div>`).join(''):'<div class="empty">No materials match.</div>'}
 let CK=null;
 function calHtml(rs,one){const H=M.CH,T0=M.to,d0=new Date(M.d0+'T00:00:00'),t0=new Date(d0);t0.setDate(t0.getDate()+T0);const st=new Date(t0);st.setDate(st.getDate()-(t0.getDay()+6)%7);const nw=Math.ceil(((t0-st)/864e5+H)/7),z=new Set(),B=new Set(),A=new Set(),P=new Set();/* red / blue day = an RM material only (user 25-Nov-2026); PM / CS stock zero = P: listed, day not coloured */rs.forEach(([r])=>{const rm=one||r.g=='RM';zr(r).forEach(k=>{if(k>=T0&&k<T0+H)(rm?z:P).add(k)});(r.zc||[]).forEach(k=>{if(k>=T0&&k<T0+H)(rm?B:P).add(k)});r.ar.forEach(x=>{if(x[0]>=T0&&x[0]<T0+H)A.add(x[0])});if(one)sxar(r,T0,T0+H-1).forEach(([x,y])=>A.add(y[0]))});
@@ -479,8 +481,8 @@ function show(i){const r=R[i];CUR=i;const L=lead(r),stt=stl(r);
  const ev=[];r.ar.forEach((x,i)=>ev.push([x[0],'a',x[1],wl(r.ac[i][0])]));r.runs.forEach(x=>ev.push([x[0],'s',x[1]-x[0]+1]));(r.sx||[]).forEach(x=>usr(x.us).forEach(g=>ev.push([g[0],'b',g[2],x])));ev.sort((a,b)=>a[0]-b[0]);
  const sg=ev.slice(0,6).map(x=>x[1]=='b'?`<div class="l">${x[3].n.split(' ').slice(0,2).join(' ')} ${q0(x[2])} <b>${dd(x[0])}</b></div><div class="m" style="color:#7fb2ff">⇄</div><div></div>`:x[1]=='a'?`<div class="l">+${q0(x[2])} ${r.u} <b>${dd(x[0])}</b></div><div class="m c${x[3]}">▲</div><div></div>`:`<div></div><div class="m k">■</div><div class="rr"><b>${dd(x[0])}</b> ${r.sx&&r.sx.length?'own ':''}stock-out ${x[2]} d</div>`).join('');
  let h=`<div class="hero"><div class="bt"><button class="cb" onclick="$('#ov').classList.remove('on')">←</button></div>
+ <div class="kk${r.k==0?'':' g'}">${stt} · ${r.g}</div><h2 class="hl">${r.n}</h2><p class="sf">${r.per?'Stock zero '+r.per:'No stock-zero day in '+r.N+' days'}</p>
  <div class="bd0"><div><div class="n${r.dy<7?' r':''}">${f1(r.dy)}</div><div class="tn">Days of cover (stock only)</div><div class="xg">${q0(r.st)} ${r.u} in stock</div></div>
- <div class="mid"><div class="chip${r.k==0?' rc':''}">${stt}</div><div class="vs">${r.n}</div></div>
  <div><div class="n${r.dw!=null&&r.dw<7?' r':''}">${f1(r.dw)}</div><div class="tn">Days of cover (+ next arrival only)</div><div class="xg">${r.ar.length?q0(r.ar[0][1]):0} ${r.u} next arrival</div></div></div>
  <div class="sg">${sg}</div></div>
  <div class="pills">${[['ov','Overview'],['tk','Arrival'],['wk','Weeks']].map(t=>`<button class="pill${t[0]==TAB?' on':''}" onclick="TAB='${t[0]}';show(${i})">${t[1]}</button>`).join('')}</div><div class="sec">`;
@@ -522,10 +524,16 @@ window.fitP=()=>{};(function(){const P=$('#w21'),fit=window.fitP=()=>{if(!P.offs
  P.onclick=e=>{const t=e.target.closest('tr[data-j]');if(t){TAB='ov';show(+t.dataset.j);$('#ov').scrollTop=0}}})();
 $('#sub').textContent=`All ${R.length} materials (BOM Material Dashboard order) · ${R.filter(r=>r.il).length} need action: stock will not last until a new order could arrive · base date ${M.d0t}`;
 const nl=R.filter(r=>r.k==0).length;
-$('#nav').innerHTML=[['all','All',R.length],['sum','Summary',''],['cal','Calendar',''],['wk','Weeks',''],['lt','Runs out',nl],['low','Low cover',R.filter(r=>r.il&&r.k!=0).length]].map(c=>`<button class="${c[0]==F?'on':''}" data-f="${c[0]}">${c[1]} <small>${c[2]}</small></button>`).join('');
-$('#nav').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;F=b.dataset.f;document.querySelectorAll('#nav button').forEach(x=>x.classList.toggle('on',x===b));const sv=F=='sum',cv=F=='cal',wv=F=='wk';$('#sumv').style.display=sv?'block':'none';$('#calv').style.display=cv?'block':'none';$('#wkv').style.display=wv?'block':'none';$('#out').style.display=(sv||cv||wv)?'none':'';$('#q').style.display=sv?'none':'';if(sv)window.fitP();else if(cv)calDraw();else if(wv)wkDraw();else draw()});
-$('#q').addEventListener('input',e=>{Q=e.target.value.trim().toLowerCase();F=='cal'?calDraw():F=='wk'?wkDraw():draw()});draw();
-</script></body></html>""".replace('__DATA__',js_data)
+const IC={all:'<path d="M5 4h14v16H5z"/><path d="M8 8h8M8 12h8M8 16h5"/>',sum:'<path d="M4 5h16v14H4z"/><path d="M4 10h16M10 10v9"/>',cal:'<path d="M4 6h16v14H4z"/><path d="M4 10h16M8 3v5M16 3v5"/>',wk:'<path d="M5 19V9M10 19V5M15 19v-8M20 19v-12"/>',rev:'<path d="M4 5h16v11H9l-5 4z"/><path d="M8 9h8M8 12h5"/>'};
+const TB=[['all','All',R.length],['lt','Runs out',nl],['low','Low cover',R.filter(r=>r.il&&r.k!=0).length],['sum','Summary',''],['cal','Calendar',''],['wk','Weeks',''],['rev','Review','']];
+const BN=[['all','Today'],['sum','Summary'],['cal','Calendar'],['wk','Weeks'],['rev','Review']];
+function view(f){F=f;$('#tabs').innerHTML=TB.map(c=>`<button class="${c[0]==F?'on':''}" data-f="${c[0]}">${c[1]}${c[2]!==''?' <small>'+c[2]+'</small>':''}</button>`).join('');$('#tabs .on').scrollIntoView({inline:'center',block:'nearest'});
+ $('#nav').innerHTML=BN.map(c=>`<button class="${c[0]==F||(c[0]=='all'&&(F=='lt'||F=='low'))?'on':''}" data-f="${c[0]}"><svg viewBox="0 0 24 24">${IC[c[0]]}</svg>${c[1]}</button>`).join('');
+ const sv=F=='sum',cv=F=='cal',wv=F=='wk',rv=F=='rev';$('#sumv').style.display=sv?'block':'none';$('#calv').style.display=cv?'block':'none';$('#wkv').style.display=wv?'block':'none';$('#rvv').style.display=rv?'block':'none';$('#out').style.display=(sv||cv||wv||rv)?'none':'';$('#q').style.display=(sv||rv)?'none':'';$('#sub').style.display=rv?'none':'';
+ if(sv)window.fitP();else if(cv)calDraw();else if(wv)wkDraw();else if(!rv)draw()}
+['#tabs','#nav'].forEach(x=>$(x).addEventListener('click',e=>{const b=e.target.closest('button');if(b){view(b.dataset.f);scrollTo(0,0)}}));view('all');
+$('#q').addEventListener('input',e=>{Q=e.target.value.trim().toLowerCase();F=='cal'?calDraw():F=='wk'?wkDraw():draw()});
+</script></body></html>""".replace('__DATA__',js_data).replace('__D0__',f"{d0:%d-%b}").replace('__REVIEW__',rv_)
     page=det_inject(page)
     stem=os.path.join(out_dir,outfile_name("web","html"))
     with open(stem,'w',encoding='utf-8') as f_: f_.write(page)
@@ -1055,7 +1063,7 @@ def make_daily_material_status(out_path, src_wb, AL_ORDER, bom, cnt_hdr, cnt_row
     return out_file
 
 
-# ===================== 8_Review: management challenge of 4_Status (user 28-Nov-2026) =====================
+# ===================== 5_Web 'Review' tab (was 8_Review): management challenge of 4_Status (user 28-Nov-2026) =====================
 REVIEW_WEEKS=4     # S&OP question 1: 'can we commit the plan for the next N weeks' (DEFAULT)
 REVIEW_GAP=0.5     # Production question 3: SAP MB52 and the physical count differ by more than this share (DEFAULT)
 def _review_status_read(path):
@@ -1259,14 +1267,14 @@ def _review_holidays(rm_, L, t0, D, nm, nm0, fd, arr, rsk, q0, grp, srt, row_of,
               (f"{len(it_)} raw material(s) have a port ETA or arrival at plant on a US holiday or up to {US_HOL_POST_DAYS} day(s) after it - customs, trucking and plant "
                "receiving run slow; confirm the delivery slot:" if it_ else 'None: no port ETA or arrival at plant falls on a US holiday.'),it_,'red' if any('AT RISK' in x_ for x_ in it_) else ('amber' if it_ else 'ok')))
     return [(('Holiday risk','Holidays in the next '+f"{ALERT_HORIZON} days: "+hn(up)),H)]
-def write_review_panel(rows, d0, out_dir):
-    """8_Review_<date>.html (user 28-Nov-2026: "4_Status is the only report to the supply chain manager, production manager and S&OP manager to
+def review_panel_html(rows, d0, out_dir):
+    """'Review' tab of 5_Web (user 29-Nov-2026: "Move 8_Review to a new tab inside 5_Web"; was the separate 8_Review_<date>.html, user 28-Nov-2026: "4_Status is the only report to the supply chain manager, production manager and S&OP manager to
        challenge my output report. 3 critical most important questions only each person" + "acting like me to answer"). EXACTLY 3 questions per
        manager, about what 4_Status shows; the planner's answer = the same values (ALERT rows = BOM Weekly: cover, 'Stock zero from -> to',
        `ata_show`, substitute; RM Issues: Production Impact (MW), Project; BOM Weekly stock columns read back from the finished 4_Status).
-       Rule-based, offline, no new number. A separate file: 4_Status stays exactly 2 sheets. Presentation only."""
+       Rule-based, offline, no new number. 4_Status stays exactly 2 sheets. Presentation only. Returns the tab's HTML (5_Web page style)."""
     import html as _h
-    if not rows: return None
+    if not rows: return '<p class="lede">No ALERT rows - nothing to review.</p>'
     E=lambda v: _h.escape(str(v)); t0=pd.Timestamp(d0).normalize()
     D=lambda d_: f"{pd.Timestamp(d_):%d-%b}"
     def cov(v): return '-' if v is None else ('0 days' if v<0.05 else (f"{v:.1f} days" if v<1 else f"{v:,.0f} days"))
@@ -1337,27 +1345,19 @@ def write_review_panel(rows, d0, out_dir):
         (f"{len(od)} raw material(s) have PPC In_Transit quantity with a passed arrival date, not yet in SAP stock:" if od else 'None: no arrival date has passed without stock.'),
         ([f"{nm(r)}: {r['ovd']:,.0f} {r.get('uom') or ''} overdue; Pending GRN {pg(r) if pg(r)!='-' else 'none'}" for r in od]),'amber' if od else 'ok')
     RK=_review_risks(rm_,t0,D,nm,fd,per,arr)
-    # ---------- page (light theme, = 5_Web look)
+    # ---------- tab (5_Web look: red kicker = manager / risk, serif question, planner answer as the standfirst)
     RN=[('sop','S&amp;OP Manager','Can we commit the plan? - raw materials only'),('pm','Production Manager','Will the line stop? - all materials (RM, PM, CS)'),('scm','Supply Chain Manager','Is supply recovering? - raw materials only')]
-    CL={'red':'#C0392B','amber':'#E67E22','ok':'#1E8449'}
-    body=[f"<h1>4_Status review - base date {t0:%d-%b-%Y}</h1><p class=mu>Three managers challenge {E(os.path.basename(st_path))}; the planner answers from the same numbers "
-          "(BOM Material Dashboard - Weekly + RM Issues). 3 questions each.</p>"]
+    CL={'red':('#C9372C','At risk'),'amber':('#B7650B','Watch'),'ok':('#1E8449','OK')}
+    def qa(kick,q,lead,items,tag):
+        li=''.join(f"<li>{E(x_)}</li>" for x_ in items); c_,t_=CL[tag]
+        return (f"<div class=qa><div class=kk>{kick}<i style='background:{c_}'>{t_}</i></div><p class=q>{E(q)}</p><p class=a>{lead}</p>"+(f"<ul>{li}</ul>" if li else '')+"</div>")
+    body=[f"<p class=lede>Three managers challenge {E(os.path.basename(st_path))}; the planner answers from the same numbers "
+          f"(BOM Material Dashboard - Weekly + RM Issues). 3 questions each. Base date {t0:%d-%b-%Y}.</p>"]
     for sec_,blk_ in RK:
-        body.append(f"<h2>{E(sec_[0])} <small>{E(sec_[1])}</small></h2>")
-        for q,lead,items,tag in blk_:
-            li=''.join(f"<li>{E(x_)}</li>" for x_ in items)
-            body.append(f"<div class=qa style='border-left-color:{CL[tag]}'><p class=q><b>{E(q)}</b></p><p class=a>{E(lead)}</p>"+(f"<ul>{li}</ul>" if li else '')+"</div>")
+        body.append(f"<h2>{E(sec_[0])}</h2><p class=sfx>{E(sec_[1])}</p>")
+        body+=[qa(E(sec_[0]),q,E(lead),items,tag) for q,lead,items,tag in blk_]
     for k_,t1,t2 in RN:
-        body.append(f"<h2>{t1} <small>{t2}</small></h2>")
-        for i_,(q,lead,items,tag) in enumerate(QA[k_],1):
-            li=''.join(f"<li>{E(x_)}</li>" for x_ in items)
-            body.append(f"<div class=qa style='border-left-color:{CL[tag]}'><p class=q><b>Q{i_}.</b> {E(q)}</p><p class=a><b>Planner:</b> {E(lead)}</p>"+(f"<ul>{li}</ul>" if li else '')+"</div>")
-    css=("body{font-family:Aptos,Calibri,Segoe UI,sans-serif;background:#f6f7f9;color:#1F2D3D;margin:0 auto;padding:16px;max-width:1000px}"
-         "h1{font-size:20px;margin:4px 0}h2{font-size:16px;margin:18px 0 6px;color:#1F3864}h2 small{color:#6b7280;font-weight:400}.mu{color:#6b7280;font-size:13px}"
-         ".qa{background:#fff;border:1px solid #e3e6ea;border-left:4px solid;border-radius:6px;padding:6px 10px;margin:6px 0}.qa p{margin:3px 0;font-size:13px}"
-         ".qa ul{margin:2px 0 4px 18px;padding:0;font-size:13px;color:#374151}.qa li{margin:1px 0}")
-    fp=os.path.join(out_dir,outfile_name('rev','html'))
-    with open(fp,'w',encoding='utf-8') as f_:
-        f_.write(f"<!doctype html><html><head><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1'><title>4_Status Review</title><style>{css}</style></head><body>"+'\n'.join(body)+'</body></html>')
-    print(f"REVIEW PANEL: {fp} - 3 questions each for S&OP, Production, Supply chain (on {os.path.basename(st_path)})",flush=True)
-    return fp
+        body.append(f"<h2>{t1}</h2><p class=sfx>{t2}</p>")
+        body+=[qa(f"{t1} · Q{i_}",q,'<b>Planner:</b> '+E(lead),items,tag) for i_,(q,lead,items,tag) in enumerate(QA[k_],1)]
+    print(f"  5_Web Review tab: 3 questions each for S&OP, Production, Supply chain (on {os.path.basename(st_path)})",flush=True)
+    return '\n'.join(body)

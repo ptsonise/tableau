@@ -21,8 +21,8 @@ ADV_ROWS=[('ABC: A = top % of value','ABC_A_PCT','80'),('ABC: B = up to % of val
           ('Holiday risk: days after a China / Vietnam holiday (factories and ports restart)','HOL_POST_DAYS','7'),
           ('Holiday risk: days after a US holiday (port, customs, trucking, plant receiving backlog)','US_HOL_POST_DAYS','2')]
 SETTING_ROWS=BASIC_ROWS+ADV_ROWS
-HOL_PRE_DAYS=7; HOL_POST_DAYS=7; US_HOL_POST_DAYS=2     # 8_Review holiday risk window (user 29-Nov-2026 'China / Vietnam / US holiday might impact ETD / ETA'; DEFAULT)
-# Public holidays (official days off) - Settings 'HOLIDAYS' replaces this list when it has rows. Presentation only (8_Review), in no calculation.
+HOL_PRE_DAYS=7; HOL_POST_DAYS=7; US_HOL_POST_DAYS=2     # 5_Web Review tab holiday risk window (user 29-Nov-2026 'China / Vietnam / US holiday might impact ETD / ETA'; DEFAULT)
+# Public holidays (official days off) - Settings 'HOLIDAYS' replaces this list when it has rows. Presentation only (5_Web Review tab), in no calculation.
 # CN 2027 = State Council notice of Nov-2026; VN 2027 = Government Tet 4-10 Feb (private employers may shift it by 1 day); US = federal (observed).
 HOLIDAY_DEFAULT=[('US','Thanksgiving','2026-11-26','2026-11-27'),('US','Christmas','2026-12-25','2026-12-25'),('US',"New Year's Day",'2027-01-01','2027-01-01'),
     ('US','Martin Luther King Jr. Day','2027-01-18','2027-01-18'),("US","Presidents' Day",'2027-02-15','2027-02-15'),('US','Memorial Day','2027-05-31','2027-05-31'),
@@ -244,7 +244,7 @@ def make_settings_sheet(path, src=None):
             'Safety stock = z(service level) x SQRT(lead time x daily-usage std^2 + Usage/Day^2 x lead-time std^2); reorder point = Usage/Day x lead time + safety stock. '
             'Lead-time std = your WSA ETD -> plant history (2+ deliveries, std 1 day or more - column I of TRANSIT LEAD TIME), else the % in ADVANCED SETTINGS (blank column I = that %). PM = packaging / consumables (one value, column B).')
     r=table(r,['Class','X (stable)','Y (variable)','Z (erratic)'],[[c_]+[SS_SL.get(c_+x_) for x_ in 'XYZ'] for c_ in 'ABC']+[['PM',SS_SL.get('PM'),None,None]],[1,2,3],0)+1
-    r=title(r,'HOLIDAYS (China / Vietnam / US public holidays - 8_Review holiday risk)',
+    r=title(r,'HOLIDAYS (China / Vietnam / US public holidays - 5_Web Review tab holiday risk)',
             'Official days off. Country = CN / VN / US (origin = PPC In_Transit port of loading). Shown as risk only, in no calculation. Widen From / To for a longer factory '
             'closure (e.g. Chinese New Year). Copy this table into your MRP.xlsx Settings to keep it; every row you type replaces the script list.')
     r=table(r,['Country','Holiday','From','To'],[[h_['c'],h_['name'],h_['fr'],h_['to']] for h_ in sorted(HOLIDAYS,key=lambda h_:(h_['c'],h_['fr']))],[0,1,2,3],3,(2,3))+1
