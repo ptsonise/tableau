@@ -1472,6 +1472,9 @@ def _rv_it(r, s):
 def _pl(n, one, many=None, vb=None):
     """Review headline count: '1 raw material' / '3 raw materials' (+ verb: vb=('runs','run')) (news style, user 29-Nov-2026)."""
     return f"{n} {one if n==1 else (many or one+'s')}"+(f" {vb[0] if n==1 else vb[1]}" if vb else '')
+def _rv_qd(v_, b_):
+    """Review: an arrival quantity of ALERT row b_ as quantity AND days of cover (user 29-Nov-2026, `qty_days`)."""
+    return qty_days(v_,b_.get('need'),b_.get('uom') or '',True)
 def _review_risks(rm_, t0, D, nm, fd, per, arr):
     """8_Review 'Supply plan & logistics risk' call-outs (user 29-Nov-2026: "most material imported from China and Vietnam. 8_Review should
        call out risk in terms of supply plan and logistics"). Raw materials only (= S&OP / Supply chain scope), at-risk materials (ALERT class
@@ -1514,7 +1517,7 @@ def _review_risks(rm_, t0, D, nm, fd, per, arr):
         return o_
     def lines_txt(xs):
         a_=sorted(x_['ata'] for x_ in xs if isinstance(x_['ata'],(dt.datetime,dt.date)))
-        return (f"{len(xs)} line(s), {q0(sum(x_['qty'] for x_ in xs))} {xs[0]['b'].get('uom') or ''}".rstrip()+
+        return (f"{len(xs)} line(s), {_rv_qd(sum(x_['qty'] for x_ in xs),xs[0]['b'])}"+
                 (f", arrival at plant {D(a_[0])}"+(f" → {D(a_[-1])}" if a_[-1]!=a_[0] else '') if a_ else ''))
     def after_so(b_,xs):
         f_=fd(b_); a_=[x_['ata'] for x_ in xs if isinstance(x_['ata'],(dt.datetime,dt.date))]
@@ -1537,7 +1540,7 @@ def _review_risks(rm_, t0, D, nm, fd, per, arr):
     it_=[]
     for c_,xs in srt(nsh):
         b_=row_of(c_); sh_=sorted({tx(e_['shipper']) for e_,_,_ in xs if tx(e_['shipper'])}); lp_=[e_['late'] for e_,_,_ in xs if e_['passed']]
-        it_.append(_rv_it(b_,f"{nm0(b_)}: {len(xs)} WSA delivery row(s), {q0(sum(e_['qty'] or 0 for e_,_,_ in xs))} {xs[0][2] or ''}".rstrip()
+        it_.append(_rv_it(b_,f"{nm0(b_)}: {len(xs)} WSA delivery row(s), {qty_days(sum(e_['qty'] or 0 for e_,_,_ in xs),b_.get('need'),xs[0][2] or '',True)}"
                    +(f", ETD passed up to {max(lp_)} day(s) ago" if lp_ else '')+(f", {sum(1 for _,f_,_ in xs if f_==0)} arrive after the stock-out" if any(f_==0 for _,f_,_ in xs) else '')
                    +(f"; shipper {', '.join(sh_)}" if sh_ else '')+rsk(b_)))
     SP.append(('Supplier has not shipped the planned delivery',
@@ -1572,7 +1575,7 @@ def _review_risks(rm_, t0, D, nm, fd, per, arr):
     it_=[]
     for c_,xs in srt(grp(dl)):
         b_=row_of(c_); w_=max(xs,key=lambda x_:x_['delay']); n_=len(grp(L).get(c_) or xs)
-        it_.append(_rv_it(b_,f"{nm0(b_)}: {len(xs)} of {n_} line(s) late, {q0(sum(x_['qty'] for x_ in xs))} {b_.get('uom') or ''}; longest {q0(w_['delay'])} day(s) = "
+        it_.append(_rv_it(b_,f"{nm0(b_)}: {len(xs)} of {n_} line(s) late, {_rv_qd(sum(x_['qty'] for x_ in xs),b_)}; longest {q0(w_['delay'])} day(s) = "
                    f"{w_['vessel'] or '-'} ({w_['pol'] or '-'} → {w_['pod'] or '-'}, booked ETA {dd(w_['eta_b'])}, now {dd(w_['eta_p'])}, arrival at plant {dd(w_['ata'])})"+after_so(b_,xs)+rsk(b_)))
     LG.append(('Vessel delayed against the booking',
                (f"Vessels run late for {_pl(len(it_),'raw material')} - up to {q0(max(x_['delay'] for x_ in dl))} days" if it_ else 'No vessel is late against its booking'),
@@ -1628,7 +1631,7 @@ def _review_holidays(rm_, L, t0, D, nm, nm0, fd, arr, rsk, q0, grp, srt, row_of,
     it_=[]
     for c_,xs in srt(hit):
         b_=row_of(c_)
-        it_.append(_rv_it(b_,f"{nm0(b_)}: {len(xs)} shipment(s), {q0(sum(q_ for _,q_,_ in xs))} {b_.get('uom') or ''}; {', '.join(t_ for t_,_,_ in xs[:6])}"+(f" +{len(xs)-6} more" if len(xs)>6 else '')
+        it_.append(_rv_it(b_,f"{nm0(b_)}: {len(xs)} shipment(s), {_rv_qd(sum(q_ for _,q_,_ in xs),b_)}; {', '.join(t_ for t_,_,_ in xs[:6])}"+(f" +{len(xs)-6} more" if len(xs)>6 else '')
                    +f"; holiday {hn([h_ for _,_,hs_ in xs for h_ in hs_])}"+rsk(b_)))
     H.append(('ETD falls in a China / Vietnam holiday',
               (f"Holiday threatens the ship date of {_pl(len(it_),'raw material')}" if it_ else 'No planned ETD falls in a China / Vietnam holiday'),
@@ -1663,7 +1666,7 @@ def _review_holidays(rm_, L, t0, D, nm, nm0, fd, arr, rsk, q0, grp, srt, row_of,
     it_=[]
     for c_,xs in srt(us):
         b_=row_of(c_); ds_=[t_ for t_,d_ in sorted({(t_,d_) for t_,_,_,d_ in xs},key=lambda z_:(z_[1],z_[0]))]   # date order
-        it_.append(_rv_it(b_,f"{nm0(b_)}: {len(xs)} line(s), {q0(sum(q_ for _,q_,_,_ in xs))} {b_.get('uom') or ''}; {', '.join(ds_)}; holiday {hn([h_ for _,_,hs_,_ in xs for h_ in hs_])}"+rsk(b_)))
+        it_.append(_rv_it(b_,f"{nm0(b_)}: {len(xs)} line(s), {_rv_qd(sum(q_ for _,q_,_,_ in xs),b_)}; {', '.join(ds_)}; holiday {hn([h_ for _,_,hs_,_ in xs for h_ in hs_])}"+rsk(b_)))
     H.append(('Arrival on a US holiday',
               (f"{_pl(len(it_),'raw material',vb=('lands','land'))} on a US holiday" if it_ else 'No arrival falls on a US holiday'),
               (f"Port ETA or arrival at plant on a US holiday or up to {US_HOL_POST_DAYS} day(s) after it: customs, trucking and plant receiving run slow." if it_ else
@@ -1687,7 +1690,7 @@ def review_panel_html(rows, d0, out_dir):
     def fd(r): return pd.Timestamp(r['first']).normalize() if r.get('first') is not None else None
     def per(r): return str(r.get('per') or 'none in the plan').replace('\n','; ')
     def arr(r):
-        t_=ata_show(r.get('ata'),[r['code']],r.get('need'))
+        t_=ata_show(r.get('ata'),[r['code']],r.get('need'),qty=True,uom=r.get('uom') or '')   # quantity AND days of cover (user 29-Nov-2026)
         return ' | '.join(x_.strip() for x_ in str(t_).split('\n') if x_.strip()) if t_ else ''
     st_path=os.path.join(out_dir,outfile_name('dms','xlsx')); wk,iss=_review_status_read(st_path)
     crit=[r for r in rows if r['cls']==0]
@@ -1778,7 +1781,7 @@ def review_panel_html(rows, d0, out_dir):
         (f"Arrivals overdue for {_pl(len(od),'raw material')} - not yet in SAP stock" if od else 'No arrival is overdue'),
         ("PPC In_Transit quantity with a passed arrival date, not yet in SAP stock; Pending GRN shown." if od else 'No arrival date has passed without stock.'),
         ('The warehouse posts the GR; logistics confirms where the rest is.' if od else ''),
-        ([_rv_it(r,f"{nm(r)}: {r['ovd']:,.0f} {r.get('uom') or ''} overdue; Pending GRN {pg(r) if pg(r)!='-' else 'none'}") for r in od]),'amber' if od else 'ok')
+        ([_rv_it(r,f"{nm(r)}: {qty_days(r['ovd'],r.get('need'),r.get('uom') or '',True)} overdue; Pending GRN {pg(r) if pg(r)!='-' else 'none'}") for r in od]),'amber' if od else 'ok')
     RK=_review_risks(rm_,t0,D,nm,fd,per,arr)
     # ---------- tab (user 29-Nov-2026 "Review in 5_Web is difficult to read": 'At a glance' list on top, one folding card per question
     #            (red open), each line = material name in bold + one detail per line + red flags; same words, same numbers)
