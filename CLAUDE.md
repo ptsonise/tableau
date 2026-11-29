@@ -49,8 +49,8 @@ back through `old_names_copy`. New sheet = add it to the table. 2_WSA keeps the 
 - **Stock** = MB52 (Unrestricted + QI), replaced by PPC Count (main table, 'Physical Count Qty_BOM' + 'Count date') rolled forward
   (count - usage + PPC GRN receipts since count). BASE DATE = MB52 file date when older than today. Count by supplier: usage by count share
   of the suppliers a customer with demand may use; a DEAD supplier (312 FLAT) keeps its count (`count_dead_sup`, user 28-Nov-2026).
-- **PPC GR sheet = reference only**, ONE exception (user 29-Nov-2026 '5 A', `gr_in_stock`): a pending PPC In_Transit line whose invoice + material
-  is posted on GR on / before the MB52 date is left out of in transit for an MB52-stock material (counted material keeps it). A receipt goes to ITS OWN supplier.
+- **PPC GR sheet = reference only**, ONE exception (user 29-Nov-2026 '5 A', `gr_in_stock`): the part of a pending PPC In_Transit line whose invoice
+  ('Reference') + material is posted on GR on / before the MB52 date leaves in transit, for an MB52-stock material only (counted material keeps it). A receipt goes to ITS OWN supplier.
 - **OEM**: OEM plan and JW stock at OEM are in NO calculation (stay visible as data). Subtract JW once (`own_stock` before the OEM step).
   OEM customer = Settings OEM = Yes + every PPC 'OEM Plan' customer + its MIS link (`oem_names` / `is_oem_cust`, one rule).
 - **In transit = PPC In_Transit ONLY** (MIS ignored). A line counts only with ETD + ETA + BL# + Final AtA; qty = Final Pending Qty;

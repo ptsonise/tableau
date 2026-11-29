@@ -523,13 +523,15 @@ user 21-Nov-2026: "delete rows" -> removed from MRP.xlsx Settings (cleaned copy 
   skips it (pooled = exact); `build_new_mrp` now fills its stop with the `line_run_days` pooled rule (first day projected stock < 0 AND the
   line needs it), so MRP by Line 'Short from', MRP Daily line rows (red) and line run days use the same day.
 - **SAP GR already in MB52 = not in transit** (user 29-Nov-2026 '5 A'; 20-Nov invoice 81117083, 3,600 front 312 + 3,600 back 333 counted
-  twice): `gr_in_stock` (src/02) = the ONE calculation use of PPC GR. A pending PPC In_Transit line is left out when PPC GR has the same
-  invoice (`GR_INV_HEADS`: Invoice Number / Invoice No / Invoice / Reference) + the line's Final RM Code or RM Code, net qty > 0 ('H' = minus),
-  Posting Date on / before the MB52 date (`file_data_date` of the MB52 source, else BASE DATE) AND the material has NO PPC count (main table
-  'Physical Count Qty_BOM' number). A counted material keeps the line (its receipts come only from PPC In_Transit 'GR. Date'). Called by
-  `ppc_it_rows` (1_MRP + every MIS-In-Transit reader) and `read_ppc_in_transit` (2_WSA column T) - one rule. One NOTE lists the lines
-  (`gr_double_note`). No invoice column on GR = WARNING, check not done. Real PPC GR (29-Nov-2026): invoice = 'Reference' (SAP MB51), all
-  movement 101; that day only 0.04 leftover lines matched (EPE 045 / EVA 099, counted -> kept) = no number changed.
+  twice): `gr_in_stock` (src/02) = the ONE calculation use of PPC GR. The PART of a pending PPC In_Transit line that PPC GR already posted
+  is taken off in transit: same invoice (`GR_INV_HEADS`, = INPUT_SPEC; real PPC = 'Reference') + the line's Final RM Code or RM Code, GR
+  qty with Posting Date (`_any_date`: date / Excel serial / text) on / before the MB52 date (`file_data_date` of the MB52 source, else BASE
+  DATE), net ('H' = minus; no Debit/Credit column = the qty's own sign). Partial GR = only that qty leaves (checker 29-Nov: 1,000 ROL GR
+  on a 23,040 tape line removed all of it); one GR qty is used once over the lines of the invoice + material (sheet order, `used` per
+  reader). ONLY for a material with NO PPC count (raw PPC code; the run's alias is not built yet when In_Transit is read - a line on an
+  alias code of a counted material is not protected, none on 29-Nov). Called by `ppc_it_rows` (1_MRP + every MIS-In-Transit reader) and
+  `read_ppc_in_transit` (2_WSA column T). One NOTE lists the lines (`gr_double_note`). PPC GR = INPUT_SPEC `use='calc'` (wrong date /
+  qty = ERROR). No invoice column = WARNING, check not done. 29-Nov real data: only 0.04 leftovers matched (EPE 045 / EVA 099, counted).
 - **Broken MRP.xlsx** (user 29-Nov-2026): found but not a readable Excel file = `stop_run` (`_mrp_readable`, rule 8); was 'no MRP.xlsx' + MIS plan only.
 
 ## Open points (ask the user; remove when answered)
