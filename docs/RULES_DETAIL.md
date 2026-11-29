@@ -528,7 +528,8 @@ user 21-Nov-2026: "delete rows" -> removed from MRP.xlsx Settings (cleaned copy 
   Posting Date on / before the MB52 date (`file_data_date` of the MB52 source, else BASE DATE) AND the material has NO PPC count (main table
   'Physical Count Qty_BOM' number). A counted material keeps the line (its receipts come only from PPC In_Transit 'GR. Date'). Called by
   `ppc_it_rows` (1_MRP + every MIS-In-Transit reader) and `read_ppc_in_transit` (2_WSA column T) - one rule. One NOTE lists the lines
-  (`gr_double_note`). No invoice column on GR = WARNING, check not done.
+  (`gr_double_note`). No invoice column on GR = WARNING, check not done. Real PPC GR (29-Nov-2026): invoice = 'Reference' (SAP MB51), all
+  movement 101; that day only 0.04 leftover lines matched (EPE 045 / EVA 099, counted -> kept) = no number changed.
 - **Broken MRP.xlsx** (user 29-Nov-2026): found but not a readable Excel file = `stop_run` (`_mrp_readable`, rule 8); was 'no MRP.xlsx' + MIS plan only.
 
 ## Open points (ask the user; remove when answered)
@@ -536,7 +537,6 @@ user 21-Nov-2026: "delete rows" -> removed from MRP.xlsx Settings (cleaned copy 
 - SPEED (user, 12-Nov-2026: "The script is too slow"): 68-74 s on the real files (step 1 11-13 / aligned WSA 17-20 / step 2 39-43); no single
   hotspot (30 saves + 28 loads in step 2, `make_daily_material_status` ~1/3). Real gains need (a) dropping outputs / sheets the user does not
   open, or (b) a calc / presentation split. Asked which outputs they open daily + the 'Timing:' line from their PC (not answered).
-- Open (Low): RM Issues 'Project' blank for the EPE 480 + 420 group; Stock Management KEY RISK counts that group twice.
 
 - **5_Web_<date>.html** (`write_material_daily_update`, named 'Material Daily Update' by the user 22-Nov-2026; was Match_Centre, user 22-Nov-2026 "new dashboard inspired by OneFootball match page" + 4 app screenshots): 4th web page, one material = one 'match' (list of cards -> match screen: dark scoreboard header Inv. Days today vs Inv. Days + 21 d arrivals, arrivals = goals, stock-outs = red cards; pills Overview / Arrival / Weeks (user 23-Nov-2026 "weeks view tab next to arrival": the same 16 week cards for this material only, `wkHtml(rs,one)`, always open) (BOM usage tab DELETED 23-Nov-2026 "move per module to overview details": Per module + customer lines are now a row in Overview Details; the "Arrival at plant" block of that tab is gone; user 22-Nov-2026: Stats + 'Will it last?' + bell deleted, Ticker renamed Arrival); Overview = 'Coverage' (was Recent form; user 22-Nov-2026; design = the Shortage_Board week strip, user 22-Nov-2026 'Apply this design': one box per week up to the longest lead time of the listed rows, green triangle = PPC arrival that week, day / month under it, weeks after the row's own lead-time week faded) = Inv. Days per week; no 'D+N' day offsets anywhere, dates only (user 22-Nov-2026 'D+ is confusing') (whole number rounded down, red < 7, light red 7-21, grey 21+), Details, Live table = risk rank with neighbours, Top arrivals; header 'vs' = the material name). Same rows / order as Material_Shortage; dark header only on the match screen (user's reference), page light. Presentation only; older ones deleted.
 

@@ -159,7 +159,5 @@ updated yet. DMS 'Other Materials' mostly 'No demand' (PPC Count col K XLOOKUP).
 
 ## Open points (ask the user; remove when answered)
 - Substitute RTV drum RMRTV00000006-DCR (DR) / RMRTV00000013 (ML): no KG conversion known -> substitute cover blank. Ask: KG per DR / per ML (PPC Count row).
-- `gr_in_stock` (5 A) built blind: check on the real PPC GR sheet which column holds the invoice (looks for Invoice Number / Invoice No / Invoice / Reference).
 - A counted material whose SAP GR is posted BEFORE its count date is also in stock twice (count + pending line). Not in 5 A. Ask: drop those too?
 - Speed (~70 s): which outputs are opened daily + 'Timing:' line from user's PC - not answered.
-- Low (user 29-Nov-2026 'fix'): RM Issues 'Project' blank for EPE 480 + 420; KEY RISK counts that group twice. Needs the input files to reproduce.
