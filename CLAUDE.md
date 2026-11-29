@@ -1,12 +1,12 @@
 # CLAUDE.md
 
-Short rules for the raw-material planner (USA solar module plant). Code = `src/*.py` (15 files, loaded by `update_inbound.py`). Loaded every session - keep it short.
+Short rules for the raw-material planner (USA solar module plant). Code = `src/*.py` (16 files, loaded by `update_inbound.py`). Loaded every session - keep it short.
 **Full detail per feature (function names, examples, history): `docs/RULES_DETAIL.md`** - read the section you need before
 changing that area. New rule = one line here + detail there. Old history: `git log -p`.
 
 ## Code map (READ ONLY THE FILE YOU NEED - never `update_inbound.py` / `dist/`; find a function: `grep -n "def name" src/*.py`)
 `src/*.py` run in name order in ONE shared namespace (same as the old single file). New code goes in the file that owns the area.
-01 setup/config/constants | 02 workbook cache, PPC In_Transit read | 03 daily stock, MIS rebuild | 04 inventory, in transit, substitute advice |
+01 setup/config/constants | 02 workbook cache, PPC In_Transit read | 02b input check (`validate_inputs`, `INPUT_SPEC`) | 03 daily stock, MIS rebuild | 04 inventory, in transit, substitute advice |
 05 Check sheets, CS/PM | 06 user BOM, calc sheets | 07 ALERT | 08 RM issues, stock dashboard | 09 daily email, 5_Web html, DMS |
 10 DMS weekly, GR / PO readers, count history | 11 Settings, supplier map, module plan | 12 build_new_mrp | 13 map In_Transit, glass |
 14 WSA align (2_WSA) | 15 main run. `python build_single.py` -> `dist/update_inbound.py` = ONE file for the planner's PC (git-ignored).
@@ -23,13 +23,15 @@ changing that area. New rule = one line here + detail there. Old history: `git l
    3_Inbound, 4_Status, 5_Web, 6_Email, 7_Summary) without being asked, e.g. 'Arrival at plant' = `ata_show`. `python check_align.py` must PASS.
 8. **No silent wrong numbers** (user 29-Nov-2026): an input FOUND but not readable (file, sheet, column) = `stop_run(step, err, file, sheet)`
    (never NOTE / `_swallow`); a file NOT THERE keeps its fallback + WARNING. Warnings go to the ONE `run_summary` at the end; ERROR = exit 1.
+9. **Input check first** (user 29-Nov-2026): `validate_inputs` (src/02b) runs before anything is read; one report. ERROR (calc sheet / column /
+   number / date wrong) = stop; WARNING (info sheet, duplicate key, file age, row not read) = go on. A new input / column the code reads = one line in `INPUT_SPEC`.
 
 ## Inputs / outputs / run
 Inputs (script folder): `WSA - Raw Material planning per day.xlsx`, `MRP.xlsx` (Settings sheet), `MIS RM Dashboard - WSA.xlsx`,
 `PPC*.xlsx` (WSA Plan, OEM Plan, Revised Plan, BOM, Count, GR, In_Transit, MB52, PR / PO, Pending GR, PM_CS_Usage), MB52.xlsx only
 when PPC has no MB52 sheet. Outputs: 1_MRP, Inbound, 4_Status, 2_WSA (.xlsx), 6_Email (.eml/.html),
 7_Summary, 5_Web (.html = the ONLY web page). Run `python update_inbound.py` (Python 3.9+, ~60 s);
-`--no-align`, `--keep-old`. Old outputs deleted after a full run (exact script names only).
+`--no-align`, `--keep-old`, `--check-only` (input check only, exit 1 = ERROR), `--max-age N`. Old outputs deleted after a full run (exact script names only).
 
 **Output numbers** (one table `OUT_NAME` in `src/01`; the planner says "fix 3 ..."): 1_MRP (.xlsx) | 2_WSA (.xlsx) | 3_Inbound (.xlsx) |
 4_Status (.xlsx, BOM Weekly + RM Issues) | 5_Web (.html) | 6_Email (.eml/.html) | 7_Summary (.txt) | 8_Review (.html). Each ends `_<run date>`. Old long names are still cleaned up.
@@ -109,6 +111,7 @@ A number not listed = DEFAULT; add it here + `check_rules.py` when touched. Chan
 | `DASH_STEP2` / `DASH_BLUE1` / `DASH_BLUE2` / `DASH_MIN_LT` | 14 / 14 / 39 / 14 | USER |
 | `PRINT_MAX_COVER` | < 22 days | USER |
 | `PRINT_MIN_SCALE` | 55 % | DEFAULT |
+| `INPUT_MAX_AGE_DAYS` (input file age warning; Settings row / `--max-age`) | 2 days | DEFAULT |
 | Safety stock method (`ss_rop`) | service level: z x sqrt(LT x sd_day^2 + Usage/Day^2 x sd_LT^2); ROP = Usage/Day x LT + SS | USER |
 | `SS_SL` service level % | AX 98, AY 97, AZ 95, BX/BY 95, BZ 92, C* 90, PM 90 | DEFAULT |
 | `SS_LT_SD_PCT` (no WSA history) | 25 % of lead time | DEFAULT |

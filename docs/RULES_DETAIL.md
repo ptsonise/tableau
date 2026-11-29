@@ -352,6 +352,21 @@ suppliers (glass / 2+ suppliers) > WSA Shipper > 'no supplier on file'. To / Cc 
   PPC Count Item Category, batch suppliers (MB52 + In_Transit), glass batch split, RM Issues carry-over (old 4_Status unreadable), GRN
   receipts, count estimate, count roll-forward, Settings, Production Plan, ALLOWED VENDORS per material, ALERT list / sheet, final 1_MRP
   save, shipment catalog, 2_WSA column T arrivals. Everything else stays a NOTE / WARNING.
+- **Input check** (user 29-Nov-2026: "check each required file and sheet exists, required columns found by header name, key columns no blank or
+  non-numeric values, dates valid, duplicate keys, warn when an input file is older than a threshold I can set; one clear report; stop on blocking
+  errors, keep going on warnings; --check-only"). `run_input_check` = first line of the main run (src/15); `validate_inputs` + `INPUT_SPEC` in src/02b.
+  One `INPUT_SPEC` line per sheet: file (WSA / PPC / MIS / MRP / MB52), sheet name(s), `use` 'calc' (problem = ERROR) or 'info' (= WARNING), `need`,
+  `cols` (by header name: spaces / case / final dot ignored; 'a|b' = either; header row = top-10 row with most of them), `key` (not blank),
+  `num` (number or blank; `ok_txt` e.g. Count 'no counting'), `date` / `date_req`, `dup` (always WARNING), `row` (column that makes a data row),
+  `orphan` (BOM Material without FG Material = 'NOT read'), `pos` (MIS sheets read by column POSITION: header must sit there), `sev` override.
+  Severity follows what the code does: Total_Plan_Req rows with no BOM match (127 OEM Desri rows, 29-Nov) and In_Transit dates = WARNING (the code
+  leaves them out on purpose); PPC Count / BOM / MB52 / WSA Plan / MIS numbers, missing calc columns, Settings basic / advanced numbers that are
+  text (read_settings would use the default silently), no planning sheet = ERROR. Dates: date cell, Excel serial, text, SAP yyyymmdd (PR 'Delivery Date').
+  WSA planning sheets (as `extract_fast`): text in 'Required Plant Date' next to numbers + same date twice in a block = WARNING.
+  File age = `file_data_date` (Excel saved date) vs today; limit = `--max-age N` > Settings row 'Input file max age (days)' (column A / B, optional,
+  read by the check only) > `INPUT_MAX_AGE_DAYS` 2; MRP.xlsx (master data) has no age limit. ERROR -> `stop_run('checking the inputs')` (7_Summary
+  STOPPED, exit 1). `--check-only` = report only, no output file, exit 0 / 1. Step 2 of the alignment gets `--validated` (no second check) and the
+  warnings in env `UPD_INPUT_WARN`, so they are in the final run summary once. Real inputs 29-Nov: 0 errors, 8 warnings, outputs identical.
 - **One summary at the end**: step 2's `run_summary` runs at the very end of the run (also Inbound-only runs and a failed 1_MRP), so every
   NOTE / WARNING / ERROR printed after the 1_MRP build is in 7_Summary. Old 7_Summary files are deleted without waiting for today's (it is
   always written at the end). Any `ERROR` line = exit code 1 (step 1 also when step 2 failed).
