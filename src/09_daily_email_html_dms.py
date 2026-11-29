@@ -487,7 +487,9 @@ function show(i){const r=R[i];CUR=i;const L=lead(r),stt=stl(r);
  <div><div class="n${r.dw!=null&&r.dw<7?' r':''}">${f1(r.dw)}</div><div class="tn">Days of cover (+ next arrival only)</div><div class="xg">${r.ar.length?q0(r.ar[0][1]):0} ${r.u} next arrival</div></div></div>
  <div class="sg">${sg}</div></div>
  <div class="pills">${[['ov','Overview'],['tk','Arrival'],['wk','Weeks'],['rv','Review']].map(t=>`<button class="pill${t[0]==TAB?' on':''}" onclick="TAB='${t[0]}';show(${i})">${t[1]}</button>`).join('')}</div><div class="sec">`;
- if(TAB=='rv'){h+=`<div class="rv"><h3>Review</h3><p class="sfx" style="color:var(--mu);font-size:14px;margin:0 0 4px">Every question and risk call-out of the Review tab that names ${r.n} - same line, same numbers.</p>${r.rv==null?'<div class="empty">Review not built - see 7_Summary.</div>':r.rv.length?r.rv.join(''):'<div class="empty">No Review question or risk call-out names this material today.</div>'}</div>`}
+ if(TAB=='rv'){const sb=r.sb?(r.rv||[]).filter(x=>x.includes(r.sb)):[],ot=(r.rv||[]).filter(x=>!sb.includes(x));   // substitute first (user 29-Nov-2026: "EPE 420 ... substitution material")
+  const sc=r.sb?(sb.length?sb.join(''):`<div class="qa"><div class="kk">Substitute</div><p class="q">Covered by substitute</p><p class="a">${r.n}: ${r.sb}</p></div>`):'';
+  h+=`<div class="rv"><h3>Review</h3><p class="sfx" style="color:var(--mu);font-size:14px;margin:0 0 4px">Every question and risk call-out of the Review tab that names ${r.n} - same line, same numbers${r.sb?'; substitute first':''}.</p>${r.rv==null?'<div class="empty">Review not built - see 7_Summary.</div>':(sc+ot.join(''))||'<div class="empty">No Review question or risk call-out names this material today.</div>'}</div>`}
  if(TAB=='ov'){
   h+=`<h3>Coverage</h3>${form(r)}${(r.sx&&r.sx.length)||r.gv?'<h3>Substitute</h3>'+subCard(r):''}<h3>Stock-zero calendar</h3><div class="card">${calHtml([[r,i]],true)}</div>`;
   h+=`<h3>Details</h3><div class="card"><div class="dt"><div class="ic">🏭</div><div class="t">Supplier / sheet<small>${r.wh||r.ata[0]||'-'}</small></div></div>
