@@ -686,7 +686,7 @@ table{width:100%;border-collapse:collapse}th{font-weight:400;color:var(--mu);fon
 .xg tr.fb>*{border-bottom:2px solid #a6a6a6}.xg .kl{border-right:2px solid #a6a6a6}.xg tr.hid>*{background:#f5f5f5!important;color:#9a9a9a!important}.xg td.sel{outline:2px solid #1e7145;outline-offset:-2px}
 .xt{display:flex;overflow-x:auto;scrollbar-width:none;border-top:1px solid #d4d4d4;background:#f2f2f2;padding-bottom:env(safe-area-inset-bottom,0px)}.xt::-webkit-scrollbar{display:none}.xt button{flex:none;border:0;border-right:1px solid #dcdcdc;border-top:3px solid transparent;background:none;padding:10px 14px 12px;font:600 13.5px Inter,"Segoe UI",sans-serif;color:#555;white-space:nowrap;cursor:pointer}.xt button.on{background:#fff;color:var(--red);border-top-color:var(--red)}
 .nav.n6 button{font-size:clamp(10px,2.75vw,14px);padding:8px 0 6px}.nav.n6 svg{width:24px;height:24px}.mast h1{font-size:clamp(19px,5.3vw,32px)}.mast .ins{padding:3px 9px;font-size:12.5px}
-.rv .lede{color:var(--mu);font:17px/1.35 var(--sf);margin:16px 0 6px}.rv .lg{display:flex;flex-wrap:wrap;align-items:center;gap:4px 6px;font-size:13.5px;margin:0 0 10px}.rv .lg i,.rv .gr i{display:inline-block;width:10px;height:10px;border-radius:50%;margin-left:6px}.rv .lg i:first-child{margin-left:0}.rv .lg span{color:var(--mu);flex-basis:100%}.rv .gl{border:1px solid var(--line);border-radius:8px;padding:6px 12px 10px;margin:6px 0 8px}.rv .gl h3{font:700 17px/1.3 var(--sf);margin:6px 0 2px}.rv .gs{color:#C9372C;font-size:12px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;margin:10px 0 2px}.rv .gr{display:flex;gap:8px;align-items:center;color:var(--tx);text-decoration:none;font-size:14.5px;line-height:1.3;padding:5px 0;border-bottom:1px solid var(--line)}.rv .gr i{flex:0 0 10px;margin:0}.rv .gr span{flex:1}.rv .gr b{color:var(--mu);font-weight:600;font-size:13px}.rv h2{font:700 25px/1.2 var(--sf);margin:30px 0 2px;padding-top:12px;border-top:1px solid var(--tx)}.rv h2+.sfx{color:var(--mu);font-size:14px;margin:0 0 4px}.rv .qa{border-bottom:1px solid var(--line);padding:12px 0;scroll-margin-top:120px}.rv .qa summary{list-style:none;cursor:pointer}.rv .qa summary::-webkit-details-marker{display:none}.rv .qa .kk{display:flex;gap:8px;align-items:center;font-size:13px;color:var(--mu)}.rv .qa .kk i{font-style:normal;font-size:11.5px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;padding:2px 7px;border-radius:3px;color:#fff}.rv .kk .n{margin-left:auto;font-weight:600}.rv .qa summary .q:after{content:' \25BE';color:var(--mu);font-size:15px}.rv .qa[open] summary .q:after{content:' \25B4'}.rv .q{font:600 20px/1.25 var(--sf);margin:6px 0 6px}.rv .a{font:16.5px/1.4 var(--sf);margin:2px 0 8px}.rv .pl{font:700 11px var(--ss,inherit);letter-spacing:.05em;text-transform:uppercase;color:var(--mu);margin-right:6px}.rv .its{display:flex;flex-direction:column;gap:6px}.rv .it{border-left:3px solid var(--line);padding:4px 0 4px 10px;font-size:14px;line-height:1.4}.rv .qa.red .it{border-left-color:#E8B4AF}.rv .qa.amber .it{border-left-color:#EBCB9F}.rv .it .nm{font-weight:700;font-size:15px;display:flex;flex-wrap:wrap;gap:4px 8px;align-items:center}.rv .it .dl{color:var(--tx);margin-top:1px}.rv .fl{font-size:11px;font-weight:700;color:#C9372C;border:1px solid #C9372C;border-radius:3px;padding:0 5px;letter-spacing:.02em}.rv .nw{white-space:nowrap}.rv .ch{display:inline-block;background:var(--line);border-radius:10px;padding:0 7px;margin:2px 4px 0 0;font-size:12.5px;max-width:100%;overflow-wrap:anywhere}
+.rv .lede{color:var(--mu);font:17px/1.35 var(--sf);margin:16px 0 6px}.rv .lg{display:flex;flex-wrap:wrap;align-items:center;gap:4px 6px;font-size:13.5px;margin:0 0 10px}.rv .lg i,.rv .gr i{display:inline-block;width:10px;height:10px;border-radius:50%;margin-left:6px}.rv .lg i:first-child{margin-left:0}.rv .lg span{color:var(--mu);flex-basis:100%}.rv .gl{border:1px solid var(--line);border-radius:8px;padding:6px 12px 10px;margin:6px 0 8px}.rv .gl h3{font:700 17px/1.3 var(--sf);margin:6px 0 2px}.rv .gs{color:#C9372C;font-size:12px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;margin:10px 0 2px}.rv .gr{display:flex;gap:8px;align-items:center;color:var(--tx);text-decoration:none;font-size:14.5px;line-height:1.3;padding:5px 0;border-bottom:1px solid var(--line)}.rv .gr i{flex:0 0 10px;margin:0}.rv .gr span{flex:1}.rv .gr b{color:var(--mu);font-weight:600;font-size:13px}.rv h2{font:700 25px/1.2 var(--sf);margin:30px 0 2px;padding-top:12px;border-top:1px solid var(--tx)}.rv h2+.sfx{color:var(--mu);font-size:14px;margin:0 0 4px}.rv .qa{border-bottom:1px solid var(--line);padding:12px 0;scroll-margin-top:120px}.rv .qa summary{list-style:none;cursor:pointer}.rv .qa summary::-webkit-details-marker{display:none}.rv .qa .kk{display:flex;gap:8px;align-items:center;font-size:13px;color:var(--mu)}.rv .qa .kk i{font-style:normal;font-size:11.5px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;padding:2px 7px;border-radius:3px;color:#fff}.rv .kk .n{margin-left:auto;font-weight:600}.rv .qa summary .q:after{content:' \25BE';color:var(--mu);font-size:15px}.rv .qa[open] summary .q:after{content:' \25B4'}.rv .q{font:700 21px/1.22 var(--sf);margin:6px 0 4px}.rv .qn{color:var(--mu);font-size:13.5px;line-height:1.35;margin:0 0 6px}.rv .a{font:16.5px/1.4 var(--sf);margin:2px 0 6px}.rv .ask{font-size:15px;line-height:1.4;margin:0 0 10px;padding:6px 10px;border-left:3px solid #C9372C;background:rgba(201,55,44,.06)}.rv .ask b{display:block;color:#C9372C;font-size:11.5px;letter-spacing:.05em;text-transform:uppercase}.rv .kick{color:#C9372C;font-size:12.5px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;margin:16px 0 0}.rv .tops{font:700 27px/1.18 var(--sf);margin:4px 0 0}.rv .tops a{color:var(--tx);text-decoration:none}.rv .pl{font:700 11px var(--ss,inherit);letter-spacing:.05em;text-transform:uppercase;color:var(--mu);margin-right:6px}.rv .its{display:flex;flex-direction:column;gap:6px}.rv .it{border-left:3px solid var(--line);padding:4px 0 4px 10px;font-size:14px;line-height:1.4}.rv .qa.red .it{border-left-color:#E8B4AF}.rv .qa.amber .it{border-left-color:#EBCB9F}.rv .it .nm{font-weight:700;font-size:15px;display:flex;flex-wrap:wrap;gap:4px 8px;align-items:center}.rv .it .dl{color:var(--tx);margin-top:1px}.rv .fl{font-size:11px;font-weight:700;color:#C9372C;border:1px solid #C9372C;border-radius:3px;padding:0 5px;letter-spacing:.02em}.rv .nw{white-space:nowrap}.rv .ch{display:inline-block;background:var(--line);border-radius:10px;padding:0 7px;margin:2px 4px 0 0;font-size:12.5px;max-width:100%;overflow-wrap:anywhere}
 </style></head><body><div class="pg">
 <div class="tt"><div class="mast"><button class="hb" id="hb" aria-label="Menu" title="Menu"><svg viewBox="0 0 24 24"><path d="M3 6.5h18M3 12h18M3 17.5h18"/></svg></button><h1>Material Daily Update</h1><span class="ins"><i></i>__D0__</span></div><div class="tabs" id="tabs"></div></div><p class="sub" id="sub"></p>
 <div id="sumv" style="display:none"><div class="pn" id="w21"></div></div>
@@ -1450,6 +1450,9 @@ class _RvIt(str):
     """A Review line that keeps its ALERT row(s) (`rs`), so the 5_Web material page shows the Review lines of that material only. Text unchanged."""
 def _rv_it(r, s):
     x_=_RvIt(s); x_.rs=r if isinstance(r,list) else ([r] if r is not None else []); return x_
+def _pl(n, one, many=None, vb=None):
+    """Review headline count: '1 raw material' / '3 raw materials' (+ verb: vb=('runs','run')) (news style, user 29-Nov-2026)."""
+    return f"{n} {one if n==1 else (many or one+'s')}"+(f" {vb[0] if n==1 else vb[1]}" if vb else '')
 def _review_risks(rm_, t0, D, nm, fd, per, arr):
     """8_Review 'Supply plan & logistics risk' call-outs (user 29-Nov-2026: "most material imported from China and Vietnam. 8_Review should
        call out risk in terms of supply plan and logistics"). Raw materials only (= S&OP / Supply chain scope), at-risk materials (ALERT class
@@ -1501,8 +1504,10 @@ def _review_risks(rm_, t0, D, nm, fd, per, arr):
     # ---- supply plan 1: stock-out inside the transit lead time = an order placed today arrives too late; only what is already shipped can help
     lt_=sorted([r for r in rm_ if fd(r) is not None and r.get('lt') and (fd(r)-t0).days<int(r['lt'])],key=fd)
     SP.append(('Stock-out inside the import lead time',
-               (f"{len(lt_)} raw material(s) reach stock zero before a new order from China / Vietnam can arrive (transit lead time). Only stock already shipped can cover them; "
-                "otherwise air freight, a substitute or a plan change:" if lt_ else 'None: every raw material stock-out is after its transit lead time - a normal sea order still arrives in time.'),
+               (f"{_pl(len(lt_),'raw material',vb=('runs','run'))} out before a new sea order can land - first on {D(fd(lt_[0]))}" if lt_ else 'Every raw material stock-out is still beyond the import lead time'),
+               ("A purchase order placed today arrives too late: only stock already shipped from China / Vietnam can cover these." if lt_ else
+                'A normal sea order from China / Vietnam still arrives in time.'),
+               ('Air freight, a substitute or a module plan change - per material.' if lt_ else ''),
                [_rv_it(r,f"{nm(r)}: stock zero {per(r)}; lead time {int(r['lt'])} days; on the way: {arr(r) or 'nothing'}") for r in lt_],'red' if lt_ else 'ok'))
     # ---- supply plan 2: supplier has not shipped your WSA delivery (= ETD alert: ETD passed / arrives after the stock-out, BL# not on PPC In_Transit)
     nsh={}
@@ -1517,8 +1522,10 @@ def _review_risks(rm_, t0, D, nm, fd, per, arr):
                    +(f", ETD passed up to {max(lp_)} day(s) ago" if lp_ else '')+(f", {sum(1 for _,f_,_ in xs if f_==0)} arrive after the stock-out" if any(f_==0 for _,f_,_ in xs) else '')
                    +(f"; shipper {', '.join(sh_)}" if sh_ else '')+rsk(b_)))
     SP.append(('Supplier has not shipped the planned delivery',
-               (f"{len(it_)} raw material(s): your WSA delivery has an ETD that has passed or arrives after the stock-out, and its BL# is not on PPC In_Transit (ETD alert sheet):" if it_ else
-                'None: every WSA delivery with a passed ETD is on PPC In_Transit.'),it_,'red' if any('AT RISK' in x_ for x_ in it_) else ('amber' if it_ else 'ok')))
+               (f"Suppliers missed the ship date on {_pl(len(it_),'raw material')}" if it_ else 'Every late WSA delivery is now on the water'),
+               ("The planned WSA delivery has a passed ETD, or lands after the stock-out, and its BL# is not on PPC In_Transit (ETD alert sheet)." if it_ else
+                'Every WSA delivery with a passed ETD is on PPC In_Transit.'),
+               ('A firm ship date from each supplier this week.' if it_ else ''),it_,'red' if any('AT RISK' in x_ for x_ in it_) else ('amber' if it_ else 'ok')))
     # ---- supply plan 3: one supplier / one port of loading for an at-risk material (no second source on the water)
     one=[]
     for c_,xs in sorted(grp(L).items(),key=lambda kv_:(fd(row_of(kv_[0])) or pd.Timestamp.max)):
@@ -1527,8 +1534,10 @@ def _review_risks(rm_, t0, D, nm, fd, per, arr):
         su_=sorted({x_['sup'] for x_ in xs if x_['sup']}); po_=sorted({x_['pol'] for x_ in xs if x_['pol']})
         if len(su_)==1: one.append(_rv_it(b_,f"{nm0(b_)}: everything on the way is from {su_[0]}, loaded at {', '.join(po_) or '-'}{rsk(b_)}"))
     SP.append(('Single source on the water',
-               (f"{len(one)} at-risk raw material(s) have all their PPC In_Transit quantity from ONE supplier - a delay at that supplier or port hits the whole supply:" if one else
-                'None: every at-risk raw material with shipments has more than one supplier on the water.'),one,'amber' if one else 'ok'))
+               (f"{_pl(len(one),'at-risk raw material',vb=('hangs','hang'))} on one supplier" if one else 'No at-risk raw material hangs on a single supplier'),
+               ("Everything on the water comes from ONE supplier: one delay at that supplier or port hits the whole supply." if one else
+                'Every at-risk raw material with shipments has more than one supplier on the water.'),
+               ('A back-up supplier or a buffer shipment.' if one else ''),one,'amber' if one else 'ok'))
     # ---- logistics 1: booked but not sailed (STATUS at origin, or ETD passed and no ATD)
     org=[x_ for x_ in L if x_['grp']=='At origin' or (isinstance(x_['etd'],(dt.datetime,dt.date)) and pd.Timestamp(x_['etd']).normalize()<t0 and not isinstance(x_['atd'],(dt.datetime,dt.date)))]
     it_=[]
@@ -1536,8 +1545,9 @@ def _review_risks(rm_, t0, D, nm, fd, per, arr):
         b_=row_of(c_); et_=sorted(x_['etd'] for x_ in xs if isinstance(x_['etd'],(dt.datetime,dt.date)))
         it_.append(_rv_it(b_,f"{nm0(b_)}: {lines_txt(xs)}; POL {', '.join(sorted({x_['pol'] for x_ in xs if x_['pol']})) or '-'}"+(f", ETD {D(et_[0])}" if et_ else '')+after_so(b_,xs)+rsk(b_)))
     LG.append(('Still at the port of loading (not sailed)',
-               (f"{len(it_)} raw material(s) have PPC In_Transit lines with STATUS 'At origin' or an ETD that has passed with no ATD:" if it_ else 'None: every counted shipment has sailed.'),
-               it_,'red' if any('AT RISK' in x_ for x_ in it_) else ('amber' if it_ else 'ok')))
+               (f"Shipments for {_pl(len(it_),'raw material')} are booked but have not sailed" if it_ else 'Every counted shipment has sailed'),
+               ("PPC In_Transit STATUS 'At origin', or the ETD has passed with no ATD." if it_ else 'No PPC In_Transit line is still at origin.'),
+               ('The forwarder confirms the new sailing date.' if it_ else ''),it_,'red' if any('AT RISK' in x_ for x_ in it_) else ('amber' if it_ else 'ok')))
     # ---- logistics 2: vessel delayed (PPC 'Delay' = Revised ETA Port later than the ETA as per booking)
     dl=[x_ for x_ in L if (x_['delay'] or 0)>0]
     it_=[]
@@ -1546,8 +1556,9 @@ def _review_risks(rm_, t0, D, nm, fd, per, arr):
         it_.append(_rv_it(b_,f"{nm0(b_)}: {len(xs)} of {n_} line(s) late, {q0(sum(x_['qty'] for x_ in xs))} {b_.get('uom') or ''}; longest {q0(w_['delay'])} day(s) = "
                    f"{w_['vessel'] or '-'} ({w_['pol'] or '-'} → {w_['pod'] or '-'}, booked ETA {dd(w_['eta_b'])}, now {dd(w_['eta_p'])}, arrival at plant {dd(w_['ata'])})"+after_so(b_,xs)+rsk(b_)))
     LG.append(('Vessel delayed against the booking',
-               (f"{len(it_)} raw material(s) have shipments whose Revised ETA Port is later than the ETA as per booking (PPC 'Delay' column):" if it_ else 'None: no counted shipment is later than its booking.'),
-               it_,'red' if any('AFTER THE STOCK-OUT' in x_ and 'AT RISK' in x_ for x_ in it_) else ('amber' if it_ else 'ok')))
+               (f"Vessels run late for {_pl(len(it_),'raw material')} - up to {q0(max(x_['delay'] for x_ in dl))} days" if it_ else 'No vessel is late against its booking'),
+               ("Revised ETA Port is later than the ETA as per booking (PPC 'Delay' column). Red tag = lands after the stock-out." if it_ else 'No counted shipment is later than its booking.'),
+               ('Expedite every line tagged ARRIVES AFTER THE STOCK-OUT.' if it_ else ''),it_,'red' if any('AFTER THE STOCK-OUT' in x_ and 'AT RISK' in x_ for x_ in it_) else ('amber' if it_ else 'ok')))
     # ---- logistics 3: at the US port / held, customs entry (ES Status) not approved
     pt=[x_ for x_ in L if x_['grp']=='Held (customs / issue)' or ((x_['grp']=='At port (POD)' or (isinstance(x_['eta_p'],(dt.datetime,dt.date))
         and pd.Timestamp(x_['eta_p']).normalize()<=t0)) and 'approved' not in x_['es'].lower())]
@@ -1556,8 +1567,10 @@ def _review_risks(rm_, t0, D, nm, fd, per, arr):
         b_=row_of(c_); es_=sorted({x_['es'] or 'no ES status' for x_ in xs}); st_=sorted({x_['st'] for x_ in xs if x_['st']})
         it_.append(_rv_it(b_,f"{nm0(b_)}: {lines_txt(xs)}; POD {', '.join(sorted({x_['pod'] for x_ in xs if x_['pod']})) or '-'}; STATUS {', '.join(st_) or '-'}; ES Status {', '.join(es_)}"+after_so(b_,xs)+rsk(b_)))
     LG.append(('At the US port: held or customs not cleared',
-               (f"{len(it_)} raw material(s) have shipments held, or at / past the US port (Revised ETA Port) with the customs entry (ES Status) not approved:" if it_ else
-                'None: every shipment at or past the US port has its customs entry (ES Status) approved, and none is held.'),it_,'red' if any('AT RISK' in x_ for x_ in it_) else ('amber' if it_ else 'ok')))
+               (f"Shipments for {_pl(len(it_),'raw material')} are stuck at the US port" if it_ else 'Nothing is held at the US port'),
+               ("Held, or at / past the US port (Revised ETA Port) with the customs entry (ES Status) not approved." if it_ else
+                'Every shipment at or past the US port has its customs entry (ES Status) approved, and none is held.'),
+               ('The broker clears the entry; trucking to the plant is booked.' if it_ else ''),it_,'red' if any('AT RISK' in x_ for x_ in it_) else ('amber' if it_ else 'ok')))
     HD=_review_holidays(rm_,L,t0,D,nm,nm0,fd,arr,rsk,q0,grp,srt,row_of,atr)
     pl_=Counter(x_['pol'] for x_ in L if x_['pol'])
     sub_=('Raw materials only, at-risk first. Shipments on the water by port of loading: '+', '.join(f"{k_} {n_} line(s)" for k_,n_ in pl_.most_common())) if pl_ else 'Raw materials only, at-risk first.'
@@ -1599,9 +1612,10 @@ def _review_holidays(rm_, L, t0, D, nm, nm0, fd, arr, rsk, q0, grp, srt, row_of,
         it_.append(_rv_it(b_,f"{nm0(b_)}: {len(xs)} shipment(s), {q0(sum(q_ for _,q_,_ in xs))} {b_.get('uom') or ''}; {', '.join(t_ for t_,_,_ in xs[:6])}"+(f" +{len(xs)-6} more" if len(xs)>6 else '')
                    +f"; holiday {hn([h_ for _,_,hs_ in xs for h_ in hs_])}"+rsk(b_)))
     H.append(('ETD falls in a China / Vietnam holiday',
-              (f"{len(it_)} raw material(s) have a planned ETD (not sailed yet) within {HOL_PRE_DAYS} days before to {HOL_POST_DAYS} days after an origin holiday - "
-               "factories close early, ports and vessels are full; confirm the ETD with the supplier or ship earlier:" if it_ else
-               'None: no planned ETD falls in a China / Vietnam holiday window.'),it_,'red' if any('AT RISK' in x_ for x_ in it_) else ('amber' if it_ else 'ok')))
+              (f"Holiday threatens the ship date of {_pl(len(it_),'raw material')}" if it_ else 'No planned ETD falls in a China / Vietnam holiday'),
+              (f"The planned ETD (not sailed yet) is {HOL_PRE_DAYS} days before to {HOL_POST_DAYS} days after an origin holiday: factories close early, ports and vessels are full." if it_ else
+               'No planned ETD falls in a China / Vietnam holiday window.'),
+              ('The supplier confirms the ETD, or ships earlier.' if it_ else ''),it_,'red' if any('AT RISK' in x_ for x_ in it_) else ('amber' if it_ else 'ok')))
     # ---- 2) the order that must cover the next stock-out has to ship during an origin holiday (latest ETD = first stock-zero - lead time)
     mc={}
     for x_ in L:
@@ -1617,8 +1631,10 @@ def _review_holidays(rm_, L, t0, D, nm, nm0, fd, arr, rsk, q0, grp, srt, row_of,
             it_.append(_rv_it(r,f"{nm(r)}: stock zero {D(fd(r))}, lead time {int(r['lt'])} days -> latest ETD {D(le_)} = inside {hn(hs_)}; "
                        f"ship before {D(st_)}{'' if mc.get(str(r['code']).strip().upper()) else ' (origin not known - China and Vietnam checked)'}; on the way: {arr(r) or 'nothing'}"))
     H.append(('Replenishment must ship during a China / Vietnam holiday',
-              (f"{len(it_)} raw material(s): the shipment that covers the next stock-out must leave origin inside a holiday window (latest ETD = first stock-zero day - transit "
-               "lead time). Place / confirm the order to ship before the holiday:" if it_ else 'None: no latest ETD falls in a China / Vietnam holiday window.'),it_,'red' if it_ else 'ok'))
+              (f"Next replenishment of {_pl(len(it_),'raw material')} must ship during a holiday" if it_ else 'No replenishment has to ship during a holiday'),
+              ("The shipment that covers the next stock-out must leave origin inside a holiday window (latest ETD = first stock-zero day - transit lead time)." if it_ else
+               'No latest ETD falls in a China / Vietnam holiday window.'),
+              ('Place / confirm the order to ship before the holiday.' if it_ else ''),it_,'red' if it_ else 'ok'))
     # ---- 3) arrival at the US port / plant on a US holiday (port, customs, trucking, receiving backlog)
     us={}
     for x_ in L:
@@ -1630,8 +1646,10 @@ def _review_holidays(rm_, L, t0, D, nm, nm0, fd, arr, rsk, q0, grp, srt, row_of,
         b_=row_of(c_); ds_=sorted({t_ for t_,_,_ in xs})
         it_.append(_rv_it(b_,f"{nm0(b_)}: {len(xs)} line(s), {q0(sum(q_ for _,q_,_ in xs))} {b_.get('uom') or ''}; {', '.join(ds_)}; holiday {hn([h_ for _,_,hs_ in xs for h_ in hs_])}"+rsk(b_)))
     H.append(('Arrival on a US holiday',
-              (f"{len(it_)} raw material(s) have a port ETA or arrival at plant on a US holiday or up to {US_HOL_POST_DAYS} day(s) after it - customs, trucking and plant "
-               "receiving run slow; confirm the delivery slot:" if it_ else 'None: no port ETA or arrival at plant falls on a US holiday.'),it_,'red' if any('AT RISK' in x_ for x_ in it_) else ('amber' if it_ else 'ok')))
+              (f"{_pl(len(it_),'raw material',vb=('lands','land'))} on a US holiday" if it_ else 'No arrival falls on a US holiday'),
+              (f"Port ETA or arrival at plant on a US holiday or up to {US_HOL_POST_DAYS} day(s) after it: customs, trucking and plant receiving run slow." if it_ else
+               'No port ETA or arrival at plant falls on a US holiday.'),
+              ('The carrier and the warehouse confirm the delivery slot.' if it_ else ''),it_,'red' if any('AT RISK' in x_ for x_ in it_) else ('amber' if it_ else 'ok')))
     return [(('Holiday risk','Holidays in the next '+f"{ALERT_HORIZON} days: "+hn(up)),H)]
 def review_panel_html(rows, d0, out_dir):
     """'Review' tab of 5_Web (user 29-Nov-2026: "Move 8_Review to a new tab inside 5_Web"; was the separate 8_Review_<date>.html, user 28-Nov-2026: "4_Status is the only report to the supply chain manager, production manager and S&OP manager to
@@ -1656,8 +1674,8 @@ def review_panel_html(rows, d0, out_dir):
     crit=[r for r in rows if r['cls']==0]
     rm_=[r for r in rows if _heat_grp(r)==0]; crit_rm=[r for r in rm_ if r['cls']==0]   # S&OP + Supply chain = raw materials only, Production = all (user 28-Nov-2026)
     QA={'sop':[],'pm':[],'scm':[]}; XP={}                           # XP = extra per-material lines (material page only, not on the Review tab)
-    def add(role,q,lead,items,tag,xp=None):
-        QA[role].append((q,lead,items,tag))
+    def add(role,q,hl,lead,ask,items,tag,xp=None):                   # q = the manager's question; hl / lead / ask = news headline, why it matters, decision needed
+        QA[role].append((q,hl,lead,ask,items,tag))
         if xp: XP[(role,len(QA[role]))]=xp
     by_name={}; by_code={}                                             # 4_Status 'Item name' / RM Issues 'Material' -> the ALERT row (material page Review)
     for r in rows:
@@ -1670,26 +1688,37 @@ def review_panel_html(rows, d0, out_dir):
     # ---------- S&OP manager: can the plan be committed?
     hz=REVIEW_WEEKS*7; risk=sorted([r for r in rm_ if r['cls'] in (0,1) and fd(r) is not None and (fd(r)-t0).days<hz],key=fd)
     add('sop',f"Can we commit the module plan for the next {REVIEW_WEEKS} weeks ({D(t0)} to {D(t0+pd.Timedelta(days=hz-1))})?",
-        (f"Not fully: {len(risk)} raw material(s) reach stock zero inside that window." if risk else f"Yes: no raw material reaches stock zero before {D(t0+pd.Timedelta(days=hz))}."),
+        (f"Plan not safe to commit: {_pl(len(risk),'raw material',vb=('runs','run'))} dry by {D(t0+pd.Timedelta(days=hz-1))} - first on {D(fd(risk[0]))}" if risk else
+         f"Plan safe to commit for the next {REVIEW_WEEKS} weeks"),
+        (f"These raw materials reach stock zero inside the {REVIEW_WEEKS}-week window." if risk else f"No raw material reaches stock zero before {D(t0+pd.Timedelta(days=hz))}."),
+        ('Which customer / line takes the cut, or approve the recovery (air freight, substitute).' if risk else ''),
         ([_rv_it(r,f"{nm(r)}: stock zero {per(r)}") for r in risk]),'red' if risk else 'ok')
     op=[x_ for x_ in iss if str(x_.get('Status') or '').strip().lower()!='closed' and isinstance(x_.get('Production Impact (MW)'),(int,float)) and x_['Production Impact (MW)']>0]
     op.sort(key=lambda x_:-x_['Production Impact (MW)'])
     def proj(t_): return str(t_ or '-')                                # every customer (user 28-Nov-2026: no cut-off)
     add('sop','How many MW are at risk, and for which customers?',
-        (f"{len(op)} open RM Issue(s) with production impact. The MW are per material and overlap (the same modules), so they are not added up; the largest:" if op else 'No open RM Issue with production impact.'),
+        (f"Up to {op[0]['Production Impact (MW)']:,.0f} MW at risk on {_pl(len(op),'open RM issue')}" if op else 'No open RM issue threatens production'),
+        ("MW are per material and overlap (the same modules), so they are not added up; largest first." if op else 'No open RM Issue has a production impact.'),
+        ('Which customers to protect first.' if op else ''),
         ([_rv_it(by_codes(x_.get('Material')),f"{x_.get('Material')}: {x_['Production Impact (MW)']:,.0f} MW, short from {str(x_.get('Short from (stock = 0)') or '-').splitlines()[0].rstrip(';')}, customers {proj(x_.get('Project'))}") for x_ in op]),'red' if op else 'ok')
     rel=sorted([r for r in rm_ if r['cls']==1 and r.get('k0') is not None and r['k0']-int(r.get('lt') or 0)<=RELEASE_WINDOW],key=fd)
     add('sop',f"Which orders must be released this week to protect the plan after the lead time (order window {RELEASE_WINDOW} days)?",
-        (f"{len(rel)} raw material(s) run out after their lead time but need the order now:" if rel else 'None: every later stock-out still has time for a normal order.'),
+        (f"{_pl(len(rel),'order')} must go out this week" if rel else 'No order has to be released this week'),
+        ("These raw materials run out after their lead time - safe only if the order is placed now." if rel else 'Every later stock-out still has time for a normal order.'),
+        ('Approve and release these POs / PRs this week.' if rel else ''),
         ([_rv_it(r,f"{nm(r)}: runs out {D(fd(r))}, lead time {int(r.get('lt') or 0)} days -> {str(r.get('act') or '').splitlines()[0]}") for r in rel]),'amber' if rel else 'ok')
     # ---------- Production manager: will the line stop?
     wk7=sorted([r for r in crit if fd(r) is not None and (fd(r)-t0).days<COV_RED_DAYS],key=fd)
     add('pm',f"Which materials stop the line in the next {COV_RED_DAYS} days?",
-        (f"{len(wk7)} material(s) reach stock zero by {D(t0+pd.Timedelta(days=COV_RED_DAYS-1))}:" if wk7 else f"None in the next {COV_RED_DAYS} days."),
+        (f"Line-stop warning: {_pl(len(wk7),'material',vb=('runs','run'))} out by {D(t0+pd.Timedelta(days=COV_RED_DAYS-1))}" if wk7 else f"No line stop in the next {COV_RED_DAYS} days"),
+        (f"Stock zero inside {COV_RED_DAYS} days; the next arrival is shown for each." if wk7 else f"No material reaches stock zero in the next {COV_RED_DAYS} days."),
+        ('Re-sequence the line, run a substitute, or hold the affected modules.' if wk7 else ''),
         ([_rv_it(r,f"{nm(r)}: stock zero {per(r)}; next arrival {arr(r) or 'none'}") for r in wk7]),'red' if wk7 else 'ok')
     sb=[r for r in crit if r.get('subcov')]; nsb=[r for r in crit if not r.get('subcov')]
     add('pm','Can a substitute keep the line running for the critical materials?',
-        (f"{len(sb)} of {len(crit)} critical material(s) have a substitute on Settings; {len(nsb)} have none." if crit else 'No critical material today.'),
+        ((f"{_pl(len(nsb),'critical material')} {'has' if len(nsb)==1 else 'have'} no substitute" if nsb else 'Every critical material has a substitute') if crit else 'No critical material today'),
+        (f"{len(sb)} of {len(crit)} critical material(s) have a substitute on Settings; {len(nsb)} have none." if crit else 'Nothing needs a substitute today.'),
+        ('Qualify a substitute for the materials with none.' if nsb else ''),
         ([_rv_it(r,f"{nm(r)}: {r['subcov']}") for r in sb]+([f"No substitute: {', '.join(nm(r) for r in nsb)}"] if nsb else [])),'amber' if nsb else 'ok',
         [(r,f"{nm(r)}: no substitute on Settings") for r in nsb])
     rk_={nm(r) for r in risk}|{str(r['name']).split('\n')[0] for r in risk}; gap=[]
@@ -1700,13 +1729,17 @@ def review_panel_html(rows, d0, out_dir):
             gap.append((k_ not in rk_,-abs(s_-c_)/max(s_,c_),_rv_it(by_name.get(k_),f"{k_}: SAP {n0(s_)} vs count {n0(c_)} {x_.get('UOM') or ''} -> estimated today {n0(x_.get('Estimated stock today'))}"+(' (at risk)' if k_ in rk_ else ''))))
     gap.sort()
     add('pm','Can I trust the stock numbers? SAP and the physical count disagree.',
+        (f"Stock check: SAP and the count are more than {REVIEW_GAP:.0%} apart on {_pl(len(gap),'material')}" if gap else 'SAP and the physical count agree'),
         ("Estimated stock today = the PPC physical count rolled forward (count - module plan usage + PPC GRN receipts since the count date); SAP MB52 only where there is no count. "
-         +(f"{len(gap)} material(s) have SAP and count more than {REVIEW_GAP:.0%} apart (at-risk materials first); I confirm the count, or the GR / issue posting in SAP:" if gap else f"SAP and the count agree within {REVIEW_GAP:.0%} for every material.")),
+         +(f"{len(gap)} material(s) are more than {REVIEW_GAP:.0%} apart; at-risk materials first." if gap else f"SAP and the count agree within {REVIEW_GAP:.0%} for every material.")),
+        ('Confirm the count, or post the missing GR / issue in SAP.' if gap else ''),
         ([g_[2] for g_ in gap]),'amber' if gap else 'ok')
     # ---------- Supply chain manager: is supply recovering?
     none_=[r for r in crit_rm if not (r.get('tr_tot') or 0)]
     add('scm','Which critical raw materials have nothing on the way?',
-        (f"{len(none_)} critical raw material(s) have no PPC In_Transit shipment:" if none_ else 'None: every critical raw material has a shipment in PPC In_Transit.'),
+        (f"Nothing on the way for {_pl(len(none_),'critical raw material')}" if none_ else 'Every critical raw material has a shipment on the way'),
+        ("No PPC In_Transit shipment; the PO / PR ETA is shown where there is one." if none_ else 'Every critical raw material has a shipment in PPC In_Transit.'),
+        ('Place the PR / PO now and book the fastest mode.' if none_ else ''),
         ([_rv_it(r,f"{nm(r)}: {arr(r) or 'no PO / PR ETA either - a PR is needed'}") for r in none_]),'red' if none_ else 'ok')
     late=[]
     for r in crit_rm:
@@ -1714,14 +1747,18 @@ def review_panel_html(rows, d0, out_dir):
             late.append((r,(pd.Timestamp(r['nx'][0]).normalize()-fd(r)).days))
     late.sort(key=lambda x_:-x_[1])
     add('scm','Which shipments arrive after the stock-out and need expediting?',
-        (f"{len(late)} critical raw material(s): the next arrival comes after the first stock-zero day:" if late else 'None: where something is in transit, the next arrival comes before the stock-out.'),
+        (f"Too late: {_pl(len(late),'critical raw material')} {'lands' if len(late)==1 else 'land'} after the stock-out - up to {late[0][1]} days" if late else 'Every next arrival lands before the stock-out'),
+        ("The next arrival comes after the first stock-zero day; longest gap first." if late else 'Where something is in transit, the next arrival comes before the stock-out.'),
+        ('Expedite: air freight, an earlier vessel or a split shipment.' if late else ''),
         ([_rv_it(r,f"{nm(r)}: stock zero {D(fd(r))}, next arrival {D(r['nx'][0])} = {d_} day(s) late") for r,d_ in late]),'red' if late else 'ok')
     od=[r for r in rm_ if isinstance(r.get('ovd'),(int,float)) and r['ovd']>0]
     def pg(r):
         try: return pending_grn_qty([r['code']],r.get('where'))
         except Exception: return '-'
     add('scm','Which arrivals are overdue or waiting for GR?',
-        (f"{len(od)} raw material(s) have PPC In_Transit quantity with a passed arrival date, not yet in SAP stock:" if od else 'None: no arrival date has passed without stock.'),
+        (f"Arrivals overdue for {_pl(len(od),'raw material')} - not yet in SAP stock" if od else 'No arrival is overdue'),
+        ("PPC In_Transit quantity with a passed arrival date, not yet in SAP stock; Pending GRN shown." if od else 'No arrival date has passed without stock.'),
+        ('The warehouse posts the GR; logistics confirms where the rest is.' if od else ''),
         ([_rv_it(r,f"{nm(r)}: {r['ovd']:,.0f} {r.get('uom') or ''} overdue; Pending GRN {pg(r) if pg(r)!='-' else 'none'}") for r in od]),'amber' if od else 'ok')
     RK=_review_risks(rm_,t0,D,nm,fd,per,arr)
     # ---------- tab (user 29-Nov-2026 "Review in 5_Web is difficult to read": 'At a glance' list on top, one folding card per question
@@ -1748,32 +1785,38 @@ def review_panel_html(rows, d0, out_dir):
         return (f"<div class='it{' sbl' if sb_ else ''}'>"+(f"<div class=nm>{E(nm_)}{fh}</div>" if nm_ else (f"<div class=nm>{fh}</div>" if fh else ''))
                 +''.join(f"<div class=dl>{chips(p_)}</div>" for p_ in parts)+"</div>")
     cards=[]; TOC=[]
-    def qa(kick,q,lead,items,tag,anc=None,sec=None):
+    def qa(kick,q,lead,items,tag,anc=None,sec=None,hl='',ask='',ql=''):
+        # news style (user 29-Nov-2026 "journalistic, for the weekly S&OP meeting"): headline = the finding, then the question asked,
+        # why it matters, and the decision needed; the detail lines below are unchanged
         c_,t_=CL[tag]; n_=len(items)
-        if anc: TOC.append((sec,anc,q,tag,n_))
+        if anc: TOC.append((sec,anc,hl or q,tag,n_))
         li=''.join(line(x_) for x_ in items)
         return (f"<details class='qa {tag}'"+(f" id={anc}" if anc else '')+(' open' if tag=='red' or not anc else '')
                 +f"><summary><div class=kk><i style='background:{c_}'>{t_}</i>{kick}"+(f"<b class=n>{n_} item{'s' if n_!=1 else ''}</b>" if n_ else '')
-                +f"</div><p class=q>{E(q)}</p></summary><p class=a>{lead}</p>"+(f"<div class=its>{li}</div>" if li else '')+"</details>")
+                +f"</div><p class=q>{E(hl or q)}</p>"+(f"<p class=qn>{ql}{E(q)}</p>" if hl else '')+f"</summary><p class=a>{lead}</p>"
+                +(f"<p class=ask><b>Decision needed</b>{E(ask)}</p>" if ask else '')+(f"<div class=its>{li}</div>" if li else '')+"</details>")
     k_n=0
     for sec_,blk_ in RK:
         cards.append(f"<h2>{E(sec_[0])}</h2><p class=sfx>{E(sec_[1])}</p>")
-        for q,lead,items,tag in blk_:
-            k_n+=1; cards.append(qa('',q,E(lead),items,tag,f"rvq{k_n}",E(sec_[0])))
+        for q,hl,lead,ask,items,tag in blk_:
+            k_n+=1; cards.append(qa('',q,E(lead),items,tag,f"rvq{k_n}",E(sec_[0]),hl,ask))
     for k_,t1,t2 in RN:
         cards.append(f"<h2>{t1}</h2><p class=sfx>{t2}</p>")
-        for i_,(q,lead,items,tag) in enumerate(QA[k_],1):
-            k_n+=1; cards.append(qa(f"Q{i_}",q,'<span class=pl>Planner</span>'+E(lead),items,tag,f"rvq{k_n}",t1))
+        for i_,(q,hl,lead,ask,items,tag) in enumerate(QA[k_],1):
+            k_n+=1; cards.append(qa(f"Q{i_}",q,E(lead),items,tag,f"rvq{k_n}",t1,hl,ask,'<span class=pl>Asked</span>'))
     nr={t_:sum(1 for x_ in TOC if x_[3]==t_) for t_ in CL}
     gl=[]; ls_=None
     for sec,anc,q,tag,n_ in TOC:
         if sec!=ls_: gl.append(f"<div class=gs>{sec}</div>"); ls_=sec
         gl.append(f"<a class=gr href='#{anc}' onclick=\"var d=document.getElementById('{anc}');if(d)d.open=true\"><i style='background:{CL[tag][0]}'></i><span>{E(q)}</span><b>{n_ or ''}</b></a>")
-    body=[f"<p class=lede>Three managers check {E(os.path.basename(st_path))} with 3 questions each; the planner answers from the same numbers "
-          f"(BOM Material Dashboard - Weekly + RM Issues). Base date {t0:%d-%b-%Y}.</p>"
+    top=next((x_ for x_ in TOC if x_[3]=='red' and x_[0] in (t1 for _,t1,_ in RN)),None) or next((x_ for x_ in TOC if x_[3]=='red'),None)
+    body=[f"<p class=kick>S&amp;OP brief · stock as of {t0:%d %b %Y}</p>"
+          +(f"<p class=tops><a href='#{top[1]}' onclick=\"var d=document.getElementById('{top[1]}');if(d)d.open=true\">{E(top[2])}</a></p>" if top else '<p class=tops>No raw material threatens the plan today</p>')
+          +f"<p class=lede>{_pl(nr['red'],'issue needs','issues need')} a decision, {nr['amber']} to watch, {nr['ok']} under control. "
+          f"Every number is from {E(os.path.basename(st_path))} (BOM Material Dashboard - Weekly + RM Issues); each manager's 3 questions sit under the headline.</p>"
           f"<p class=lg><i style='background:{CL['red'][0]}'></i>At risk {nr['red']}<i style='background:{CL['amber'][0]}'></i>Watch {nr['amber']}"
-          f"<i style='background:{CL['ok'][0]}'></i>OK {nr['ok']}<span>Red cards are open; tap any card to open or close it.</span></p>"
-          f"<div class=gl><h3>At a glance</h3>{''.join(gl)}</div>"]+cards
+          f"<i style='background:{CL['ok'][0]}'></i>OK {nr['ok']}<span>Red stories are open; tap any headline to open or close it.</span></p>"
+          f"<div class=gl><h3>Headlines</h3>{''.join(gl)}</div>"]+cards
     PM={}                                                              # material page: each line goes to its own material(s)
     def put(kick,q,items,tag,xp=()):
         atr_=tag=='red' and any('AT RISK' in x_ for x_ in items)       # block red because of AT RISK lines -> a line without it = Watch
@@ -1783,8 +1826,8 @@ def review_panel_html(rows, d0, out_dir):
                 sb_=bool(r_.get('subcov')) and str(r_['subcov']) in str(x_)
                 PM.setdefault(id(r_),[]).append(qa(kick,q,line(x_,sb_),[],t_))
     for sec_,blk_ in RK:
-        for q,lead,items,tag in blk_: put(E(sec_[0]),q,items,tag)
+        for q,hl,lead,ask,items,tag in blk_: put(E(sec_[0]),q,items,tag)
     for k_,t1,t2 in RN:
-        for i_,(q,lead,items,tag) in enumerate(QA[k_],1): put(f"{t1} · Q{i_}",q,items,tag,XP.get((k_,i_),()))
+        for i_,(q,hl,lead,ask,items,tag) in enumerate(QA[k_],1): put(f"{t1} · Q{i_}",q,items,tag,XP.get((k_,i_),()))
     print(f"  5_Web Review tab: 3 questions each for S&OP, Production, Supply chain (on {os.path.basename(st_path)}); material pages with a Review line: {len(PM)}",flush=True)
     return '\n'.join(body),PM
