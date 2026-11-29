@@ -409,6 +409,28 @@ sheet unit, e.g. 'DRUM(270KG/DRUM)' -> KG; deliveries by Shipper; used by `_wsa_
 not known = main supplier used) and 'UNIT ? - no conversion, left out of the numbers' (High). Proof 26-Nov-2026: count 62.52 DR x 270 + 24 DR x 250 =
 22,880 KG; stock rolled forward 18,036 KG (was 68.58 DR); in transit 1,820 DR = 491,400 KG; labels SAP 7 / 65 BOX = 7,000 / 65,000 PC; check_align PASS.
 
+## 5_Web Reports (user 29-Nov-2026: "I want 5_Web also has 1_MRP 2_WSA 3_Inbound and 4_Status inside. Learn the economics app design to apply same" + 2 app screenshots: home feed, Menu)
+- **Data** = `web_reports(files)` (src/09), called in step 2 of `src/15` right before `write_material_daily_update(..., reports=)`, on the FINISHED files (after
+  `finalize_sheet_names`): 1_MRP, 2_WSA (only this run's aligned file = `SRC` named 2_WSA_*), 3_Inbound, 4_Status. Every VISIBLE sheet (hidden sheets are
+  left out, as in Excel). One JSON per file, gzip + base64 in `<script type="application/octet-stream" id="rzN">`; the page unpacks it (`DecompressionStream`)
+  only when the report is opened (page 0.54 -> 1.37 MB on 29-Nov-2026 data; 0.8 MB of it packed sheets).
+- **Values** = as stored in the file (`_xl_read`: read-only, data_only; text as Excel shows it from the number format, `_xl_cell_text`). A formula with NO stored
+  value (1_MRP ALERT (formulas) / Calc / Plan / Arrival lines, 3_Inbound Summary / Inbound / By Week, 2_WSA Status column) = the value Excel (Windows,
+  pywin32) or LibreOffice calculates on a COPY (`_xl_recalc_start` = one process per file in parallel, started before the files are read; `_xl_recalc_done`
+  waits at most `WEB_RECALC_TIMEOUT` = 180 s, DEFAULT; `_xl_fill` fills only the empty cells). Neither installed / timed out = the cell shows 'ƒx' + a line
+  'N formula cells show ƒx: open the file in Excel'. Proven 29-Nov-2026: LibreOffice = every stored value of 1_MRP + 3_Inbound (0 of 285k cells differ);
+  2_WSA differs only on the Dashboard TODAY() dates, which keep their stored value. Outputs are never opened for writing. ~24 s of the run (LibreOffice here).
+- **Look** (presentation only): cell fill / font colour / bold from styles.xml (`_xl_styles`, the fast read-only load skips them); header row = the row with
+  the most text cells in the first 12 (>= 20 % of the columns; else column letters A, B, ... e.g. 1_MRP Check, 3_Inbound Summary); the text-only row above it =
+  red group labels (band); rows above = info lines (first = standfirst, rest folded 'More about this sheet'); numeric columns right-aligned; the
+  material-name column (first 4 columns) or the first column is pinned; Excel row numbers on the left; hidden rows / columns (4_Status filter < 22 days,
+  collapsed groups) hidden like Excel, switch 'Show hidden (N rows, M columns)'; 200 rows, then 'Show 500 more'; 'Search this sheet' filters rows.
+- **Navigation** (Economist app): masthead ☰ = Menu screen (round back button, bold 'Menu', blue 'Today' pill, rounded search 'Search a report, sheet or
+  material', sections with a black rule + bold heading: Reports (icon tiles + chevrons), Material Daily Update (the existing tabs), Materials (search
+  hits -> material page), one list of sheets per report); bottom bar 6th item 'Reports' = feed of article cards (coloured picture block with the file
+  number, red kicker, serif headline, sheet list, meta line); a report = its sheets as the top section tabs (red underline) + report switcher
+  1_MRP / 2_WSA / 3_Inbound / 4_Status + red kicker 'sheet N of M' + serif sheet headline. Existing tabs, data block and Review unchanged (proven: rows / Review identical).
+
 ## 5_Web back-to-top button (user 29-Nov-2026: "I want a button to scroll up to the top")
 Round red '↑' (`#top`, src/09 page template), right side above the bottom icon bar, z-index above the material page. Shows after ~0.8 screen of scrolling of the page or of the open material page (`#ov`, own scroll); tap = smooth scroll of that view to the top. Every tab. Presentation only.
 

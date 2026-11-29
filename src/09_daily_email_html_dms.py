@@ -266,7 +266,235 @@ def next_arrival_text(r, d0=None):
        when nothing is in transit), its lines joined with ' | ' exactly as the sheet column shows them. Nothing on the way -> 'next: none'."""
     t=ata_show(r.get('ata'),[r.get('code')],r.get('need'))
     return 'next: '+(' | '.join(x.strip() for x in str(t).split('\n') if x.strip()) if t else 'none')
-def write_material_daily_update(rows, d0, out_dir):
+# ===================== 5_Web 'Reports' (user 29-Nov-2026: "I want 5_Web also has 1_MRP 2_WSA 3_Inbound and 4_Status inside") =====================
+WEB_RPT_KINDS=('mrp','wsa','inb','dms')          # the four Excel outputs shown inside 5_Web, menu order
+WEB_RPT_TITLE={'mrp':'Material requirements plan','wsa':'WSA daily raw-material plan','inb':'Inbound shipments','dms':'Weekly material status'}
+WEB_RECALC_TIMEOUT=180   # seconds for Excel / LibreOffice to calculate a COPY of a file whose formulas have no stored value (DEFAULT)
+def _xl_recalc_start(paths):
+    """Start calculating a COPY of each file whose formulas were written by Python (no stored value), one process per file in parallel:
+       Excel (Windows, pywin32) first, else LibreOffice. Returns a job for `_xl_recalc_done`; the outputs are never opened for writing."""
+    import tempfile, shutil as _sh, subprocess as _sp
+    job=dict(td=None,procs=[],out={},how=None,t0=time.time())
+    if not paths: return job
+    td=job['td']=tempfile.mkdtemp(prefix='web_recalc_')
+    so_=_sh.which('soffice') or _sh.which('libreoffice') or next((x_ for x_ in (r'C:\Program Files\LibreOffice\program\soffice.exe',r'C:\Program Files (x86)\LibreOffice\program\soffice.exe') if os.path.exists(x_)),None)
+    xl_=None
+    if os.name=='nt':
+        try:
+            import importlib.util as _iu
+            if _iu.find_spec('win32com'): xl_=r"""import sys, win32com.client as w
+xl=w.DispatchEx('Excel.Application'); xl.Visible=False; xl.DisplayAlerts=False
+try:
+    b=xl.Workbooks.Open(sys.argv[1],0,True); xl.CalculateFull(); b.SaveAs(sys.argv[2],51); b.Close(False)
+finally: xl.Quit()"""
+        except Exception as _e_: _swallow(0,_e_)
+    if not xl_ and not so_: return job
+    job['how']='Excel' if xl_ else 'LibreOffice'
+    for i_,p_ in enumerate(paths):
+        d_=os.path.join(td,str(i_)); os.makedirs(d_,exist_ok=True)
+        c_=os.path.join(d_,'in',os.path.basename(p_)); os.makedirs(os.path.dirname(c_),exist_ok=True); _sh.copy2(p_,c_)
+        o_=os.path.join(d_,os.path.basename(p_))
+        try:
+            if xl_: cmd=[sys.executable,'-c',xl_,c_,o_]
+            else: cmd=[so_,'-env:UserInstallation='+('file:///'+os.path.join(d_,'profile').replace('\\','/').lstrip('/')),'--headless','--calc','--convert-to','xlsx','--outdir',d_,c_]
+            job['procs'].append((p_,o_,_sp.Popen(cmd,stdout=_sp.DEVNULL,stderr=_sp.DEVNULL)))
+        except Exception as ex_: print(f"  5_Web Reports: {job['how']} could not start ({type(ex_).__name__}) - formula cells of {os.path.basename(p_)} show 'fx'",flush=True)
+    return job
+def _xl_recalc_done(job):
+    """Wait for the copies (at most WEB_RECALC_TIMEOUT from the start; a process still running is stopped) -> {original path: calculated copy}."""
+    for p_,o_,pr_ in job['procs']:
+        try: pr_.wait(timeout=max(1,WEB_RECALC_TIMEOUT-(time.time()-job['t0'])))
+        except Exception:
+            try: pr_.kill()
+            except Exception as _e_: _swallow(0,_e_)
+            print(f"  5_Web Reports: {job['how']} took longer than {WEB_RECALC_TIMEOUT} s on {os.path.basename(p_)} - its formula cells show 'fx'",flush=True)
+        if os.path.exists(o_): job['out'][p_]=o_
+    if job['out']: print(f"  5_Web Reports: formula values calculated by {job['how']} on a copy of {', '.join(os.path.basename(p_) for p_ in job['out'])} ({time.time()-job['t0']:.0f} s)",flush=True)
+    return job['out']
+def _xl_cell_text(v, fmt):
+    """The cell as Excel shows it (number format: decimals, thousands, %; dates dd-Mon-yy) - text only, no calculation."""
+    if v is None: return ''
+    if isinstance(v,bool): return 'TRUE' if v else 'FALSE'
+    if isinstance(v,dt.datetime): return f'{v:%d-%b-%y %H:%M}' if (v.hour or v.minute) else f'{v:%d-%b-%y}'
+    if isinstance(v,dt.date): return f'{v:%d-%b-%y}'
+    if isinstance(v,dt.time): return f'{v:%H:%M}'
+    if isinstance(v,(int,float)):
+        if isinstance(v,float) and (v!=v or v in (float('inf'),float('-inf'))): return str(v)
+        sec=str(fmt or 'General').split(';')[0]
+        sec_=re.sub(r'"[^"]*"|\[[^\]]*\]|\\.','',sec)
+        m_=re.search(r'\.([0#]+)',sec_); dec=len(m_.group(1)) if m_ else (0 if re.search('[0#]',sec_) else None)
+        if '%' in sec_: return f'{v*100:.{dec or 0}f}%'
+        if dec is None:
+            return f'{int(v)}' if float(v).is_integer() and abs(v)<1e15 else f'{v:.2f}'.rstrip('0').rstrip('.')
+        return f'{v:{"," if "," in sec_ else ""}.{dec}f}'
+    return str(v).strip()
+def _xl_styles(z):
+    """fillId -> background hex, fontId -> (font colour hex, bold) from styles.xml (the script's fast read-only load skips them)."""
+    import xml.etree.ElementTree as _ET
+    ns='{http://schemas.openxmlformats.org/spreadsheetml/2006/main}'
+    try: root=_ET.fromstring(z.read('xl/styles.xml'))
+    except Exception: return [],[]
+    def rgb(el):
+        v=el.get('rgb') if el is not None else None
+        return v[-6:].upper() if v and len(v)>=6 else None
+    fills=[]
+    for f_ in (root.find(ns+'fills') or []):
+        pf=f_.find(ns+'patternFill'); fills.append(rgb(pf.find(ns+'fgColor')) if pf is not None and pf.get('patternType')=='solid' else None)
+    fonts=[]
+    for f_ in (root.find(ns+'fonts') or []):
+        b_=f_.find(ns+'b'); fonts.append((rgb(f_.find(ns+'color')),b_ is not None and b_.get('val','1') not in ('0','false')))
+    return fills,fonts
+def _xl_hidden(z, part):
+    """Hidden columns (1-based set) and hidden rows of one sheet, from its XML (what Excel does not show is not shown on the web either)."""
+    try: x_=z.read(part)
+    except Exception: return set(),set()
+    hc=set()
+    for a_ in re.findall(rb'<col\b([^>]*)/?>',x_):
+        if re.search(rb'\bhidden="(1|true)"',a_):
+            lo=re.search(rb'\bmin="(\d+)"',a_); hi=re.search(rb'\bmax="(\d+)"',a_)
+            if lo and hi: hc.update(range(int(lo.group(1)),min(int(hi.group(1)),16384)+1))
+    hr=set()
+    for a_ in re.findall(rb'<row\b([^>]*)>',x_):
+        if re.search(rb'\bhidden="(1|true)"',a_):
+            r_=re.search(rb'\br="(\d+)"',a_)
+            if r_: hr.add(int(r_.group(1)))
+    return hc,hr
+def _xl_read(path):
+    """Every VISIBLE sheet of one output as the web table data: header row found by the most text cells in the first 12 rows, the row
+       above it = group band (red labels), rows above that = info lines; cell text as Excel shows it, cell fill / font colour / bold kept.
+       A formula with no stored value = 'fx' until `_xl_fill` puts in the value of the calculated copy. Presentation only."""
+    import zipfile as _zp
+    with warnings.catch_warnings():
+        warnings.simplefilter('ignore')
+        wv=load_workbook(path,read_only=True,data_only=True); wf=load_workbook(path,read_only=True)
+    z=_zp.ZipFile(path); fills,fonts=_xl_styles(z); xfs=getattr(wv,'_cell_styles',None) or []
+    pal={}; out=[]
+    try:
+        for ws in wv.worksheets:
+            if getattr(ws,'sheet_state','visible')!='visible': continue
+            hc,hrow=_xl_hidden(z,getattr(ws,'_worksheet_path',''))
+            fr=wf[ws.title].iter_rows(values_only=True)
+            raw=[]; fx=[]
+            for i_,row in enumerate(ws.iter_rows(),1):
+                f_=next(fr,()) or ()
+                cells=[]
+                for j_,c in enumerate(row):
+                    v=c.value; isf=False
+                    if v is None and j_<len(f_) and isinstance(f_[j_],str) and f_[j_].startswith('='): v='\u0192x'; isf=True
+                    if v is None or v=='': cells.append(None); continue
+                    t=_xl_cell_text(v,getattr(c,'number_format',None)); si=0
+                    try:
+                        xf=xfs[c._style_id] if getattr(c,'_style_id',None) is not None else None
+                        if xf is not None:
+                            bg=fills[xf.fillId] if xf.fillId<len(fills) else None; fc,b=fonts[xf.fontId] if xf.fontId<len(fonts) else (None,False)
+                            key=(bg if bg!='FFFFFF' else None,fc if fc!='000000' else None,bool(b))
+                            if key!=(None,None,False): si=pal.setdefault(key,len(pal)+1)
+                    except Exception: si=0
+                    cells.append([t,si,isinstance(v,(int,float)) and not isinstance(v,bool),getattr(c,'number_format',None)])
+                    if isf: fx.append((i_,j_,cells[-1]))
+                raw.append((i_,cells))
+            out.append(dict(n=ws.title,raw=raw,fx=fx,hc=hc,hrow=hrow))
+    finally:
+        for w_ in (wv,wf):
+            try: w_.close()
+            except Exception as _e_: _swallow(0,_e_)
+        z.close()
+    return out,pal
+def _xl_fill(read, alt):
+    """Formula cells with no stored value <- the value of the calculated copy (same sheet, row, column); the rest keep 'fx'."""
+    if not alt: return
+    with warnings.catch_warnings():
+        warnings.simplefilter('ignore')
+        wa=load_workbook(alt,read_only=True,data_only=True)
+    try:
+        for sh in read:
+            if not sh['fx'] or sh['n'] not in wa.sheetnames: continue
+            want={}
+            for i_,j_,c_ in sh['fx']: want.setdefault(i_,[]).append((j_,c_))
+            for i_,row in enumerate(wa[sh['n']].iter_rows(max_row=max(want),values_only=True),1):
+                for j_,c_ in want.get(i_,()):
+                    v=row[j_] if j_<len(row) else None
+                    if v is None or v=='': c_[0]=''
+                    else: c_[0]=_xl_cell_text(v,c_[3]); c_[2]=isinstance(v,(int,float)) and not isinstance(v,bool)
+            sh['fx']=[x_ for x_ in sh['fx'] if x_[2][0]=='\u0192x']
+    finally:
+        try: wa.close()
+        except Exception as _e_: _swallow(0,_e_)
+def _xl_sheets(read, pal):
+    """The read sheets -> web table data (header row, band, info lines, rows; hidden rows / columns flagged)."""
+    sheets=[]; nfx=0
+    for sh in read:
+        raw=[(i_,[None if (x_ is None or x_[0]=='') else x_ for x_ in cs]) for i_,cs in sh['raw']]
+        raw=[(i_,cs) for i_,cs in raw if any(x_ is not None for x_ in cs)]
+        hc,hrow,fx=sh['hc'],sh['hrow'],len(sh['fx']); nfx+=fx
+        if not raw: sheets.append(dict(n=sh['n'],h=[],hn=0,g=None,inf=[],r=[],na=[],nc=0,hx=[],nhr=0,fx=fx)); continue
+        keep=list(range(max(max((j_ for j_,x_ in enumerate(cs) if x_ is not None),default=-1) for _,cs in raw)+1))
+        vis=[j_ for j_ in keep if (j_+1) not in hc] or keep
+        txt=lambda cs:[cs[j_][0] if j_<len(cs) and cs[j_] is not None else '' for j_ in keep]
+        best=-1; hix=-1
+        for k_,(rn_,cs) in enumerate(raw[:12]):
+            if rn_ in hrow: continue
+            ns_=sum(1 for j_ in vis if j_<len(cs) and cs[j_] is not None and not cs[j_][2])
+            if ns_>=2 and ns_>best: best=ns_; hix=k_
+        if hix>=0 and len(vis)>1 and best<max(2,0.2*len(vis)) and len(raw)>3: hix=-1
+        band=None; inf=[]
+        if hix>0:
+            b_=raw[hix-1][1]; nb=sum(1 for j_ in vis if j_<len(b_) and b_[j_] is not None)
+            pre=raw[:hix]
+            if nb>=3 and not any(b_[j_][2] for j_ in vis if j_<len(b_) and b_[j_] is not None): band=txt(b_); pre=raw[:hix-1]   # band = text labels only (a totals row stays an info line)
+            inf=[' \u00b7 '.join(x_ for x_ in txt(cs) if x_) for rn_,cs in pre if rn_ not in hrow]
+        body=raw[hix+1:] if hix>=0 else raw
+        na=[]
+        for j_ in keep:
+            nn=sum(1 for _,cs in body if j_<len(cs) and cs[j_] is not None and cs[j_][2]); ne=sum(1 for _,cs in body if j_<len(cs) and cs[j_] is not None)
+            if ne and nn>=0.6*ne: na.append(j_)
+        def enc(cs):
+            o=[]
+            for j_ in keep:
+                x_=cs[j_] if j_<len(cs) else None
+                o.append('' if x_ is None else (x_[0] if not x_[1] else [x_[0],x_[1]]))
+            while o and o[-1]=='': o.pop()
+            return o
+        sheets.append(dict(n=sh['n'],h=txt(raw[hix][1]) if hix>=0 else [],hn=raw[hix][0] if hix>=0 else 0,g=band,inf=[x_ for x_ in inf if x_],
+                           r=[[(-rn if rn in hrow else rn)]+enc(cs) for rn,cs in body],na=na,nc=len(keep),hx=[j_ for j_ in keep if (j_+1) in hc],
+                           nhr=sum(1 for rn,_ in body if rn in hrow),fx=fx))
+    P=[None]*(len(pal)+1)
+    for (bg,fc,b),i_ in pal.items(): P[i_]=[bg or '',fc or '',1 if b else 0]
+    return sheets,P,nfx
+def web_reports(files):
+    """[(kind, path)] of the finished Excel outputs -> the 5_Web 'Reports' data: one entry per file = name, title, file, sheet names
+       (menu) and the gzip + base64 table data, opened by the page only when the report is tapped. Values as stored in the file; a formula
+       with no stored value (1_MRP / 3_Inbound formula sheets written by Python) = the value Excel / LibreOffice calculates on a COPY.
+       Presentation only: nothing is calculated here and no output file is changed."""
+    import gzip as _gz, base64 as _b64, json as _j, shutil as _sh
+    files=[(k_,p_) for k_,p_ in files if p_ and os.path.exists(p_)]
+    if not files: return []
+    import zipfile as _zp
+    t0_=time.time(); res=[]; need=[]
+    for k_,p_ in files:
+        try:
+            with _zp.ZipFile(p_) as z_:
+                if any(b'</f><v></v>' in z_.read(n_) for n_ in z_.namelist() if n_.startswith('xl/worksheets/sheet')): need.append(p_)
+        except Exception as _e_: _swallow(0,_e_)
+    job=_xl_recalc_start(need)                 # Excel / LibreOffice works on copies while the files are read
+    try:
+        reads={}
+        for k_,p_ in files:
+            try: reads[p_]=_xl_read(p_)
+            except Exception as ex_: print(f'NOTE: 5_Web Reports: {os.path.basename(p_)} not read ({type(ex_).__name__}: {ex_})',flush=True)
+        alt=_xl_recalc_done(job)
+        for k_,p_ in files:
+            if p_ not in reads: continue
+            try: _xl_fill(reads[p_][0],alt.get(p_)); sh,P,nfx=_xl_sheets(*reads[p_])
+            except Exception as ex_: print(f'NOTE: 5_Web Reports: {os.path.basename(p_)} not read ({type(ex_).__name__}: {ex_})',flush=True); continue
+            z_=_b64.b64encode(_gz.compress(_j.dumps(dict(s=sh,p=P),separators=(',',':'),ensure_ascii=False).encode('utf-8'),6)).decode('ascii')
+            res.append(dict(k=k_,n=OUT_NAME[k_],t=WEB_RPT_TITLE.get(k_,''),f=os.path.basename(p_),ns=[s_['n'] for s_ in sh],nr=[len(s_['r']) for s_ in sh],fx=nfx,z=z_))
+    finally:
+        if job.get('td'): _sh.rmtree(job['td'],ignore_errors=True)
+    print(f"  5_Web Reports: {', '.join(x_['n']+' ('+str(len(x_['ns']))+' sheets)' for x_ in res)} inside the page, {sum(len(x_['z']) for x_ in res)/1e6:.1f} MB packed, {time.time()-t0_:.0f} s"
+          +(''.join(f"; NOTE: {x_['n']} {x_['fx']} formula cells show 'fx' (no Excel / LibreOffice to calculate them)" for x_ in res if x_['fx'])),flush=True)
+    return res
+def write_material_daily_update(rows, d0, out_dir, reports=None):
     """5_Web_<date>.html (user, 22-Nov-2026: "new dashboard inspired by OneFootball match page", then 4 screenshots of the app): FOURTH web
        page, one material = one 'match'. Match list (cards) -> tap = match screen like the app: dark scoreboard header (Days of cover (stock only) vs Inv. Days
        + 21 d arrivals, status = ALERT class, 'goals' = PPC arrivals, 'red cards' = stock-out periods), pill tabs Overview / Ticker / Stats /
@@ -355,7 +583,9 @@ def write_material_daily_update(rows, d0, out_dir):
     try: rv_,rvm_=review_panel_html(rows,d0,out_dir)                  # 'Review' tab = the old 8_Review page (user 29-Nov-2026)
     except Exception as ex_: rv_,rvm_='<p class="lede">Review not built - see 7_Summary.</p>',None; print(f'NOTE: 5_Web Review tab not built ({type(ex_).__name__}: {ex_})')
     for x_,r in zip(data,srt): x_['rv']=None if rvm_ is None else rvm_.get(id(r),[])     # material page 'Review' pill = this material's Review lines (user 29-Nov-2026)
-    js_data=_j.dumps(dict(meta=meta,rows=data)).replace('</','<\\/')
+    rp_=reports or []                                                # 1_MRP / 2_WSA / 3_Inbound / 4_Status inside the page (user 29-Nov-2026), `web_reports`
+    js_data=_j.dumps(dict(meta=meta,rows=data,rp=[{k_:v_ for k_,v_ in x_.items() if k_!='z'} for x_ in rp_])).replace('</','<\\/')
+    rz_=''.join(f'<script type="application/octet-stream" id="rz{i_}">{x_["z"]}</script>' for i_,x_ in enumerate(rp_))
     page=r"""<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Material Daily Update</title><style>
 @import url("https://fonts.googleapis.com/css2?family=Source+Serif+4:opsz,wght@8..60,400;8..60,600;8..60,700&family=Inter:wght@400;500;600;700&display=swap");
@@ -412,17 +642,36 @@ table{width:100%;border-collapse:collapse}th{font-weight:400;color:var(--mu);fon
 .cl{display:flex;gap:10px;flex-wrap:wrap;font-size:12px;color:var(--mu);margin:4px 0 12px}.cl i{display:inline-block;width:12px;height:12px;border-radius:4px;vertical-align:-2px;margin-right:4px}
 .dl .ev{cursor:pointer}.ico.po{background:#6a4fc7!important;color:#fff!important;font-size:11px;font-weight:700}.ico.pr{background:#9aa3ae!important;color:#fff!important;font-size:11px;font-weight:700}.ppx{color:#6a4fc7}.ico.sbt{background:#3b7dd8!important;color:#fff!important}.ico.trg.sbt u{border-bottom-color:#fff!important}
 .dch .lg,.dtb h4{margin:0}.dtb{margin-top:8px}.dch{margin-top:0}
+.hb{grid-column:1;justify-self:start;width:40px;height:40px;border:0;background:none;padding:4px;cursor:pointer;color:var(--tx)}.hb svg,.chv,.mt2 svg{fill:none;stroke:currentColor;stroke-linecap:round;stroke-linejoin:round}.hb svg{width:30px;height:30px;stroke-width:2}
+.mn{position:fixed;inset:0;background:#fff;z-index:40;overflow-y:auto;display:none}.mn.on{display:block}.mnw{max-width:680px;margin:0 auto;padding:14px 16px 60px}
+.mnh{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;margin-bottom:16px}.mnh b{grid-column:2;font:700 25px Inter,"Segoe UI",sans-serif}.mnh .cb{grid-column:1;grid-row:1;justify-self:start;width:50px;height:50px;font-size:30px;line-height:1;box-shadow:0 1px 8px rgba(0,0,0,.1)}.mnp{grid-column:3;justify-self:end;border:1px solid var(--line);background:#fff;border-radius:999px;padding:10px 20px;font:600 17px Inter,"Segoe UI",sans-serif;color:#2e45b8;box-shadow:0 1px 8px rgba(0,0,0,.1);cursor:pointer}
+#mq{width:100%;font:inherit;font-size:18px;padding:13px 16px 13px 48px;border-radius:999px;border:1px solid var(--line);background:#fff url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%230d0d0d' stroke-width='2' stroke-linecap='round'%3E%3Ccircle cx='10.5' cy='10.5' r='6.5'/%3E%3Cpath d='M15.5 15.5L21 21'/%3E%3C/svg%3E") 16px center/22px no-repeat;box-shadow:0 1px 8px rgba(0,0,0,.07);outline:none}#mq::placeholder{color:#8a8a8a}
+#mnl h3{font:700 22px Inter,"Segoe UI",sans-serif;margin:30px 0 0;padding:15px 0 13px;border-top:1.5px solid var(--tx);border-bottom:1px solid var(--line)}
+.mr{display:flex;align-items:center;gap:16px;padding:15px 0;border-bottom:1px solid var(--line);cursor:pointer;font-size:19px;line-height:1.25}.mr:active{background:var(--c2)}.mr .mx{flex:1;min-width:0;overflow-wrap:anywhere}.mr small{display:block;color:var(--mu);font-size:13.5px;margin-top:2px}.chv{flex:none;width:24px;height:24px;stroke:#5c5c5c;stroke-width:1.8}
+.mt2{width:46px;height:46px;border-radius:6px;background:#f0f0f0;display:flex;align-items:center;justify-content:center;flex:none}.mt2 svg{width:28px;height:28px;stroke:var(--tx);stroke-width:1.6}.mt2 svg .rd{stroke:var(--red)}
+.rpc{border-bottom:1px solid var(--line);padding:18px 0 16px;cursor:pointer}.rpc:active{background:var(--c2)}.rpi{height:150px;display:flex;align-items:center;justify-content:center;gap:20px;margin-bottom:14px;overflow:hidden}.rpi span{font:700 104px/1 var(--sf);color:var(--tx)}.rpi svg{width:96px;height:96px;fill:none;stroke:var(--tx);stroke-width:1.1}.rpi svg .rd{stroke:var(--red);stroke-width:2.2}
+.rpi-mrp{background:#f6dcd8}.rpi-wsa{background:#dbe5ee}.rpi-inb{background:#e0ead9}.rpi-dms{background:#f0e5d2}.sf3{color:var(--mu);font:17px/1.35 var(--sf);margin:6px 0 10px}.rpmeta{display:flex;justify-content:space-between;align-items:center;gap:10px;color:var(--mu);font-size:15px;flex-wrap:wrap}
+.rpsw{display:flex;gap:20px;margin:16px 0 6px;overflow-x:auto;scrollbar-width:none}.rpsw button{flex:none;border:0;background:none;padding:2px 0 3px;font:700 13px Inter,"Segoe UI",sans-serif;letter-spacing:.02em;color:var(--mu);border-bottom:2px solid transparent;cursor:pointer}.rpsw button.on{color:var(--red);border-bottom-color:var(--red)}
+#rph .hl{font-size:clamp(27px,7vw,36px);margin:2px 0 8px}#rph .sf{font-size:16.5px;color:var(--mu);margin:0 0 10px}.sw{display:inline-flex;gap:6px;align-items:center;color:var(--tx);cursor:pointer}.sw input{width:17px;height:17px;accent-color:var(--red)}
+.rpt{--w:min(calc(100vw - 32px),1600px);width:var(--w);margin:8px 0 0 calc(50% - var(--w)/2);overflow:auto;max-height:calc(100vh - 150px);border-top:2px solid var(--tx)}
+.rpt table{border-collapse:separate;border-spacing:0;font:13px/1.35 Inter,"Segoe UI",sans-serif;min-width:100%}.rpt th,.rpt td{padding:6px 10px;border-bottom:1px solid var(--line);white-space:nowrap;text-align:left;vertical-align:top;background:#fff}
+.rpt thead{position:sticky;top:0;z-index:3}.rpt thead th{color:var(--mu);font-weight:700;font-size:11.5px;white-space:normal;min-width:64px;max-width:220px;vertical-align:bottom}.rpt tr.hd th{border-bottom:1.5px solid var(--tx)}.rpt th .hc{display:-webkit-box;-webkit-line-clamp:4;-webkit-box-orient:vertical;overflow:hidden}.rpt tr.gb th{position:relative;height:22px;border-bottom:0;padding:0;min-width:0;background:transparent}.rpt thead{background:#fff}.rpt tr.gb span{position:absolute;z-index:5;left:10px;bottom:2px;color:var(--red);font-size:11px;letter-spacing:.05em;text-transform:uppercase;white-space:nowrap}
+.rpt .rn{position:sticky;left:0;z-index:2;width:40px;min-width:40px;max-width:40px;color:#9a9a9a;font-size:11px;font-weight:500;text-align:right;padding:7px 6px 6px 0}.rpt thead .rn{z-index:4}.rpt .c1{position:sticky;left:40px;z-index:1;box-shadow:inset -1px 0 0 var(--line);white-space:normal;min-width:110px;max-width:min(44vw,300px)}.rpt thead .c1{z-index:4}
+.rpt .r{text-align:right;font-variant-numeric:tabular-nums}.rpt .w{white-space:normal;min-width:260px;max-width:440px}.rpt .nmc{font:600 13.5px/1.3 var(--sf)}.rpt .fx{color:#9a9a9a;font-style:italic}.rpt tr.hid td{background:#f6f6f6!important;color:#8a8a8a!important}.rpt tbody tr:hover td{background-color:#fafafa}
+.nav.n6 button{font-size:clamp(10px,2.75vw,14px);padding:8px 0 6px}.nav.n6 svg{width:24px;height:24px}.mast h1{font-size:clamp(19px,5.3vw,32px)}.mast .ins{padding:3px 9px;font-size:12.5px}.inf2 summary{cursor:pointer;color:var(--tx);font-size:14px;font-weight:600;margin:-4px 0 8px}.inf2 p{margin:0 0 10px}
+.more{display:block;width:100%;margin:12px 0;padding:12px;border:1px solid var(--tx);background:#fff;border-radius:999px;font:600 15px Inter,"Segoe UI",sans-serif;cursor:pointer}
 .rv .lede{color:var(--mu);font:17px/1.35 var(--sf);margin:16px 0 6px}.rv .lg{display:flex;flex-wrap:wrap;align-items:center;gap:4px 6px;font-size:13.5px;margin:0 0 10px}.rv .lg i,.rv .gr i{display:inline-block;width:10px;height:10px;border-radius:50%;margin-left:6px}.rv .lg i:first-child{margin-left:0}.rv .lg span{color:var(--mu);flex-basis:100%}.rv .gl{border:1px solid var(--line);border-radius:8px;padding:6px 12px 10px;margin:6px 0 8px}.rv .gl h3{font:700 17px/1.3 var(--sf);margin:6px 0 2px}.rv .gs{color:#C9372C;font-size:12px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;margin:10px 0 2px}.rv .gr{display:flex;gap:8px;align-items:center;color:var(--tx);text-decoration:none;font-size:14.5px;line-height:1.3;padding:5px 0;border-bottom:1px solid var(--line)}.rv .gr i{flex:0 0 10px;margin:0}.rv .gr span{flex:1}.rv .gr b{color:var(--mu);font-weight:600;font-size:13px}.rv h2{font:700 25px/1.2 var(--sf);margin:30px 0 2px;padding-top:12px;border-top:1px solid var(--tx)}.rv h2+.sfx{color:var(--mu);font-size:14px;margin:0 0 4px}.rv .qa{border-bottom:1px solid var(--line);padding:12px 0;scroll-margin-top:120px}.rv .qa summary{list-style:none;cursor:pointer}.rv .qa summary::-webkit-details-marker{display:none}.rv .qa .kk{display:flex;gap:8px;align-items:center;font-size:13px;color:var(--mu)}.rv .qa .kk i{font-style:normal;font-size:11.5px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;padding:2px 7px;border-radius:3px;color:#fff}.rv .kk .n{margin-left:auto;font-weight:600}.rv .qa summary .q:after{content:' \25BE';color:var(--mu);font-size:15px}.rv .qa[open] summary .q:after{content:' \25B4'}.rv .q{font:600 20px/1.25 var(--sf);margin:6px 0 6px}.rv .a{font:16.5px/1.4 var(--sf);margin:2px 0 8px}.rv .pl{font:700 11px var(--ss,inherit);letter-spacing:.05em;text-transform:uppercase;color:var(--mu);margin-right:6px}.rv .its{display:flex;flex-direction:column;gap:6px}.rv .it{border-left:3px solid var(--line);padding:4px 0 4px 10px;font-size:14px;line-height:1.4}.rv .qa.red .it{border-left-color:#E8B4AF}.rv .qa.amber .it{border-left-color:#EBCB9F}.rv .it .nm{font-weight:700;font-size:15px;display:flex;flex-wrap:wrap;gap:4px 8px;align-items:center}.rv .it .dl{color:var(--tx);margin-top:1px}.rv .fl{font-size:11px;font-weight:700;color:#C9372C;border:1px solid #C9372C;border-radius:3px;padding:0 5px;letter-spacing:.02em}.rv .nw{white-space:nowrap}.rv .ch{display:inline-block;background:var(--line);border-radius:10px;padding:0 7px;margin:2px 4px 0 0;font-size:12.5px;max-width:100%;overflow-wrap:anywhere}
 </style></head><body><div class="pg">
-<div class="tt"><div class="mast"><h1>Material Daily Update</h1><span class="ins"><i></i>__D0__</span></div><div class="tabs" id="tabs"></div></div><p class="sub" id="sub"></p>
+<div class="tt"><div class="mast"><button class="hb" id="hb" aria-label="Menu" title="Menu"><svg viewBox="0 0 24 24"><path d="M3 6.5h18M3 12h18M3 17.5h18"/></svg></button><h1>Material Daily Update</h1><span class="ins"><i></i>__D0__</span></div><div class="tabs" id="tabs"></div></div><p class="sub" id="sub"></p>
 <div id="sumv" style="display:none"><div class="pn" id="w21"></div></div>
 <div id="calv" style="display:none"><div class="card" style="margin-top:12px"><div class="cl"><span><i style="background:#eef0ee"></i>no stock-zero</span><span><i style="background:#c9372c"></i>at least one RM material at stock zero</span><span><i style="background:#3b7dd8"></i>RM own stock zero, covered by its substitute</span><span><i style="background:#9aa39d"></i>PM / CS stock zero: listed below, day not coloured</span><span><u style="display:inline-block;border-left:5px solid transparent;border-right:5px solid transparent;border-bottom:8px solid #F5A623"></u> PPC arrival that day</span><span>tap a day to see the materials</span></div><div id="cal"></div></div><div id="cald"></div></div>
 <div id="wkv" style="display:none"><div class="card" style="margin-top:12px"><div class="cl"><span><i style="background:#eef0ee"></i>no stock-zero</span><span><i style="background:#c9372c"></i>an RM material at stock zero</span><span><i style="background:#3b7dd8"></i>RM covered by a substitute</span><span><i style="background:#9aa39d"></i>PM / CS stock zero (listed, day not coloured)</span><span><u style="display:inline-block;border-left:5px solid transparent;border-right:5px solid transparent;border-bottom:8px solid #F5A623"></u> PPC arrival</span><span>tap a week to open it</span></div></div><div id="wkd"></div></div>
 <div id="rvv" class="rv" style="display:none">__REVIEW__</div>
-<input id="q" placeholder="Search material" aria-label="Search"><div id="out"></div></div>
+<div id="rplv" style="display:none"></div><div id="rph" style="display:none"></div><input id="q" placeholder="Search material" aria-label="Search"><div id="out"></div><div id="rpv" style="display:none"><div class="rpt" id="rpt"></div><div id="rpm"></div></div></div>
 <div class="fade"></div><div class="nav" id="nav"></div><button class="top" id="top" aria-label="Back to top" title="Back to top">&#8593;</button>
 <div class="ov" id="ov"><div class="shw" id="sh"></div></div>
-<script>
+<div class="mn" id="mn"><div class="mnw"><div class="mnh"><button class="cb" id="mnx" aria-label="Back">&#8249;</button><b>Menu</b><button class="mnp" id="mnt">Today</button></div><input id="mq" placeholder="Search a report, sheet or material" aria-label="Search the menu"><div id="mnl"></div></div></div>
+__RZ__<script>
 const D=__DATA__,M=D.meta,R=D.rows,$=s=>document.querySelector(s);R.forEach(r=>r.g=["RM","PM","CS"][r.g]||"");
 const f1=v=>v==null?'-':(Math.abs(v)>=100?Math.round(v).toLocaleString('en-US'):(Math.round(v*10)/10).toString());
 const q0=v=>v==null?'-':Math.round(v).toLocaleString('en-US');
@@ -529,17 +778,61 @@ window.fitP=()=>{};(function(){const P=$('#w21'),fit=window.fitP=()=>{if(!P.offs
  P.onclick=e=>{const t=e.target.closest('tr[data-j]');if(t){TAB='ov';show(+t.dataset.j);$('#ov').scrollTop=0}}})();
 $('#sub').textContent=`All ${R.length} materials (BOM Material Dashboard order) · ${R.filter(r=>r.il).length} need action: stock will not last until a new order could arrive · base date ${M.d0t}`;
 const nl=R.filter(r=>r.k==0).length;
-const IC={all:'<path d="M5 4h14v16H5z"/><path d="M8 8h8M8 12h8M8 16h5"/>',sum:'<path d="M4 5h16v14H4z"/><path d="M4 10h16M10 10v9"/>',cal:'<path d="M4 6h16v14H4z"/><path d="M4 10h16M8 3v5M16 3v5"/>',wk:'<path d="M5 19V9M10 19V5M15 19v-8M20 19v-12"/>',rev:'<path d="M4 5h16v11H9l-5 4z"/><path d="M8 9h8M8 12h5"/>'};
-const TB=[['all','All',R.length],['lt','Runs out',nl],['low','Low cover',R.filter(r=>r.il&&r.k!=0).length],['sum','Summary',''],['cal','Calendar',''],['wk','Weeks',''],['rev','Review','']];
-const BN=[['all','Today'],['sum','Summary'],['cal','Calendar'],['wk','Weeks'],['rev','Review']];
-function view(f){F=f;$('#tabs').innerHTML=TB.map(c=>`<button class="${c[0]==F?'on':''}" data-f="${c[0]}">${c[1]}${c[2]!==''?' <small>'+c[2]+'</small>':''}</button>`).join('');$('#tabs .on').scrollIntoView({inline:'center',block:'nearest'});
- $('#nav').innerHTML=BN.map(c=>`<button class="${c[0]==F||(c[0]=='all'&&(F=='lt'||F=='low'))?'on':''}" data-f="${c[0]}"><svg viewBox="0 0 24 24">${IC[c[0]]}</svg>${c[1]}</button>`).join('');
- const sv=F=='sum',cv=F=='cal',wv=F=='wk',rv=F=='rev';$('#sumv').style.display=sv?'block':'none';$('#calv').style.display=cv?'block':'none';$('#wkv').style.display=wv?'block':'none';$('#rvv').style.display=rv?'block':'none';$('#out').style.display=(sv||cv||wv||rv)?'none':'';$('#q').style.display=(sv||rv)?'none':'';$('#sub').style.display=rv?'none':'';
- if(sv)window.fitP();else if(cv)calDraw();else if(wv)wkDraw();else if(!rv)draw()}
+const RP=D.rp||[],RD={};let CR=0,CS=0,RQ='',RLIM=200,RHID=false;
+const IC={rpl:'<path d="M4 4h16v16H4z"/><path d="M4 9h16M4 14h16M10 9v11"/>',all:'<path d="M5 4h14v16H5z"/><path d="M8 8h8M8 12h8M8 16h5"/>',sum:'<path d="M4 5h16v14H4z"/><path d="M4 10h16M10 10v9"/>',cal:'<path d="M4 6h16v14H4z"/><path d="M4 10h16M8 3v5M16 3v5"/>',wk:'<path d="M5 19V9M10 19V5M15 19v-8M20 19v-12"/>',rev:'<path d="M4 5h16v11H9l-5 4z"/><path d="M8 9h8M8 12h5"/>'};
+const TB=[['all','All',R.length],['lt','Runs out',nl],['low','Low cover',R.filter(r=>r.il&&r.k!=0).length],['sum','Summary',''],['cal','Calendar',''],['wk','Weeks',''],['rev','Review','']].concat(RP.length?[['rpl','Reports',RP.length]]:[]);
+const BN=[['all','Today'],['sum','Summary'],['cal','Calendar'],['wk','Weeks'],['rev','Review']].concat(RP.length?[['rpl','Reports']]:[]);
+function view(f){F=f;const rp=F=='rp',pl=F=='rpl',T=rp?RP[CR].ns.map((n,i)=>['@'+i,xe(n),'']):TB;
+ $('#tabs').innerHTML=T.map(c=>`<button class="${(rp?c[0]=='@'+CS:c[0]==F)?'on':''}" data-f="${c[0]}">${c[1]}${c[2]!==''?' <small>'+c[2]+'</small>':''}</button>`).join('');const on_=$('#tabs .on');if(on_)on_.scrollIntoView({inline:'center',block:'nearest'});
+ $('#nav').classList.toggle('n6',BN.length>5);$('#nav').innerHTML=BN.map(c=>`<button class="${c[0]==F||(c[0]=='all'&&(F=='lt'||F=='low'))||(c[0]=='rpl'&&rp)?'on':''}" data-f="${c[0]}"><svg viewBox="0 0 24 24">${IC[c[0]]}</svg>${c[1]}</button>`).join('');
+ const sv=F=='sum',cv=F=='cal',wv=F=='wk',rv=F=='rev';$('#sumv').style.display=sv?'block':'none';$('#calv').style.display=cv?'block':'none';$('#wkv').style.display=wv?'block':'none';$('#rvv').style.display=rv?'block':'none';$('#out').style.display=(sv||cv||wv||rv||rp||pl)?'none':'';$('#q').style.display=(sv||rv||pl)?'none':'';$('#sub').style.display=(rv||rp||pl)?'none':'';
+ $('#rplv').style.display=pl?'':'none';$('#rph').style.display=rp?'':'none';$('#rpv').style.display=rp?'':'none';$('#q').placeholder=rp?'Search this sheet':'Search material';$('#q').value=rp?RQ:Q;
+ if(sv)window.fitP();else if(cv)calDraw();else if(wv)wkDraw();else if(pl)rplDraw();else if(rp)rpDraw();else if(!rv)draw()}
+const xe=v=>String(v==null?'':v).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'})[c]);
+const CHV='<svg class="chv" viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg>',RPIC='<svg viewBox="0 0 24 24"><path d="M5 3h10l4 4v14H5z"/><path d="M15 3v4h4"/><path class="rd" d="M8 11h8M8 14.5h8M8 18h5"/></svg>';
+const colL=j=>{let s='';j++;while(j>0){const m=(j-1)%26;s=String.fromCharCode(65+m)+s;j=Math.floor((j-1)/26)}return s};
+async function rpLoad(i){if(RD[i])return RD[i];const b=atob(document.getElementById('rz'+i).textContent.trim()),u=new Uint8Array(b.length);for(let k=0;k<b.length;k++)u[k]=b.charCodeAt(k);
+ const t=await new Response(new Blob([u]).stream().pipeThrough(new DecompressionStream('gzip'))).text();return RD[i]=JSON.parse(t)}
+function openRp(i,s){CR=i;CS=s||0;RQ='';RLIM=200;view('rp');scrollTo(0,0)}
+function rplDraw(){$('#rplv').innerHTML=`<p class="sub">Today's ${RP.length} Excel outputs, inside this page: every visible sheet, the values as they are in the file. Tap a report.</p>`+RP.map((p,i)=>`<article class="rpc" data-i="${i}"><div class="rpi rpi-${p.k}"><span>${xe(p.n.split('_')[0])}</span>${RPIC}</div><div class="kk">${xe(p.n)}</div><div class="nm">${xe(p.t)}</div><p class="sf3">${p.ns.slice(0,5).map(xe).join(' · ')}${p.ns.length>5?' · +'+(p.ns.length-5)+' more':''}</p><div class="rpmeta"><span>${p.ns.length} sheets · ${xe(p.f)}</span>${CHV}</div></article>`).join('');
+ $('#rplv').querySelectorAll('.rpc').forEach(a=>a.onclick=()=>openRp(+a.dataset.i,0))}
+async function rpDraw(){const p=RP[CR],c0=CR,s0=CS;
+ $('#rph').innerHTML=`<div class="rpsw">${RP.map((x,i)=>`<button class="${i==CR?'on':''}" data-r="${i}">${xe(x.n)}</button>`).join('')}</div><div class="kk">${xe(p.n)} · sheet ${CS+1} of ${p.ns.length}</div><h2 class="hl">${xe(p.ns[CS])}</h2><div id="rpx"></div>`;
+ $('#rph').querySelectorAll('.rpsw button').forEach(b=>b.onclick=()=>openRp(+b.dataset.r,0));
+ let d;try{if(!RD[CR])$('#rpt').innerHTML='<p class="sub">Opening '+xe(p.n)+' …</p>';d=await rpLoad(CR)}catch(e){$('#rpt').innerHTML='<p class="sub">This browser cannot open the packed sheets (it needs a browser from 2023 or later). Open '+xe(p.f)+' in Excel.</p>';return}
+ if(F!='rp'||c0!=CR||s0!=CS)return;
+ const s=d.s[CS],P=d.p,hx=new Set(RHID?[]:s.hx),na=new Set(s.na),cols=[...Array(s.nc).keys()].filter(j=>!hx.has(j)),q=RQ;
+ const nm=new Set(cols.filter(j=>/item name|^material$|common name|component desc|planning sheet|^name/i.test(s.h[j]||'')));
+ const pin=cols.slice(0,4).find(j=>nm.has(j))??cols[0];
+ let rows=s.r.filter(r=>RHID||r[0]>0);const nall=rows.length;
+ if(q)rows=rows.filter(r=>{for(let k=1;k<r.length;k++){const c=r[k];if(String(Array.isArray(c)?c[0]:c).toLowerCase().includes(q))return true}return false});
+ $('#rpx').innerHTML=(s.inf.length?'<p class="sf">'+xe(s.inf[0])+'</p>'+(s.inf.length>1?'<details class="inf2"><summary>More about this sheet ('+(s.inf.length-1)+' lines)</summary><p class="sf">'+s.inf.slice(1).map(xe).join('<br>')+'</p></details>':''):'')+`<div class="rpmeta"><span>${nall.toLocaleString('en-US')} rows · ${cols.length} columns${q?' · '+rows.length.toLocaleString('en-US')+' match':''} · left: Excel row</span>${(s.nhr||s.hx.length)?`<label class="sw"><input type="checkbox" id="rhd"${RHID?' checked':''}>Show hidden (${s.nhr} rows, ${s.hx.length} columns)</label>`:''}</div>`+(s.fx?`<p class="sf">${s.fx} formula cells show ƒx: open ${xe(p.f)} in Excel to see them.</p>`:'');
+ const hb=$('#rhd');if(hb)hb.onchange=()=>{RHID=hb.checked;RLIM=200;rpDraw()};
+ const td=(c,j)=>{if(c===undefined||c==='')return `<td${j===pin?' class="c1"':''}></td>`;const a=Array.isArray(c),t=a?c[0]:c,st=a?P[c[1]]:null;let cl=(j===pin?'c1 ':'')+(na.has(j)?'r ':'')+(String(t).length>60?'w ':'')+(nm.has(j)?'nmc ':'')+(t=='ƒx'?'fx':'');
+  return `<td${cl.trim()?' class="'+cl.trim()+'"':''}${st?' style="'+(st[0]?'background:#'+st[0]+';':'')+(st[1]?'color:#'+st[1]+';':'')+(st[2]?'font-weight:700':'')+'"':''}>${xe(t)}</td>`};
+ const th=(t,j)=>`<th class="${j===pin?'c1 ':''}${na.has(j)?'r':''}" title="${xe(t)}"><div class="hc">${xe(t)}</div></th>`;
+ let h='<table><thead>'+(s.g?`<tr class="gb"><th class="rn"></th>${cols.map(j=>`<th${j===pin?' class="c1"':''}>${s.g[j]?'<span>'+xe(s.g[j])+'</span>':''}</th>`).join('')}</tr>`:'')+`<tr class="hd"><th class="rn">${s.hn||''}</th>${cols.map(j=>th(s.h.length?(s.h[j]||''):colL(j),j)).join('')}</tr></thead><tbody>`;
+ h+=rows.slice(0,RLIM).map(r=>`<tr${r[0]<0?' class="hid"':''}><td class="rn">${Math.abs(r[0])}</td>${cols.map(j=>td(r[j+1],j)).join('')}</tr>`).join('')+'</tbody></table>';
+ if(!rows.length)h+=`<p class="sub">${q?'No row matches “'+xe(q)+'”.':'This sheet is empty.'}</p>`;
+ $('#rpt').innerHTML=h;$('#rpm').innerHTML=rows.length>RLIM?`<button class="more" id="more">Show ${Math.min(500,rows.length-RLIM)} more rows (${(rows.length-RLIM).toLocaleString('en-US')} left)</button>`:'';
+ const mb=$('#more');if(mb)mb.onclick=()=>{RLIM+=500;rpDraw()}}
+function mnDraw(){const q=$('#mq').value.trim().toLowerCase(),m=t=>!q||String(t).toLowerCase().includes(q);let h='';
+ const rr=RP.map((p,i)=>[p,i]).filter(([p])=>m(p.n+' '+p.t+' '+p.f));
+ if(rr.length)h+='<h3>Reports</h3>'+rr.map(([p,i])=>`<div class="mr" data-a="r${i}"><span class="mt2">${RPIC}</span><span class="mx">${xe(p.n)}<small>${xe(p.t)} · ${p.ns.length} sheets</small></span>${CHV}</div>`).join('');
+ const vv=[['all','Today: all materials'],['lt','Runs out'],['low','Low cover'],['sum','Summary'],['cal','Calendar'],['wk','Weeks'],['rev','Review']].filter(v=>m(v[1]));
+ if(vv.length)h+='<h3>Material Daily Update</h3>'+vv.map(v=>`<div class="mr" data-a="v${v[0]}"><span class="mx">${v[1]}</span>${CHV}</div>`).join('');
+ if(q){const ms=R.map((r,i)=>[r,i]).filter(([r])=>(r.n+' '+r.c).toLowerCase().includes(q)).slice(0,30);if(ms.length)h+='<h3>Materials</h3>'+ms.map(([r,i])=>`<div class="mr" data-a="m${i}"><span class="mx">${r.n}<small>${r.c} · ${stl(r)}</small></span>${CHV}</div>`).join('')}
+ RP.forEach((p,i)=>{const ss=p.ns.map((n,j)=>[n,j]).filter(([n])=>m(n)||m(p.n));if(ss.length)h+=`<h3>${xe(p.n)}</h3>`+ss.map(([n,j])=>`<div class="mr" data-a="s${i}.${j}"><span class="mx">${xe(n)}<small>${p.nr[j].toLocaleString('en-US')} rows</small></span>${CHV}</div>`).join('')});
+ $('#mnl').innerHTML=h||'<p class="sub">Nothing found.</p>'}
+function mnOpen(){$('#ov').classList.remove('on');$('#mq').value='';mnDraw();$('#mn').classList.add('on');$('#mn').scrollTop=0}
+$('#hb').onclick=mnOpen;$('#mnx').onclick=()=>$('#mn').classList.remove('on');$('#mnt').onclick=()=>{$('#mn').classList.remove('on');view('all');scrollTo(0,0)};$('#mq').addEventListener('input',mnDraw);
+$('#mnl').addEventListener('click',e=>{const a=e.target.closest('.mr');if(!a)return;const x=a.dataset.a,t=x[0],v=x.slice(1);$('#mn').classList.remove('on');
+ if(t=='r')openRp(+v,0);else if(t=='s'){const [i,j]=v.split('.');openRp(+i,+j)}else if(t=='v'){view(v);scrollTo(0,0)}else if(t=='m'){TAB='ov';show(+v);$('#ov').scrollTop=0}});
+document.addEventListener('keydown',e=>{if(e.key=='Escape')$('#mn').classList.remove('on')});
 (()=>{const T=$('#top'),O=$('#ov'),sc=()=>O.classList.contains('on')?O:document.scrollingElement,up=()=>T.classList.toggle('on',sc().scrollTop>window.innerHeight*0.8);addEventListener('scroll',up,{passive:true});O.addEventListener('scroll',up,{passive:true});new MutationObserver(up).observe(O,{attributes:true,attributeFilter:['class']});T.onclick=()=>sc().scrollTo({top:0,behavior:'smooth'})})();
-['#tabs','#nav'].forEach(x=>$(x).addEventListener('click',e=>{const b=e.target.closest('button');if(b){view(b.dataset.f);scrollTo(0,0)}}));view('all');
-$('#q').addEventListener('input',e=>{Q=e.target.value.trim().toLowerCase();F=='cal'?calDraw():F=='wk'?wkDraw():draw()});
-</script></body></html>""".replace('__DATA__',js_data).replace('__D0__',f"{d0:%d-%b}").replace('__REVIEW__',rv_)
+['#tabs','#nav'].forEach(x=>$(x).addEventListener('click',e=>{const b=e.target.closest('button');if(b){const f=b.dataset.f;if(f[0]=='@'){CS=+f.slice(1);RQ='';RLIM=200;view('rp')}else view(f);scrollTo(0,0)}}));view('all');
+$('#q').addEventListener('input',e=>{const v=e.target.value.trim().toLowerCase();if(F=='rp'){RQ=v;RLIM=200;rpDraw();return}Q=v;F=='cal'?calDraw():F=='wk'?wkDraw():draw()});
+</script></body></html>""".replace('__DATA__',js_data).replace('__D0__',f"{d0:%d-%b}").replace('__REVIEW__',rv_).replace('__RZ__',rz_)
     page=det_inject(page)
     stem=os.path.join(out_dir,outfile_name("web","html"))
     with open(stem,'w',encoding='utf-8') as f_: f_.write(page)
