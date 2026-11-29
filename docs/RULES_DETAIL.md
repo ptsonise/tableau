@@ -409,6 +409,9 @@ sheet unit, e.g. 'DRUM(270KG/DRUM)' -> KG; deliveries by Shipper; used by `_wsa_
 not known = main supplier used) and 'UNIT ? - no conversion, left out of the numbers' (High). Proof 26-Nov-2026: count 62.52 DR x 270 + 24 DR x 250 =
 22,880 KG; stock rolled forward 18,036 KG (was 68.58 DR); in transit 1,820 DR = 491,400 KG; labels SAP 7 / 65 BOX = 7,000 / 65,000 PC; check_align PASS.
 
+## 5_Web back-to-top button (user 29-Nov-2026: "I want a button to scroll up to the top")
+Round red '↑' (`#top`, src/09 page template), right side above the bottom icon bar, z-index above the material page. Shows after ~0.8 screen of scrolling of the page or of the open material page (`#ov`, own scroll); tap = smooth scroll of that view to the top. Every tab. Presentation only.
+
 ## 5_Web Review tab (4_Status challenge panel, user 28-Nov-2026; was the separate 8_Review file until 29-Nov-2026)
 User: "4_Status is the only report to the supply chain manager, production manager and S&OP manager to challenge my output report. 3 critical
 most important questions only each person." `review_panel_html` (src/09), the 'Review' tab of 5_Web (user 29-Nov-2026 "Move 8_Review to a new tab inside 5_Web"; 8_Review file = deleted page, do not rebuild; old files go to backup/ via `RETIRED_KINDS`): EXACTLY 3 questions per manager about what
@@ -443,6 +446,7 @@ columns, RM Issues). Rule-based, offline. Separate file because 4_Status = exact
   No line = 'No Review question or risk call-out names this material today.' Presentation only, no new number.
   Substitute first (user 29-Nov-2026: "EPE 420 ... substitution material"): the line that carries the material's `subcov` text goes to the top; a
   material with a substitute but no such line (not critical) gets a 'Covered by substitute' card with the same `subcov` text (= Overview Details).
+- **Layout** (user 29-Nov-2026: "Review in 5_Web is difficult to read"): intro + colour legend (At risk / Watch / OK counts) + 'At a glance' box (one row per card: status dot, question, item count, tap = jump + open). Each question = a folding card (`<details>`, red open, Watch / OK closed; header = status chip, Q#, 'N items'). Each answer line (`line()` in `review_panel_html`) = material name bold + flags as red tags ('AT RISK · stock zero ..', 'ARRIVES AFTER THE STOCK-OUT', 'at risk') + one detail per line (break at '; ' before a lower-case label / POL / POD / STATUS / WSA row / Pending GRN / Then, never inside brackets) + arrival lists ('|') as chips. Same words and numbers as before (checked word by word). Material page Review pill uses the same line; substitute line = class `sbl`.
 - Every answer lists EVERY material and every customer (user 28-Nov-2026: no '+N more on 4_Status', no '...'; e.g. the Subanci glass 356 was hidden). REVIEW_* numbers = DEFAULT. Old 8_Review files deleted.
 
 ## Numbers register (added 21-Nov-2026; enforced by `check_rules.py`)
