@@ -1184,9 +1184,81 @@ def _review_risks(rm_, t0, D, nm, fd, per, arr):
     LG.append(('At the US port: held or customs not cleared',
                (f"{len(it_)} raw material(s) have shipments held, or at / past the US port (Revised ETA Port) with the customs entry (ES Status) not approved:" if it_ else
                 'None: every shipment at or past the US port has its customs entry (ES Status) approved, and none is held.'),it_,'red' if any('AT RISK' in x_ for x_ in it_) else ('amber' if it_ else 'ok')))
+    HD=_review_holidays(rm_,L,t0,D,nm,nm0,fd,arr,rsk,q0,grp,srt,row_of,atr)
     pl_=Counter(x_['pol'] for x_ in L if x_['pol'])
     sub_=('Raw materials only, at-risk first. Shipments on the water by port of loading: '+', '.join(f"{k_} {n_} line(s)" for k_,n_ in pl_.most_common())) if pl_ else 'Raw materials only, at-risk first.'
-    return [(('Supply plan risk','Will the suppliers deliver in time?'),SP),(('Logistics risk',sub_),LG)]
+    return [(('Supply plan risk','Will the suppliers deliver in time?'),SP),(('Logistics risk',sub_),LG)]+HD
+def _review_holidays(rm_, L, t0, D, nm, nm0, fd, arr, rsk, q0, grp, srt, row_of, atr):
+    """8_Review 'Holiday risk' (user 29-Nov-2026: "China holiday, Vietnam holiday and US holiday might impact the ETD / ETA"). Holidays = Settings
+       HOLIDAYS (else HOLIDAY_DEFAULT); origin country = PPC In_Transit POL (`port_country`). Window: China / Vietnam = from - HOL_PRE_DAYS .. to +
+       HOL_POST_DAYS; US = from .. to + US_HOL_POST_DAYS. Raw materials only, at-risk first. Flags only - no ETD / ETA is moved, in no calculation."""
+    hz=t0+pd.Timedelta(days=ALERT_HORIZON)
+    up=[h_ for h_ in HOLIDAYS if h_['to']+pd.Timedelta(days=HOL_POST_DAYS)>=t0 and h_['fr']-pd.Timedelta(days=HOL_PRE_DAYS)<=hz]
+    if not up: return []
+    hn=lambda hs: '; '.join(dict.fromkeys(f"{h_['c']} {h_['name']} {D(h_['fr'])}"+(f"→{D(h_['to'])}" if h_['to']!=h_['fr'] else '') for h_ in sorted(hs,key=lambda h_:(h_['fr'],h_['c']))))
+    cty=lambda x_: port_country(x_['pol'],x_['sup'])
+    sup_c={}                                                        # PPC supplier name -> origin countries (for WSA rows, which have no POL)
+    for x_ in L:
+        if cty(x_): sup_c.setdefault(x_['sup'].upper(),set()).add(cty(x_))
+    def wsa_c(sh_):
+        t_=[w_ for w_ in re.split(r'[^A-Za-z]+',str(sh_ or '').upper()) if len(w_)>=3]
+        if not t_: return set()
+        if t_[0] in ('VIETNAM','CHINA'): return {'VN' if t_[0]=='VIETNAM' else 'CN'}
+        return set().union(*[v_ for k_,v_ in sup_c.items() if t_[0] in re.split(r'[^A-Z]+',k_)] or [set()])
+    H=[]
+    # ---- 1) ETD inside a China / Vietnam holiday window: booked lines not sailed yet + your WSA deliveries not on PPC In_Transit
+    hit={}
+    for x_ in L:
+        if isinstance(x_['atd'],(dt.datetime,dt.date)) or not isinstance(x_['etd'],(dt.datetime,dt.date)): continue
+        hs_=holidays_on(cty(x_),x_['etd'],HOL_PRE_DAYS,HOL_POST_DAYS)
+        if hs_: hit.setdefault(x_['code'],[]).append((f"PPC line ETD {D(x_['etd'])} ({x_['pol'] or cty(x_)})",x_['qty'],hs_))
+    for e_ in ETD_LATE:
+        if e_['passed']: continue                                    # a passed ETD is already on 'Supplier has not shipped'
+        code_=_etd_alert(e_)[0]; b_=row_of(code_)
+        if b_ is None: continue
+        for c_ in sorted(wsa_c(e_['shipper'])):
+            hs_=holidays_on(c_,e_['etd'],HOL_PRE_DAYS,HOL_POST_DAYS)
+            if hs_: hit.setdefault(str(b_['code']).strip().upper(),[]).append((f"WSA row ETD {D(e_['etd'])} ({str(e_['shipper'] or '').strip()})",e_['qty'] or 0,hs_)); break
+    it_=[]
+    for c_,xs in srt(hit):
+        b_=row_of(c_)
+        it_.append(f"{nm0(b_)}: {len(xs)} shipment(s), {q0(sum(q_ for _,q_,_ in xs))} {b_.get('uom') or ''}; {', '.join(t_ for t_,_,_ in xs[:6])}"+(f" +{len(xs)-6} more" if len(xs)>6 else '')
+                   +f"; holiday {hn([h_ for _,_,hs_ in xs for h_ in hs_])}"+rsk(b_))
+    H.append(('ETD falls in a China / Vietnam holiday',
+              (f"{len(it_)} raw material(s) have a planned ETD (not sailed yet) within {HOL_PRE_DAYS} days before to {HOL_POST_DAYS} days after an origin holiday - "
+               "factories close early, ports and vessels are full; confirm the ETD with the supplier or ship earlier:" if it_ else
+               'None: no planned ETD falls in a China / Vietnam holiday window.'),it_,'red' if any('AT RISK' in x_ for x_ in it_) else ('amber' if it_ else 'ok')))
+    # ---- 2) the order that must cover the next stock-out has to ship during an origin holiday (latest ETD = first stock-zero - lead time)
+    mc={}
+    for x_ in L:
+        if cty(x_): mc.setdefault(x_['code'],set()).add(cty(x_))
+    it_=[]
+    for r in sorted([r for r in rm_ if fd(r) is not None and r.get('lt')],key=fd):
+        le_=fd(r)-pd.Timedelta(days=int(r['lt']))
+        if le_<t0: continue                                          # already inside the lead time = 'Stock-out inside the import lead time'
+        cs_=mc.get(str(r['code']).strip().upper()) or {'CN','VN'}
+        hs_=[h_ for c_ in sorted(cs_) for h_ in holidays_on(c_,le_,HOL_PRE_DAYS,HOL_POST_DAYS)]
+        if hs_:
+            st_=min(h_['fr'] for h_ in hs_)-pd.Timedelta(days=HOL_PRE_DAYS)
+            it_.append(f"{nm(r)}: stock zero {D(fd(r))}, lead time {int(r['lt'])} days -> latest ETD {D(le_)} = inside {hn(hs_)}; "
+                       f"ship before {D(st_)}{'' if mc.get(str(r['code']).strip().upper()) else ' (origin not known - China and Vietnam checked)'}; on the way: {arr(r) or 'nothing'}")
+    H.append(('Replenishment must ship during a China / Vietnam holiday',
+              (f"{len(it_)} raw material(s): the shipment that covers the next stock-out must leave origin inside a holiday window (latest ETD = first stock-zero day - transit "
+               "lead time). Place / confirm the order to ship before the holiday:" if it_ else 'None: no latest ETD falls in a China / Vietnam holiday window.'),it_,'red' if it_ else 'ok'))
+    # ---- 3) arrival at the US port / plant on a US holiday (port, customs, trucking, receiving backlog)
+    us={}
+    for x_ in L:
+        for k_,lab_ in (('eta_p','port ETA'),('ata','arrival at plant')):
+            hs_=holidays_on('US',x_[k_],0,US_HOL_POST_DAYS) if isinstance(x_[k_],(dt.datetime,dt.date)) and pd.Timestamp(x_[k_]).normalize()>=t0 else []
+            if hs_: us.setdefault(x_['code'],[]).append((f"{lab_} {D(x_[k_])}",x_['qty'],hs_)); break
+    it_=[]
+    for c_,xs in srt(us):
+        b_=row_of(c_); ds_=sorted({t_ for t_,_,_ in xs})
+        it_.append(f"{nm0(b_)}: {len(xs)} line(s), {q0(sum(q_ for _,q_,_ in xs))} {b_.get('uom') or ''}; {', '.join(ds_)}; holiday {hn([h_ for _,_,hs_ in xs for h_ in hs_])}"+rsk(b_))
+    H.append(('Arrival on a US holiday',
+              (f"{len(it_)} raw material(s) have a port ETA or arrival at plant on a US holiday or up to {US_HOL_POST_DAYS} day(s) after it - customs, trucking and plant "
+               "receiving run slow; confirm the delivery slot:" if it_ else 'None: no port ETA or arrival at plant falls on a US holiday.'),it_,'red' if any('AT RISK' in x_ for x_ in it_) else ('amber' if it_ else 'ok')))
+    return [(('Holiday risk','Holidays in the next '+f"{ALERT_HORIZON} days: "+hn(up)),H)]
 def write_review_panel(rows, d0, out_dir):
     """8_Review_<date>.html (user 28-Nov-2026: "4_Status is the only report to the supply chain manager, production manager and S&OP manager to
        challenge my output report. 3 critical most important questions only each person" + "acting like me to answer"). EXACTLY 3 questions per

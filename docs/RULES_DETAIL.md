@@ -428,6 +428,13 @@ columns, RM Issues). Rule-based, offline. Separate file because 4_Status = exact
   Logistics (the counted PPC In_Transit lines = 1_MRP filter `it_ok`): 1 not sailed (STATUS 'At origin' or ETD passed, no ATD); 2 vessel delayed
   (PPC 'Delay' > 0 = Revised ETA Port after ETA as per booking; longest line: vessel, POL -> POD, both ETAs, arrival at plant); 3 held, or at / past the US port
   with 'ES Status' not approved. Subtitle = lines by POL. Dates via `_any_date` (PPC saves Excel serials). Facts as read, no new number.
+- **Holiday risk** (user 29-Nov-2026: "China holiday, Vietnam holiday and US holiday might impact the ETD / ETA"): `_review_holidays` (src/09). Holidays =
+  Settings 'HOLIDAYS' (country CN / VN / US | holiday | from | to; any row replaces the script list `HOLIDAY_DEFAULT`, src/11: CN 2027 = State Council
+  notice Nov-2026, Spring Festival 5-13 Feb; VN Tet 4-10 Feb 2027; US federal observed). Origin = POL -> country (`port_country`, `PORT_COUNTRY`; else
+  'VIETNAM' / 'CHINA' in the supplier name); a WSA row (no POL) takes the countries of the PPC supplier its shipper's first word matches. Window CN / VN =
+  from - `HOL_PRE_DAYS` .. to + `HOL_POST_DAYS`; US = from .. to + `US_HOL_POST_DAYS` (`holidays_on`). 1 planned ETD (PPC line not sailed, or WSA row
+  with a future ETD not on PPC) in an origin window; 2 latest ETD = first stock-zero - lead time in an origin window (ship before window start; origin
+  unknown = CN + VN checked); 3 port ETA (Revised ETA Port) or arrival at plant on / after a US holiday. Flags only: no ETD / ETA / projection is moved.
 - Every answer lists EVERY material and every customer (user 28-Nov-2026: no '+N more on 4_Status', no '...'; e.g. the Subanci glass 356 was hidden). REVIEW_* numbers = DEFAULT. Old 8_Review files deleted.
 
 ## Numbers register (added 21-Nov-2026; enforced by `check_rules.py`)
