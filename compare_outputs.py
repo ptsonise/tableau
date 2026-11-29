@@ -1,6 +1,6 @@
 """Compare the outputs of two runs (before / after a code change):  python compare_outputs.py <before folder> <after folder>
 
-Every output file of the run (1_MRP .. 8_Review, the names in OUT_NAME, '<n>_<name>_<date>.<ext>') found in the BEFORE folder is
+Every output file of the run (1_MRP .. 7_Summary (8_Review until 29-Nov-2026), the names in OUT_NAME, '<n>_<name>_<date>.<ext>') found in the BEFORE folder is
 compared with the file of the same name in the AFTER folder:
   .xlsx  - 1) sheet names and order, 2) per sheet: row count (last used row), number of filled cells and formulas,
            3) key totals = the sum of every numeric column (cached values; labelled 'col <letter> <header>'),

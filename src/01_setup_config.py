@@ -79,6 +79,7 @@ import sys, os, re, glob, time, math, json, datetime as dt, warnings
 # OUTPUT FILE NAMES - ONE table (user, Nov 2026: short names that start with a number, so the planner can say "fix 3"). Change a name here only.
 OUT_NAME={'mrp':'1_MRP','wsa':'2_WSA','inb':'3_Inbound','dms':'4_Status','web':'5_Web','mail':'6_Email','sum':'7_Summary','rev':'8_Review'}
 _OUT_OLD={'mrp':'MRP_Daily','wsa':'WSA_Daily','inb':'Inbound','dms':'Daily_Material_Status','web':'Material_Daily_Update','mail':'Daily_Email','sum':'Run_Summary','rev':'Review_Panel'}
+RETIRED_KINDS=('rev',)    # 8_Review = 5_Web 'Review' tab since 29-Nov-2026: no longer written; a previous file goes to backup/ at the next good run
 def outfile_name(k,ext=''): return f'{OUT_NAME[k]}_{dt.date.today():%Y-%m-%d}'+('.'+ext if ext else '')
 def out_rx(k): return '(?:'+OUT_NAME[k]+'|'+_OUT_OLD[k]+')'            # today's name or the old long name (old files are still cleaned up)
 def is_output_file(n): return n.startswith(tuple(v+'_' for v in OUT_NAME.values())+tuple(v+'_' for v in _OUT_OLD.values()))
@@ -267,7 +268,7 @@ def commit_outputs(required=()):
     lk_=locked_outputs()
     if lk_: STAGE['failed_note']=False; _say_locked(lk_,'at the end of the run'); return False
     bk_=os.path.join(OUTDIR,BACKUP_DIR); old_bk=os.path.join(st_,'_previous_backup')
-    old_=[n_ for n_ in sorted(os.listdir(OUTDIR)) if output_kind(n_) in have_ and (n_ in new_ or not globals().get('KEEP_OLD'))]
+    old_=[n_ for n_ in sorted(os.listdir(OUTDIR)) if (output_kind(n_) in have_ or output_kind(n_) in RETIRED_KINDS) and (n_ in new_ or not globals().get('KEEP_OLD'))]
     done=[]
     try:
         os.makedirs(bk_,exist_ok=True); os.makedirs(old_bk,exist_ok=True)

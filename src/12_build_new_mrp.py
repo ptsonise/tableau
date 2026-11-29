@@ -883,7 +883,7 @@ def build_new_mrp(DS, BW, mis_path, out_path, prev_path=None, TD=None, old_mrp=N
     os.replace(tmp,out_path)
     SHIPS_.clear(); SHIPS_.update(ships)
     try: ALERT_ROWS[:]=build_alert_rows(A,d0,nd); ALERT_D0[0]=d0         # ALERT list (incl. the old Risk Charts rows), built once
-    except Exception as ex_: import traceback; traceback.print_exc(); stop_run('building the ALERT list (ALERT, 4_Status, 5_Web, 6_Email, 8_Review would be empty)',ex_)
+    except Exception as ex_: import traceback; traceback.print_exc(); stop_run('building the ALERT list (ALERT, 4_Status, 5_Web, 6_Email would be empty)',ex_)
     try: add_cover_heatmap(out_path,ALERT_ROWS,d0,nd,count_items(cnt_hdr,cnt_rows))                    # weekly cover of the ALERT rows, high to low risk (cells, no chart objects)
     except Exception as ex_: import traceback; traceback.print_exc(); print(f'NOTE: BOM Material Dashboard not added ({type(ex_).__name__}: {ex_})')
     try: add_rm_issues_sheet(out_path,A,AL_ORDER,d0,nd,ships,prev_path)      # RM Issues log (your entries carried over)
