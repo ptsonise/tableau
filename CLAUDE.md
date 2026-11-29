@@ -21,6 +21,8 @@ changing that area. New rule = one line here + detail there. Old history: `git l
 6. **Delete unused code** (user rule) - no dead functions / constants. Do not rebuild deleted sheets / pages (list in RULES_DETAIL).
 7. **One calculation = one function, every output** (user 26-Nov-2026): a fix to a value fixes it in EVERY output that shows it (1_MRP, 2_WSA,
    3_Inbound, 4_Status, 5_Web, 6_Email, 7_Summary) without being asked, e.g. 'Arrival at plant' = `ata_show`. `python check_align.py` must PASS.
+8. **No silent wrong numbers** (user 29-Nov-2026): an input FOUND but not readable (file, sheet, column) = `stop_run(step, err, file, sheet)`
+   (never NOTE / `_swallow`); a file NOT THERE keeps its fallback + WARNING. Warnings go to the ONE `run_summary` at the end; ERROR = exit 1.
 
 ## Inputs / outputs / run
 Inputs (script folder): `WSA - Raw Material planning per day.xlsx`, `MRP.xlsx` (Settings sheet), `MIS RM Dashboard - WSA.xlsx`,
@@ -119,7 +121,7 @@ A number not listed = DEFAULT; add it here + `check_rules.py` when touched. Chan
 ## How to work on this repo
 1. Get a concrete symptom first (material code, sheet, value shown, value expected). Don't guess.
 2. Reproduce with the real input files (uploaded by the user; not in the repo).
-3. Prove the fix: before/after run, compare every sheet of both outputs; before/after table for affected materials.
+3. Prove the fix: before/after run, `python compare_outputs.py <before> <after>` (every file, sheet, cell); before/after table for affected materials.
 4. Python 3.9+: no same-kind quotes inside f-string expressions. Check:
    `/usr/bin/python3.11 -c "import ast,glob;[ast.parse(open(p).read()) for p in glob.glob('src/*.py')]"` and `python check_rules.py` (PASS).
    After the run: `python check_align.py` (PASS = same material, same field, same value in every output).

@@ -164,7 +164,8 @@ def _unit_tables():
             if im is None or iu is None: continue
             for r in rr[1:]:
                 if r and len(r)>max(im,iu) and r[im] and _usyn(r[iu]): UNIT_T['sap'].setdefault(str(r[im]).strip(),_usyn(r[iu]))
-    except Exception as _e_: _swallow(0,_e_)
+    except Exception as _e_:            # half-loaded unit tables = quantities in the wrong unit or left out ('UNIT ?')
+        stop_run('reading the units (PPC BOM UoM, PPC Count conversions, MB52 / MIS units)',_e_,file=PPC_SRC[0],sheet='BOM / Count / MB52')
     return UNIT_T
 def bom_unit(code):
     """Your BOM unit of a code (PPC BOM 'UoM', as written), '' = not in your BOM (the SAP unit stays, e.g. RMALF00000131 SET)."""
@@ -316,8 +317,11 @@ def ppc_it_rows(mis_rows):
                         continue
                     empty=0; raw.append(tuple(r))
             wb.close()
-        except Exception as ex_: print(f'WARNING: PPC In_Transit could not be read ({type(ex_).__name__}: {ex_})'); raw=[]
+        except Exception as ex_:        # found but not readable = in transit 0 for every material (false shortages everywhere)
+            stop_run('reading in transit (PPC In_Transit)',ex_,file=p_,sheet=sn or 'In_Transit')
     hi=next((k for k,r in enumerate(raw[:30]) if sum(k_ in {_hnorm(v) for v in r} for k_ in IT_HDR_KEYS)>=2),None)
+    if hi is None and raw:              # the sheet has rows but no header the script knows (renamed / moved header row)
+        stop_run('reading in transit (PPC In_Transit)',file=p_,sheet=sn,why=f'no header row found in the first 30 rows (needs 2+ of: {", ".join(sorted(IT_HDR_KEYS))})')
     if hi is None:
         if not PPC_IT_NOTE[0]:
             PPC_IT_NOTE[0]=True
@@ -358,6 +362,7 @@ IT_CANON=['GID','Supplier Name','Invoice Number','Product Name','Description','H
           'ETA as Per Booking','Revised ETA Port','warehouse','RM Code','Final Qty.','PPC GRN','Final Pending Qty.','Final AtA',
           'PO Wise Material Desc.','PO and Unit Price Key','True/False','Final RM Code','GR. Date']
 IT_FIX=[]          # shipments whose MIS Final RM Code was replaced by the traced material (WSA PO + BL#, description, supplier; listed on Check)
+IT_NEED=('Supplier Name','Description','Final Pending Qty.','Final AtA','Final RM Code')   # missing = the run stops (normalize_in_transit)
 IT_MISSING=[]      # In Transit headers not found in the MIS file this run (their column is read as blank - listed on Check)
 _FRONT={'HTAR','ARC','FRONT'}; _BACK={'PRINTED','BACK'}
 def _desc_keys(t):
@@ -393,7 +398,16 @@ def normalize_in_transit(rows, wbc):
           Lines that are not BOM materials keep the MIS code. Every replacement is listed on the Check sheet (IT_FIX)."""
     hdr=[str(h).strip() if h is not None else '' for h in rows[0]]
     pos={h:i for i,h in enumerate(hdr) if h}
+    npos={}                                                          # same header with other spaces / case ('Final Pending Qty' = 'Final Pending Qty.')
+    for i,h in enumerate(hdr):
+        if h: npos.setdefault(_hnorm(h).rstrip('.'),i)
+    for h in IT_CANON:
+        if h not in pos and _hnorm(h).rstrip('.') in npos and npos[_hnorm(h).rstrip('.')] not in pos.values(): pos[h]=npos[_hnorm(h).rstrip('.')]
     IT_MISSING[:]=[h for h in IT_CANON if h not in pos]
+    need_=[h for h in IT_NEED if h in IT_MISSING]
+    if need_ and len(rows)>1:            # a column the calculation reads is missing: its numbers would be blank / 0 for every shipment
+        stop_run('reading in transit (column layout)',file=PPC_SRC[0] or getattr(wbc,'_path',None),sheet='In_Transit' if PPC_SRC[0] else 'In Transit',
+                 why=f"column(s) not found: {', '.join(need_)} (headers read: {', '.join(h for h in hdr if h)[:300]})")
     extra=[i for i,h in enumerate(hdr) if h and h not in IT_CANON]
     out=[tuple(IT_CANON+[hdr[i] for i in extra])]
     for r in rows[1:]:
@@ -617,6 +631,8 @@ def find_ppc(folders):
             if bn.startswith('~$') or is_output_file(bn): continue
             try: n=set(_sheetnames_raw(f))
             except Exception as _e_: _swallow(527,_e_); continue
+            if not n and 'ppc' in bn.lower():      # a PPC file that cannot be opened (damaged / still downloading) is NOT 'no PPC file'
+                stop_run('finding the PPC workbook',file=f,why='the file is there but cannot be opened as an Excel workbook - save it again from Excel')
             if {'Count','BOM'}<=n: best.append(('ppc' in bn.lower(),os.path.getmtime(f),f))
     return max(best)[2] if best else None
 def wb_ro(path):

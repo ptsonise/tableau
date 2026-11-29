@@ -342,6 +342,22 @@ suppliers (glass / 2+ suppliers) > WSA Shipper > 'no supplier on file'. To / Cc 
 ### Housekeeping
 - **Old outputs are deleted** (`delete_old_outputs`, only after a full run saved today's files): earlier 4_Status, 7_Summary,
   ALL earlier Inbound files, 1_MRP, emails, 2_WSA. Exact script names only; `--keep-old` keeps all.
+- **Run stop** (user 29-Nov-2026, reliability audit H1-H9 + H11): an input that was FOUND but could not be read stops the run with
+  `stop_run(step, err, file, sheet, why)` (`src/01`). `RunStop` is a BaseException, so no `except Exception` in a build step turns it
+  back into a NOTE; `_run_stop_hook` prints one `ERROR: RUN STOPPED - ...` block (step | file | sheet | error), lists today's files this
+  run wrote before the stop ('DO NOT USE'), writes 7_Summary ('--- RUN SUMMARY: STOPPED ---'), removes step 1's temp folders; exit code 1.
+  Older outputs are never deleted (deletion is the last step). A file that is NOT THERE keeps its documented fallback (no PPC = MB52 stock,
+  no in transit, WARNING). Stops: units (`_unit_tables`), PPC In_Transit read / no header / missing column `IT_NEED` (headers matched exact,
+  then by `_hnorm` without the final dot), PPC file that cannot be opened (`find_ppc`), physical counts, your BOM, Standard BOM / CS rates,
+  PPC Count Item Category, batch suppliers (MB52 + In_Transit), glass batch split, RM Issues carry-over (old 4_Status unreadable), GRN
+  receipts, count estimate, count roll-forward, Settings, Production Plan, ALLOWED VENDORS per material, ALERT list / sheet, final 1_MRP
+  save, shipment catalog, 2_WSA column T arrivals. Everything else stays a NOTE / WARNING.
+- **One summary at the end**: step 2's `run_summary` runs at the very end of the run (also Inbound-only runs and a failed 1_MRP), so every
+  NOTE / WARNING / ERROR printed after the 1_MRP build is in 7_Summary. Old 7_Summary files are deleted without waiting for today's (it is
+  always written at the end). Any `ERROR` line = exit code 1 (step 1 also when step 2 failed).
+- **`compare_outputs.py <before folder> <after folder>`**: every output file, every sheet, every cell (value / formula AND cached value);
+  html / txt by line; .eml by header, text part and the attached 4_Status cell by cell. Run-time stamps (times of day, 'N s', today's
+  date-times, MIME boundaries) are reported apart. PASS = same output. Use it for rule 4 (before = `git worktree add <dir> HEAD`).
 
 
 ### UNIT = YOUR BOM UNIT (user 26-Nov-2026 - BUILT 26-Nov-2026)

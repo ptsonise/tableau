@@ -31,7 +31,8 @@ def read_settings(paths):
     for pth in paths:
         if not pth or not os.path.exists(pth): continue
         try: w=wb_ro(pth)
-        except Exception as _e_: _swallow(5877,_e_); continue
+        except Exception as _e_:        # Settings unreadable -> script defaults (ALLOWED VENDORS, lead times, safety stock) = other numbers
+            stop_run('reading the Settings',_e_,file=pth,sheet='Settings',why='if this is an old 1_MRP output, delete or close it')
         sn_=next((n_ for n_ in ('Settings',sheet_new('mrp','Settings')) if n_ in w.sheetnames),None)      # a Settings sheet copied from 1_MRP keeps its number
         if not sn_: continue
         rows=[list(r)+[None]*8 for r in w[sn_].iter_rows(values_only=True)]
@@ -822,8 +823,9 @@ def module_plan_from_pp(mrp_path, mis_path, plant, dates):
     """Modules per day from your Production Plan (A Date, B Production Line, C Wp, D Customer, E Qty, F MW).
        Each customer is linked to the MIS customer / MIS BOM Name it matches (same name, or shared words such as 'Lucky 7'),
        so the BOM sheet and the Customer Supplier sheet keep working. Returns (modplan, sheet rows, issues) or None."""
+    if not mrp_path or not os.path.exists(mrp_path): return None
     try: wb=wb_ro(mrp_path)
-    except Exception as _e_: _swallow(6657,_e_); return None
+    except Exception as _e_: stop_run('reading your module plan',_e_,file=mrp_path,sheet='Production Plan (PPC WSA Plan / Revised Plan)')
     if 'Production Plan' not in wb.sheetnames: return None
     idx={pd.Timestamp(d).normalize():k for k,d in enumerate(dates)}; nd=len(dates)
     # MIS customer -> BOM Name (most modules)

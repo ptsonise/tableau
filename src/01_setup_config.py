@@ -159,6 +159,38 @@ def _swallow(line,e):
     # (21 of the 53 typed numbers had drifted after edits, so the run summary pointed at the wrong lines)
     tb=getattr(e,'__traceback__',None); ln=tb.tb_lineno if tb is not None else line
     x=SWALLOWED.setdefault(ln,[0,type(e).__name__,str(e)[:120]]); x[0]+=1
+# ---------- RUN STOP (user 29-Nov-2026, reliability): an input that was FOUND but could not be read (open / locked / damaged file,
+#            renamed sheet or column) would give wrong numbers -> the run stops with one clear message (file, sheet, step).
+#            A file that is simply NOT THERE keeps its documented fallback. RunStop is a BaseException, so the many
+#            `except Exception` handlers of the build steps cannot turn it back into a NOTE.
+class RunStop(BaseException): pass
+def stop_run(step, err=None, file=None, sheet=None, why=None):
+    """Stop the run: step = what the script was doing, file / sheet = the input, err = the error caught, why = what it means."""
+    p_=[f'step: {step}']
+    if file: p_.append(f'file: {os.path.basename(str(file))}')
+    if sheet: p_.append(f"sheet: '{sheet}'")
+    if err is not None: p_.append(f'error: {type(err).__name__}: {str(err)[:200]}')
+    raise RunStop(' | '.join(p_)+(f' - {why}' if why else ''))
+def _run_stop_hook(t_, v_, tb_):
+    if not issubclass(t_,RunStop): return sys.__excepthook__(t_,v_,tb_)
+    import builtins, shutil
+    g_=globals(); msg='RUN STOPPED - the numbers would be wrong: '+str(v_)
+    od_=g_.get('OUTDIR'); made_=[]
+    if od_ and os.path.isdir(od_):     # today's outputs written by THIS run before the stop (older outputs are never deleted before the end)
+        made_=sorted(n_ for n_ in os.listdir(od_) if g_['is_output_file'](n_) and os.path.getmtime(os.path.join(od_,n_))>=_T0-1)
+    builtins.print('#'*100+'\nERROR: '+msg+'\n  Close the file in Excel / check that sheet and its column headers, then run again.'
+                   +'\n  Older output files were NOT deleted.'+(f"\n  Written by this run before the stop - DO NOT USE: {', '.join(made_)}" if made_ else '')+'\n'+'#'*100,flush=True)
+    if g_.get('_QUIET'): g_['_QUIET'][0]=False
+    ex_=['ERROR: '+msg]+([f"Written before the stop - do not use: {', '.join(made_)}"] if made_ else [])
+    try:
+        if 'run_summary' in g_: g_['run_summary']('STOPPED',extra=ex_)
+        elif od_ and os.path.isdir(od_):                   # stopped while the inputs were being found (before the summary code is loaded)
+            with open(os.path.join(od_,outfile_name('sum','txt')),'a',encoding='utf-8') as h_: h_.write('--- RUN SUMMARY: STOPPED ---\n'+'\n'.join(ex_)+'\n\n')
+    except Exception as e_: builtins.print(f'NOTE: run summary not written ({type(e_).__name__}: {e_})')
+    if g_.get('ALIGN_MODE') and g_['ALIGN_MODE'][0]:      # step 1 stopped: its temporary folders go (step 2 never starts)
+        for d_ in (g_.get('ROWS_CACHE_DIR'),g_.get('_ALIGN_TMP')):
+            if d_: shutil.rmtree(d_,ignore_errors=True)
+sys.excepthook=_run_stop_hook
 warnings.filterwarnings('ignore')
 import pandas as pd
 import openpyxl as _oxl_pkg

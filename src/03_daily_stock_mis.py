@@ -160,8 +160,9 @@ def read_phys_counts(mrp_path):
        (column C) is a number; a blank C is 'no counting' (MIS is used), whatever the Qty_BOM formula shows."""
     out={}
     if not PPC_SRC[0]: return out                                       # physical counts come ONLY from the PPC workbook ('Count')
+    if not mrp_path or not os.path.exists(mrp_path): return out
     try: rows=[list(r) for r in wb_ro(mrp_path)['Stock Count'].iter_rows(values_only=True)]
-    except Exception as _e_: _swallow(1101,_e_); return out
+    except Exception as _e_: stop_run('reading the physical counts',_e_,file=PPC_SRC[0],sheet='Count (Stock Count)')
     hi=next((i for i,r in enumerate(rows[:10]) if r and str(r[0] or '').strip().lower()=='material'),None)
     if hi is None: return out
     hl=[' '.join(str(x or '').split()).lower() for x in rows[hi]]
@@ -253,7 +254,7 @@ def build_daily_stock(mis_path, start=None, ndays=None):
     # becomes its alternate code (converted by roll length below: 1 roll of 50 m = 0.5 roll of 100 m). Today: RMTTT00000010 -> 018.
     CODE_SWAP.clear()
     try: ubm0_=load_user_bom_rm(SETTINGS_SRC[0]) if SETTINGS_SRC and SETTINGS_SRC[0] else {}
-    except Exception as _e_: _swallow(1268,_e_); ubm0_={}
+    except Exception as _e_: stop_run('reading your BOM (raw materials, tape code swap)',_e_,file=PPC_SRC[0] or SETTINGS_SRC[0],sheet='BOM')
     _bm0={b['mat'] for b in blocks}
     for b in blocks:
         ti_=tape_info(b.get('desc'))
@@ -1195,7 +1196,7 @@ def attach_wsa(DS, BW, extra=()):
                 mk_=batch_make(r_[3])
                 key_=re.split(r'[-\s(]',mk_.strip().upper())[0] if mk_ else None
                 bmk.setdefault(m_,{}); bmk[m_][key_]=bmk[m_].get(key_,0.0)+r_[14]*f_
-        except Exception as ex_: print(f'NOTE: batch split of glass stock skipped ({type(ex_).__name__})')
+        except Exception as ex_: stop_run('splitting the glass stock by batch supplier',ex_,file=USER_MB52[0] or MIS_PATH_[0],sheet='MB52')
     n_gl=0
     for b in DS['blocks']:
         if 'glass' not in str(b['common']).lower() and b['mat'] not in extra: continue

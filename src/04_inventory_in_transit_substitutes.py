@@ -291,7 +291,9 @@ def load_ppc_cat():
             for r in rows[hi+1:]:
                 v=' '.join(str(r[j]).split()) if r and r[0] and j<len(r) and r[j] is not None else ''
                 if v and not v.startswith('#'): PPC_CAT[1].setdefault(str(r[0]).strip(),v)
-    except Exception: pass
+    except Exception as _e_:            # was silent: lost categories change RM / PM / CS class, lead-time fallback and ALERT scope
+        if p and os.path.exists(p): stop_run("reading the material category (PPC Count 'Item Category')",_e_,file=p,sheet='Count')
+        _swallow(0,_e_)
     return PPC_CAT[1]
 def item_category(m):
     """Category of a material - ONE rule for Material Status and the ALERT (user, Nov 2026: 'Alert sheet, I want item name and category
@@ -347,7 +349,7 @@ def batch_suppliers(mis_path, plant, makes=None):
     import collections
     w=wb_ro(mis_path); by={}
     try: mb=list(w['MB52'].iter_rows(values_only=True))[1:]
-    except Exception as _e_: _swallow(2316,_e_); return by
+    except Exception as _e_: stop_run('reading the stock by batch supplier (vendor pools)',_e_,file=USER_MB52[0] or mis_path,sheet='MB52')
     pl={str(plant).upper(),str(plant).upper()+' WAREHOUSE'}
     for r in mb:
         if len(r)<15 or str(r[13] or '').strip().upper() not in pl: continue
@@ -363,7 +365,7 @@ def batch_suppliers(mis_path, plant, makes=None):
         for r in list(w['In Transit'].iter_rows(values_only=True))[1:]:
             c=str(r[39] or r[31] or '').strip(); n=' '.join(str(r[1] or '').split())
             if c and n: sup[c][n]+=1
-    except Exception as _e_: _swallow(2332,_e_); pass
+    except Exception as _e_: stop_run('naming the batch suppliers from in transit (vendor pools)',_e_,file=PPC_SRC[0] or mis_path,sheet='In_Transit')
     votes=collections.defaultdict(collections.Counter)
     for c,cnt in by.items():
         codes=[k for k in cnt if k!='?' and not k.startswith('=')]; names=sup.get(c)

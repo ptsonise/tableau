@@ -17,7 +17,8 @@ def load_rmi_prev(paths):
             for r in rows_[hi+1:]:
                 if r and r[0]: RMI_PREV[str(r[0])]=dict(zip(h_,r))
             if RMI_PREV: return
-        except Exception as _e_: _swallow(4668,_e_); continue
+        except Exception as _e_:        # your typed RM Issues entries (Owner / Status / Date Closed) would be lost
+            stop_run('carrying over your RM Issues entries',_e_,file=p_,sheet='RM Issues')
 RMI_COLS=['Issue ID','Date Raised','Project','Material','Supplier','PO Reference','Qty Required','Qty Received','Shortfall','Short from (stock = 0)','Required Date (at Factory)',
           'Revised ETA','Shipped qty','Pending qty','Delay (Days)','Production Impact (MW)','Priority','Owner','Status','Date Closed','Aging (Days)']      # no Action / Mitigation (user, Nov 2026)
 def add_rm_issues_sheet(path, A, AL_ORDER, d0, nd, ships, prev_path=None):
