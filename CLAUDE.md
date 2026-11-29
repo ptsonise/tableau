@@ -88,7 +88,7 @@ back through `old_names_copy`. New sheet = add it to the table. 2_WSA keeps the 
 - **2_WSA.xlsx**: one layout per sheet (rows 1-6 info, header row 7, columns A..AL), past rows = values, today on = formulas with
   cached values; must read back before replacing.
 - **5_Web.html** = only web page; news-app look (user 29-Nov-2026, Economist app screenshot: white, serif headlines, red kicker, top section tabs with red underline, bottom icon bar; own title, no brand copied); light theme; shows every BOM Weekly row and column (`DMS_INFO`), PO / PR ETA,
-  Calendar + Weeks tabs (red = RM only); round red '↑' back-to-top button above the bottom bar after ~1 screen of scrolling (page + material page). Presentation only.
+  Calendar + Weeks tabs (red = RM only); round red '↑' back-to-top button above the bottom bar after ~1 screen of scrolling (page + material page); 'AA' text size (85-150 %, content only) + Share pill on home + material page (user 29-Nov-2026). Presentation only.
   **Reports inside 5_Web** (user 29-Nov-2026 'I want 5_Web also has 1_MRP 2_WSA 3_Inbound and 4_Status inside'): `web_reports` (src/09) packs every VISIBLE sheet of the finished files (gzip in the page, opened on tap):
   values as stored; a formula with NO stored value (1_MRP / 3_Inbound sheets written by Python, 2_WSA Status) = Excel / LibreOffice on a COPY, else 'ƒx'; colours kept; hidden rows / columns behind 'Show hidden'.
   Menu (☰, Economist menu screenshot) + bottom-bar 'Reports' feed; a report opens in an **Excel-style viewer** (user 29-Nov-2026 'like excel on iphone': the file's widths /
