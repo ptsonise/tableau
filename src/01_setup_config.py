@@ -53,6 +53,9 @@ HOW TO RUN
     To skip the rebuild (old behaviour):  python update_inbound.py --no-align
     Older output files (1_MRP, 2_WSA, 4_Status, 6_Email, 7_Summary, Inbound) are deleted
     once the new ones are saved. To keep them:  python update_inbound.py --keep-old
+    Every run starts with an INPUT CHECK (files, sheets, columns by name, numbers, dates, duplicate keys, file age):
+    ERROR = the run stops, WARNING = it goes on. Only the check:  python update_inbound.py --check-only
+    File age limit: Settings row 'Input file max age (days)' (default 2), or for one run:  --max-age 3
 
 WHAT YOU CAN CHANGE
   Everything is on the 'Settings' sheet (copy it into your MRP.xlsx once and edit it there). It is read FIRST, before
@@ -310,6 +313,7 @@ def usage_day(P, lt, k0=0):
 #   SS = z(service level of the ABC x XYZ class) x sqrt(LT x sd_day^2 + Usage/Day^2 x sd_LT^2) ; ROP = Usage/Day x LT + SS
 SS_SL={'AX':98,'AY':97,'AZ':95,'BX':95,'BY':95,'BZ':92,'CX':90,'CY':90,'CZ':90,'PM':90}   # service level % per class - Settings table SAFETY STOCK
 SS_LT_SD_PCT=25                     # lead-time variation (% of lead time) when the WSA history has < 2 deliveries - Settings row
+INPUT_MAX_AGE_DAYS=2                # input check (validate_inputs): WARNING when an input file was saved more than 2 days ago - Settings row 'Input file max age (days)' / --max-age N
 SS_STATS={}                         # material code -> dict(cv = daily demand variation, sd_lt = lead-time std days, n_lt, cls = 'AX'..'PM')
 def demand_cv(P, lt, k0=0):
     """Variation of daily usage (std / mean) over the same window and days as usage_day (production days of the lead time)."""

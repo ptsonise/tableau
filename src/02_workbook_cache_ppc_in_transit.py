@@ -670,6 +670,15 @@ if KEEP_OLD: ARGS.remove('--keep-old')
 NO_ALIGN='--no-align' in ARGS                   # default: the WSA planning columns are rebuilt (aligned copy of the WSA file) on every run
 if NO_ALIGN: ARGS.remove('--no-align')
 if '--align-wsa' in ARGS: ARGS.remove('--align-wsa')  # older command line: aligning is the default now
+CHECK_ONLY='--check-only' in ARGS                # only the input check (validate_inputs, src/02b): no output file is written
+if CHECK_ONLY: ARGS.remove('--check-only')
+INPUT_VALIDATED='--validated' in ARGS            # step 2 of the WSA alignment: step 1 already checked the same files
+if INPUT_VALIDATED: ARGS.remove('--validated')
+INPUT_MAX_AGE_ARG=None                           # --max-age N: input file age limit (days) for this run; else Settings row, else INPUT_MAX_AGE_DAYS
+if '--max-age' in ARGS:
+    _i=ARGS.index('--max-age')
+    try: INPUT_MAX_AGE_ARG=int(ARGS[_i+1]); del ARGS[_i:_i+2]
+    except (IndexError,ValueError): die('--max-age needs a number of days, e.g. --max-age 2')
 ALIGN_WSA=not NO_ALIGN
 for flag in ('--prev','--mrp','--mrp-out','--mis'):
     if flag in ARGS:
