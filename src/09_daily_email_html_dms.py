@@ -352,9 +352,10 @@ def write_material_daily_update(rows, d0, out_dir):
     if data: print(f"  5_Web: BOM Material Dashboard columns shown for {nbd} of {len(data)} listed materials"+('' if nbd==len(data) else ' (NOTE: rows without a BOM Weekly row: '+', '.join(x_['c'] for x_ in data if not x_['bd'])+')'),flush=True)
     meta=dict(H=DET_DAYS,CH=CAL_DAYS,WW=WEEK_VIEW_WEEKS,to=max(0,(pd.Timestamp(dt.date.today())-pd.Timestamp(d0).normalize()).days),d0=f"{d0:%Y-%m-%d}",d0t=f"{d0:%d-%b-%Y}",tot=n_all,run=f"{dt.datetime.now():%d-%b-%Y %H:%M}",
               cls=[c[0].title().replace('In Transit Lead Time','In Lead Time').replace('Ok','OK') for c in ALERT_CLS])
+    try: rv_,rvm_=review_panel_html(rows,d0,out_dir)                  # 'Review' tab = the old 8_Review page (user 29-Nov-2026)
+    except Exception as ex_: rv_,rvm_='<p class="lede">Review not built - see 7_Summary.</p>',None; print(f'NOTE: 5_Web Review tab not built ({type(ex_).__name__}: {ex_})')
+    for x_,r in zip(data,srt): x_['rv']=None if rvm_ is None else rvm_.get(id(r),[])     # material page 'Review' pill = this material's Review lines (user 29-Nov-2026)
     js_data=_j.dumps(dict(meta=meta,rows=data)).replace('</','<\\/')
-    try: rv_=review_panel_html(rows,d0,out_dir)                       # 'Review' tab = the old 8_Review page (user 29-Nov-2026)
-    except Exception as ex_: rv_='<p class="lede">Review not built - see 7_Summary.</p>'; print(f'NOTE: 5_Web Review tab not built ({type(ex_).__name__}: {ex_})')
     page=r"""<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Material Daily Update</title><style>
 @import url("https://fonts.googleapis.com/css2?family=Source+Serif+4:opsz,wght@8..60,400;8..60,600;8..60,700&family=Inter:wght@400;500;600;700&display=swap");
@@ -485,7 +486,8 @@ function show(i){const r=R[i];CUR=i;const L=lead(r),stt=stl(r);
  <div class="bd0"><div><div class="n${r.dy<7?' r':''}">${f1(r.dy)}</div><div class="tn">Days of cover (stock only)</div><div class="xg">${q0(r.st)} ${r.u} in stock</div></div>
  <div><div class="n${r.dw!=null&&r.dw<7?' r':''}">${f1(r.dw)}</div><div class="tn">Days of cover (+ next arrival only)</div><div class="xg">${r.ar.length?q0(r.ar[0][1]):0} ${r.u} next arrival</div></div></div>
  <div class="sg">${sg}</div></div>
- <div class="pills">${[['ov','Overview'],['tk','Arrival'],['wk','Weeks']].map(t=>`<button class="pill${t[0]==TAB?' on':''}" onclick="TAB='${t[0]}';show(${i})">${t[1]}</button>`).join('')}</div><div class="sec">`;
+ <div class="pills">${[['ov','Overview'],['tk','Arrival'],['wk','Weeks'],['rv','Review']].map(t=>`<button class="pill${t[0]==TAB?' on':''}" onclick="TAB='${t[0]}';show(${i})">${t[1]}</button>`).join('')}</div><div class="sec">`;
+ if(TAB=='rv'){h+=`<div class="rv"><h3>Review</h3><p class="sfx" style="color:var(--mu);font-size:14px;margin:0 0 4px">Every question and risk call-out of the Review tab that names ${r.n} - same line, same numbers.</p>${r.rv==null?'<div class="empty">Review not built - see 7_Summary.</div>':r.rv.length?r.rv.join(''):'<div class="empty">No Review question or risk call-out names this material today.</div>'}</div>`}
  if(TAB=='ov'){
   h+=`<h3>Coverage</h3>${form(r)}${(r.sx&&r.sx.length)||r.gv?'<h3>Substitute</h3>'+subCard(r):''}<h3>Stock-zero calendar</h3><div class="card">${calHtml([[r,i]],true)}</div>`;
   h+=`<h3>Details</h3><div class="card"><div class="dt"><div class="ic">🏭</div><div class="t">Supplier / sheet<small>${r.wh||r.ata[0]||'-'}</small></div></div>
@@ -1085,6 +1087,10 @@ def _review_status_read(path):
         if isinstance(r_.get('Estimated stock today'),(int,float)) and r_.get('Item name') and not str(r_['Item name']).lstrip().startswith('↳'): wk.setdefault(str(r_['Item name']).strip(),r_)
     iss=[r_ for r_ in rows_of('RM Issues','Issue ID') if r_.get('Issue ID')]
     w.close(); return wk,iss
+class _RvIt(str):
+    """A Review line that keeps its ALERT row(s) (`rs`), so the 5_Web material page shows the Review lines of that material only. Text unchanged."""
+def _rv_it(r, s):
+    x_=_RvIt(s); x_.rs=r if isinstance(r,list) else ([r] if r is not None else []); return x_
 def _review_risks(rm_, t0, D, nm, fd, per, arr):
     """8_Review 'Supply plan & logistics risk' call-outs (user 29-Nov-2026: "most material imported from China and Vietnam. 8_Review should
        call out risk in terms of supply plan and logistics"). Raw materials only (= S&OP / Supply chain scope), at-risk materials (ALERT class
@@ -1138,7 +1144,7 @@ def _review_risks(rm_, t0, D, nm, fd, per, arr):
     SP.append(('Stock-out inside the import lead time',
                (f"{len(lt_)} raw material(s) reach stock zero before a new order from China / Vietnam can arrive (transit lead time). Only stock already shipped can cover them; "
                 "otherwise air freight, a substitute or a plan change:" if lt_ else 'None: every raw material stock-out is after its transit lead time - a normal sea order still arrives in time.'),
-               [f"{nm(r)}: stock zero {per(r)}; lead time {int(r['lt'])} days; on the way: {arr(r) or 'nothing'}" for r in lt_],'red' if lt_ else 'ok'))
+               [_rv_it(r,f"{nm(r)}: stock zero {per(r)}; lead time {int(r['lt'])} days; on the way: {arr(r) or 'nothing'}") for r in lt_],'red' if lt_ else 'ok'))
     # ---- supply plan 2: supplier has not shipped your WSA delivery (= ETD alert: ETD passed / arrives after the stock-out, BL# not on PPC In_Transit)
     nsh={}
     for e_ in ETD_LATE:
@@ -1148,9 +1154,9 @@ def _review_risks(rm_, t0, D, nm, fd, per, arr):
     it_=[]
     for c_,xs in srt(nsh):
         b_=row_of(c_); sh_=sorted({tx(e_['shipper']) for e_,_,_ in xs if tx(e_['shipper'])}); lp_=[e_['late'] for e_,_,_ in xs if e_['passed']]
-        it_.append(f"{nm0(b_)}: {len(xs)} WSA delivery row(s), {q0(sum(e_['qty'] or 0 for e_,_,_ in xs))} {xs[0][2] or ''}".rstrip()
+        it_.append(_rv_it(b_,f"{nm0(b_)}: {len(xs)} WSA delivery row(s), {q0(sum(e_['qty'] or 0 for e_,_,_ in xs))} {xs[0][2] or ''}".rstrip()
                    +(f", ETD passed up to {max(lp_)} day(s) ago" if lp_ else '')+(f", {sum(1 for _,f_,_ in xs if f_==0)} arrive after the stock-out" if any(f_==0 for _,f_,_ in xs) else '')
-                   +(f"; shipper {', '.join(sh_)}" if sh_ else '')+rsk(b_))
+                   +(f"; shipper {', '.join(sh_)}" if sh_ else '')+rsk(b_)))
     SP.append(('Supplier has not shipped the planned delivery',
                (f"{len(it_)} raw material(s): your WSA delivery has an ETD that has passed or arrives after the stock-out, and its BL# is not on PPC In_Transit (ETD alert sheet):" if it_ else
                 'None: every WSA delivery with a passed ETD is on PPC In_Transit.'),it_,'red' if any('AT RISK' in x_ for x_ in it_) else ('amber' if it_ else 'ok')))
@@ -1160,7 +1166,7 @@ def _review_risks(rm_, t0, D, nm, fd, per, arr):
         b_=row_of(c_)
         if not atr(b_): continue
         su_=sorted({x_['sup'] for x_ in xs if x_['sup']}); po_=sorted({x_['pol'] for x_ in xs if x_['pol']})
-        if len(su_)==1: one.append(f"{nm0(b_)}: everything on the way is from {su_[0]}, loaded at {', '.join(po_) or '-'}{rsk(b_)}")
+        if len(su_)==1: one.append(_rv_it(b_,f"{nm0(b_)}: everything on the way is from {su_[0]}, loaded at {', '.join(po_) or '-'}{rsk(b_)}"))
     SP.append(('Single source on the water',
                (f"{len(one)} at-risk raw material(s) have all their PPC In_Transit quantity from ONE supplier - a delay at that supplier or port hits the whole supply:" if one else
                 'None: every at-risk raw material with shipments has more than one supplier on the water.'),one,'amber' if one else 'ok'))
@@ -1169,7 +1175,7 @@ def _review_risks(rm_, t0, D, nm, fd, per, arr):
     it_=[]
     for c_,xs in srt(grp(org)):
         b_=row_of(c_); et_=sorted(x_['etd'] for x_ in xs if isinstance(x_['etd'],(dt.datetime,dt.date)))
-        it_.append(f"{nm0(b_)}: {lines_txt(xs)}; POL {', '.join(sorted({x_['pol'] for x_ in xs if x_['pol']})) or '-'}"+(f", ETD {D(et_[0])}" if et_ else '')+after_so(b_,xs)+rsk(b_))
+        it_.append(_rv_it(b_,f"{nm0(b_)}: {lines_txt(xs)}; POL {', '.join(sorted({x_['pol'] for x_ in xs if x_['pol']})) or '-'}"+(f", ETD {D(et_[0])}" if et_ else '')+after_so(b_,xs)+rsk(b_)))
     LG.append(('Still at the port of loading (not sailed)',
                (f"{len(it_)} raw material(s) have PPC In_Transit lines with STATUS 'At origin' or an ETD that has passed with no ATD:" if it_ else 'None: every counted shipment has sailed.'),
                it_,'red' if any('AT RISK' in x_ for x_ in it_) else ('amber' if it_ else 'ok')))
@@ -1178,8 +1184,8 @@ def _review_risks(rm_, t0, D, nm, fd, per, arr):
     it_=[]
     for c_,xs in srt(grp(dl)):
         b_=row_of(c_); w_=max(xs,key=lambda x_:x_['delay']); n_=len(grp(L).get(c_) or xs)
-        it_.append(f"{nm0(b_)}: {len(xs)} of {n_} line(s) late, {q0(sum(x_['qty'] for x_ in xs))} {b_.get('uom') or ''}; longest {q0(w_['delay'])} day(s) = "
-                   f"{w_['vessel'] or '-'} ({w_['pol'] or '-'} → {w_['pod'] or '-'}, booked ETA {dd(w_['eta_b'])}, now {dd(w_['eta_p'])}, arrival at plant {dd(w_['ata'])})"+after_so(b_,xs)+rsk(b_))
+        it_.append(_rv_it(b_,f"{nm0(b_)}: {len(xs)} of {n_} line(s) late, {q0(sum(x_['qty'] for x_ in xs))} {b_.get('uom') or ''}; longest {q0(w_['delay'])} day(s) = "
+                   f"{w_['vessel'] or '-'} ({w_['pol'] or '-'} → {w_['pod'] or '-'}, booked ETA {dd(w_['eta_b'])}, now {dd(w_['eta_p'])}, arrival at plant {dd(w_['ata'])})"+after_so(b_,xs)+rsk(b_)))
     LG.append(('Vessel delayed against the booking',
                (f"{len(it_)} raw material(s) have shipments whose Revised ETA Port is later than the ETA as per booking (PPC 'Delay' column):" if it_ else 'None: no counted shipment is later than its booking.'),
                it_,'red' if any('AFTER THE STOCK-OUT' in x_ and 'AT RISK' in x_ for x_ in it_) else ('amber' if it_ else 'ok')))
@@ -1189,7 +1195,7 @@ def _review_risks(rm_, t0, D, nm, fd, per, arr):
     it_=[]
     for c_,xs in srt(grp(pt)):
         b_=row_of(c_); es_=sorted({x_['es'] or 'no ES status' for x_ in xs}); st_=sorted({x_['st'] for x_ in xs if x_['st']})
-        it_.append(f"{nm0(b_)}: {lines_txt(xs)}; POD {', '.join(sorted({x_['pod'] for x_ in xs if x_['pod']})) or '-'}; STATUS {', '.join(st_) or '-'}; ES Status {', '.join(es_)}"+after_so(b_,xs)+rsk(b_))
+        it_.append(_rv_it(b_,f"{nm0(b_)}: {lines_txt(xs)}; POD {', '.join(sorted({x_['pod'] for x_ in xs if x_['pod']})) or '-'}; STATUS {', '.join(st_) or '-'}; ES Status {', '.join(es_)}"+after_so(b_,xs)+rsk(b_)))
     LG.append(('At the US port: held or customs not cleared',
                (f"{len(it_)} raw material(s) have shipments held, or at / past the US port (Revised ETA Port) with the customs entry (ES Status) not approved:" if it_ else
                 'None: every shipment at or past the US port has its customs entry (ES Status) approved, and none is held.'),it_,'red' if any('AT RISK' in x_ for x_ in it_) else ('amber' if it_ else 'ok')))
@@ -1231,8 +1237,8 @@ def _review_holidays(rm_, L, t0, D, nm, nm0, fd, arr, rsk, q0, grp, srt, row_of,
     it_=[]
     for c_,xs in srt(hit):
         b_=row_of(c_)
-        it_.append(f"{nm0(b_)}: {len(xs)} shipment(s), {q0(sum(q_ for _,q_,_ in xs))} {b_.get('uom') or ''}; {', '.join(t_ for t_,_,_ in xs[:6])}"+(f" +{len(xs)-6} more" if len(xs)>6 else '')
-                   +f"; holiday {hn([h_ for _,_,hs_ in xs for h_ in hs_])}"+rsk(b_))
+        it_.append(_rv_it(b_,f"{nm0(b_)}: {len(xs)} shipment(s), {q0(sum(q_ for _,q_,_ in xs))} {b_.get('uom') or ''}; {', '.join(t_ for t_,_,_ in xs[:6])}"+(f" +{len(xs)-6} more" if len(xs)>6 else '')
+                   +f"; holiday {hn([h_ for _,_,hs_ in xs for h_ in hs_])}"+rsk(b_)))
     H.append(('ETD falls in a China / Vietnam holiday',
               (f"{len(it_)} raw material(s) have a planned ETD (not sailed yet) within {HOL_PRE_DAYS} days before to {HOL_POST_DAYS} days after an origin holiday - "
                "factories close early, ports and vessels are full; confirm the ETD with the supplier or ship earlier:" if it_ else
@@ -1249,8 +1255,8 @@ def _review_holidays(rm_, L, t0, D, nm, nm0, fd, arr, rsk, q0, grp, srt, row_of,
         hs_=[h_ for c_ in sorted(cs_) for h_ in holidays_on(c_,le_,HOL_PRE_DAYS,HOL_POST_DAYS)]
         if hs_:
             st_=min(h_['fr'] for h_ in hs_)-pd.Timedelta(days=HOL_PRE_DAYS)
-            it_.append(f"{nm(r)}: stock zero {D(fd(r))}, lead time {int(r['lt'])} days -> latest ETD {D(le_)} = inside {hn(hs_)}; "
-                       f"ship before {D(st_)}{'' if mc.get(str(r['code']).strip().upper()) else ' (origin not known - China and Vietnam checked)'}; on the way: {arr(r) or 'nothing'}")
+            it_.append(_rv_it(r,f"{nm(r)}: stock zero {D(fd(r))}, lead time {int(r['lt'])} days -> latest ETD {D(le_)} = inside {hn(hs_)}; "
+                       f"ship before {D(st_)}{'' if mc.get(str(r['code']).strip().upper()) else ' (origin not known - China and Vietnam checked)'}; on the way: {arr(r) or 'nothing'}"))
     H.append(('Replenishment must ship during a China / Vietnam holiday',
               (f"{len(it_)} raw material(s): the shipment that covers the next stock-out must leave origin inside a holiday window (latest ETD = first stock-zero day - transit "
                "lead time). Place / confirm the order to ship before the holiday:" if it_ else 'None: no latest ETD falls in a China / Vietnam holiday window.'),it_,'red' if it_ else 'ok'))
@@ -1263,7 +1269,7 @@ def _review_holidays(rm_, L, t0, D, nm, nm0, fd, arr, rsk, q0, grp, srt, row_of,
     it_=[]
     for c_,xs in srt(us):
         b_=row_of(c_); ds_=sorted({t_ for t_,_,_ in xs})
-        it_.append(f"{nm0(b_)}: {len(xs)} line(s), {q0(sum(q_ for _,q_,_ in xs))} {b_.get('uom') or ''}; {', '.join(ds_)}; holiday {hn([h_ for _,_,hs_ in xs for h_ in hs_])}"+rsk(b_))
+        it_.append(_rv_it(b_,f"{nm0(b_)}: {len(xs)} line(s), {q0(sum(q_ for _,q_,_ in xs))} {b_.get('uom') or ''}; {', '.join(ds_)}; holiday {hn([h_ for _,_,hs_ in xs for h_ in hs_])}"+rsk(b_)))
     H.append(('Arrival on a US holiday',
               (f"{len(it_)} raw material(s) have a port ETA or arrival at plant on a US holiday or up to {US_HOL_POST_DAYS} day(s) after it - customs, trucking and plant "
                "receiving run slow; confirm the delivery slot:" if it_ else 'None: no port ETA or arrival at plant falls on a US holiday.'),it_,'red' if any('AT RISK' in x_ for x_ in it_) else ('amber' if it_ else 'ok')))
@@ -1273,9 +1279,11 @@ def review_panel_html(rows, d0, out_dir):
        challenge my output report. 3 critical most important questions only each person" + "acting like me to answer"). EXACTLY 3 questions per
        manager, about what 4_Status shows; the planner's answer = the same values (ALERT rows = BOM Weekly: cover, 'Stock zero from -> to',
        `ata_show`, substitute; RM Issues: Production Impact (MW), Project; BOM Weekly stock columns read back from the finished 4_Status).
-       Rule-based, offline, no new number. 4_Status stays exactly 2 sheets. Presentation only. Returns the tab's HTML (5_Web page style)."""
+       Rule-based, offline, no new number. 4_Status stays exactly 2 sheets. Presentation only. Returns (the tab's HTML (5_Web page style),
+       {id(ALERT row): [HTML of each question / risk line that names that material]}) = the material page 'Review' pill (user 29-Nov-2026: "review
+       tab next to Weeks tab ... just about the material that I click"): the same question and the same line as the Review tab, its own status."""
     import html as _h
-    if not rows: return '<p class="lede">No ALERT rows - nothing to review.</p>'
+    if not rows: return '<p class="lede">No ALERT rows - nothing to review.</p>',{}
     E=lambda v: _h.escape(str(v)); t0=pd.Timestamp(d0).normalize()
     D=lambda d_: f"{pd.Timestamp(d_):%d-%b}"
     def cov(v): return '-' if v is None else ('0 days' if v<0.05 else (f"{v:.1f} days" if v<1 else f"{v:,.0f} days"))
@@ -1288,38 +1296,49 @@ def review_panel_html(rows, d0, out_dir):
     st_path=os.path.join(out_dir,outfile_name('dms','xlsx')); wk,iss=_review_status_read(st_path)
     crit=[r for r in rows if r['cls']==0]
     rm_=[r for r in rows if _heat_grp(r)==0]; crit_rm=[r for r in rm_ if r['cls']==0]   # S&OP + Supply chain = raw materials only, Production = all (user 28-Nov-2026)
-    QA={'sop':[],'pm':[],'scm':[]}
-    def add(role,q,lead,items,tag): QA[role].append((q,lead,items,tag))
+    QA={'sop':[],'pm':[],'scm':[]}; XP={}                           # XP = extra per-material lines (material page only, not on the Review tab)
+    def add(role,q,lead,items,tag,xp=None):
+        QA[role].append((q,lead,items,tag))
+        if xp: XP[(role,len(QA[role]))]=xp
+    by_name={}; by_code={}                                             # 4_Status 'Item name' / RM Issues 'Material' -> the ALERT row (material page Review)
+    for r in rows:
+        by_name.setdefault(nm(r),r); by_name.setdefault(str(r['name']).split('\n')[0],r)
+        for c_ in re.split(r'\s*(?:/|,|\+|\n)\s*',str(r.get('code') or '')):
+            if c_.strip(): by_code.setdefault(c_.strip().upper(),[]).append(r)
+    def by_codes(m_):                                                  # RM Issues 'Material' = 'common name (code + code)' -> every ALERT row of those codes
+        g_=re.findall(r'\(([^()]*)\)\s*$',str(m_ or ''))
+        return list({id(r_):r_ for c_ in (g_[0].split('+') if g_ else []) for r_ in by_code.get(c_.strip().upper(),[])}.values())
     # ---------- S&OP manager: can the plan be committed?
     hz=REVIEW_WEEKS*7; risk=sorted([r for r in rm_ if r['cls'] in (0,1) and fd(r) is not None and (fd(r)-t0).days<hz],key=fd)
     add('sop',f"Can we commit the module plan for the next {REVIEW_WEEKS} weeks ({D(t0)} to {D(t0+pd.Timedelta(days=hz-1))})?",
         (f"Not fully: {len(risk)} raw material(s) reach stock zero inside that window." if risk else f"Yes: no raw material reaches stock zero before {D(t0+pd.Timedelta(days=hz))}."),
-        ([f"{nm(r)}: stock zero {per(r)}" for r in risk]),'red' if risk else 'ok')
+        ([_rv_it(r,f"{nm(r)}: stock zero {per(r)}") for r in risk]),'red' if risk else 'ok')
     op=[x_ for x_ in iss if str(x_.get('Status') or '').strip().lower()!='closed' and isinstance(x_.get('Production Impact (MW)'),(int,float)) and x_['Production Impact (MW)']>0]
     op.sort(key=lambda x_:-x_['Production Impact (MW)'])
     def proj(t_): return str(t_ or '-')                                # every customer (user 28-Nov-2026: no cut-off)
     add('sop','How many MW are at risk, and for which customers?',
         (f"{len(op)} open RM Issue(s) with production impact. The MW are per material and overlap (the same modules), so they are not added up; the largest:" if op else 'No open RM Issue with production impact.'),
-        ([f"{x_.get('Material')}: {x_['Production Impact (MW)']:,.0f} MW, short from {str(x_.get('Short from (stock = 0)') or '-').splitlines()[0].rstrip(';')}, customers {proj(x_.get('Project'))}" for x_ in op]),'red' if op else 'ok')
+        ([_rv_it(by_codes(x_.get('Material')),f"{x_.get('Material')}: {x_['Production Impact (MW)']:,.0f} MW, short from {str(x_.get('Short from (stock = 0)') or '-').splitlines()[0].rstrip(';')}, customers {proj(x_.get('Project'))}") for x_ in op]),'red' if op else 'ok')
     rel=sorted([r for r in rm_ if r['cls']==1 and r.get('k0') is not None and r['k0']-int(r.get('lt') or 0)<=RELEASE_WINDOW],key=fd)
     add('sop',f"Which orders must be released this week to protect the plan after the lead time (order window {RELEASE_WINDOW} days)?",
         (f"{len(rel)} raw material(s) run out after their lead time but need the order now:" if rel else 'None: every later stock-out still has time for a normal order.'),
-        ([f"{nm(r)}: runs out {D(fd(r))}, lead time {int(r.get('lt') or 0)} days -> {str(r.get('act') or '').splitlines()[0]}" for r in rel]),'amber' if rel else 'ok')
+        ([_rv_it(r,f"{nm(r)}: runs out {D(fd(r))}, lead time {int(r.get('lt') or 0)} days -> {str(r.get('act') or '').splitlines()[0]}") for r in rel]),'amber' if rel else 'ok')
     # ---------- Production manager: will the line stop?
     wk7=sorted([r for r in crit if fd(r) is not None and (fd(r)-t0).days<COV_RED_DAYS],key=fd)
     add('pm',f"Which materials stop the line in the next {COV_RED_DAYS} days?",
         (f"{len(wk7)} material(s) reach stock zero by {D(t0+pd.Timedelta(days=COV_RED_DAYS-1))}:" if wk7 else f"None in the next {COV_RED_DAYS} days."),
-        ([f"{nm(r)}: stock zero {per(r)}; next arrival {arr(r) or 'none'}" for r in wk7]),'red' if wk7 else 'ok')
+        ([_rv_it(r,f"{nm(r)}: stock zero {per(r)}; next arrival {arr(r) or 'none'}") for r in wk7]),'red' if wk7 else 'ok')
     sb=[r for r in crit if r.get('subcov')]; nsb=[r for r in crit if not r.get('subcov')]
     add('pm','Can a substitute keep the line running for the critical materials?',
         (f"{len(sb)} of {len(crit)} critical material(s) have a substitute on Settings; {len(nsb)} have none." if crit else 'No critical material today.'),
-        ([f"{nm(r)}: {r['subcov']}" for r in sb]+([f"No substitute: {', '.join(nm(r) for r in nsb)}"] if nsb else [])),'amber' if nsb else 'ok')
+        ([_rv_it(r,f"{nm(r)}: {r['subcov']}") for r in sb]+([f"No substitute: {', '.join(nm(r) for r in nsb)}"] if nsb else [])),'amber' if nsb else 'ok',
+        [(r,f"{nm(r)}: no substitute on Settings") for r in nsb])
     rk_={nm(r) for r in risk}|{str(r['name']).split('\n')[0] for r in risk}; gap=[]
     def n0(v_): return f"{v_:,.0f}" if isinstance(v_,(int,float)) else str(v_ or '-')
     for k_,x_ in wk.items():                                 # SAP MB52 and the PPC physical count disagree (both numbers on BOM Weekly)
         s_=x_.get('SAP stock (MB52)'); c_=x_.get('Physical count')
         if isinstance(s_,(int,float)) and isinstance(c_,(int,float)) and max(s_,c_)>0 and abs(s_-c_)/max(s_,c_)>REVIEW_GAP:
-            gap.append((k_ not in rk_,-abs(s_-c_)/max(s_,c_),f"{k_}: SAP {n0(s_)} vs count {n0(c_)} {x_.get('UOM') or ''} -> estimated today {n0(x_.get('Estimated stock today'))}"+(' (at risk)' if k_ in rk_ else '')))
+            gap.append((k_ not in rk_,-abs(s_-c_)/max(s_,c_),_rv_it(by_name.get(k_),f"{k_}: SAP {n0(s_)} vs count {n0(c_)} {x_.get('UOM') or ''} -> estimated today {n0(x_.get('Estimated stock today'))}"+(' (at risk)' if k_ in rk_ else ''))))
     gap.sort()
     add('pm','Can I trust the stock numbers? SAP and the physical count disagree.',
         ("Estimated stock today = the PPC physical count rolled forward (count - module plan usage + PPC GRN receipts since the count date); SAP MB52 only where there is no count. "
@@ -1329,7 +1348,7 @@ def review_panel_html(rows, d0, out_dir):
     none_=[r for r in crit_rm if not (r.get('tr_tot') or 0)]
     add('scm','Which critical raw materials have nothing on the way?',
         (f"{len(none_)} critical raw material(s) have no PPC In_Transit shipment:" if none_ else 'None: every critical raw material has a shipment in PPC In_Transit.'),
-        ([f"{nm(r)}: {arr(r) or 'no PO / PR ETA either - a PR is needed'}" for r in none_]),'red' if none_ else 'ok')
+        ([_rv_it(r,f"{nm(r)}: {arr(r) or 'no PO / PR ETA either - a PR is needed'}") for r in none_]),'red' if none_ else 'ok')
     late=[]
     for r in crit_rm:
         if (r.get('tr_tot') or 0) and r.get('nx') and fd(r) is not None and pd.Timestamp(r['nx'][0]).normalize()>fd(r):
@@ -1337,14 +1356,14 @@ def review_panel_html(rows, d0, out_dir):
     late.sort(key=lambda x_:-x_[1])
     add('scm','Which shipments arrive after the stock-out and need expediting?',
         (f"{len(late)} critical raw material(s): the next arrival comes after the first stock-zero day:" if late else 'None: where something is in transit, the next arrival comes before the stock-out.'),
-        ([f"{nm(r)}: stock zero {D(fd(r))}, next arrival {D(r['nx'][0])} = {d_} day(s) late" for r,d_ in late]),'red' if late else 'ok')
+        ([_rv_it(r,f"{nm(r)}: stock zero {D(fd(r))}, next arrival {D(r['nx'][0])} = {d_} day(s) late") for r,d_ in late]),'red' if late else 'ok')
     od=[r for r in rm_ if isinstance(r.get('ovd'),(int,float)) and r['ovd']>0]
     def pg(r):
         try: return pending_grn_qty([r['code']],r.get('where'))
         except Exception: return '-'
     add('scm','Which arrivals are overdue or waiting for GR?',
         (f"{len(od)} raw material(s) have PPC In_Transit quantity with a passed arrival date, not yet in SAP stock:" if od else 'None: no arrival date has passed without stock.'),
-        ([f"{nm(r)}: {r['ovd']:,.0f} {r.get('uom') or ''} overdue; Pending GRN {pg(r) if pg(r)!='-' else 'none'}" for r in od]),'amber' if od else 'ok')
+        ([_rv_it(r,f"{nm(r)}: {r['ovd']:,.0f} {r.get('uom') or ''} overdue; Pending GRN {pg(r) if pg(r)!='-' else 'none'}") for r in od]),'amber' if od else 'ok')
     RK=_review_risks(rm_,t0,D,nm,fd,per,arr)
     # ---------- tab (5_Web look: red kicker = manager / risk, serif question, planner answer as the standfirst)
     RN=[('sop','S&amp;OP Manager','Can we commit the plan? - raw materials only'),('pm','Production Manager','Will the line stop? - all materials (RM, PM, CS)'),('scm','Supply Chain Manager','Is supply recovering? - raw materials only')]
@@ -1360,5 +1379,16 @@ def review_panel_html(rows, d0, out_dir):
     for k_,t1,t2 in RN:
         body.append(f"<h2>{t1}</h2><p class=sfx>{t2}</p>")
         body+=[qa(f"{t1} · Q{i_}",q,'<b>Planner:</b> '+E(lead),items,tag) for i_,(q,lead,items,tag) in enumerate(QA[k_],1)]
-    print(f"  5_Web Review tab: 3 questions each for S&OP, Production, Supply chain (on {os.path.basename(st_path)})",flush=True)
-    return '\n'.join(body)
+    PM={}                                                              # material page: each line goes to its own material(s)
+    def put(kick,q,items,tag,xp=()):
+        atr_=tag=='red' and any('AT RISK' in x_ for x_ in items)       # block red because of AT RISK lines -> a line without it = Watch
+        for x_ in list(items)+[_rv_it(r_,t_) for r_,t_ in xp]:
+            t_=tag if not atr_ or 'AT RISK' in x_ else 'amber'
+            for r_ in getattr(x_,'rs',[]):
+                PM.setdefault(id(r_),[]).append(qa(kick,q,E(x_),[],t_))
+    for sec_,blk_ in RK:
+        for q,lead,items,tag in blk_: put(E(sec_[0]),q,items,tag)
+    for k_,t1,t2 in RN:
+        for i_,(q,lead,items,tag) in enumerate(QA[k_],1): put(f"{t1} · Q{i_}",q,items,tag,XP.get((k_,i_),()))
+    print(f"  5_Web Review tab: 3 questions each for S&OP, Production, Supply chain (on {os.path.basename(st_path)}); material pages with a Review line: {len(PM)}",flush=True)
+    return '\n'.join(body),PM
