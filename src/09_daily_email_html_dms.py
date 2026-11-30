@@ -266,255 +266,7 @@ def next_arrival_text(r, d0=None):
        when nothing is in transit), its lines joined with ' | ' exactly as the sheet column shows them. Nothing on the way -> 'next: none'."""
     t=ata_show(r.get('ata'),[r.get('code')],r.get('need'),r.get('uom') or '')
     return 'next: '+(' | '.join(x.strip() for x in str(t).split('\n') if x.strip()) if t else 'none')
-# ===================== 5_Web 'Reports' (user 29-Nov-2026: "I want 5_Web also has 1_MRP 2_WSA 3_Inbound and 4_Status inside") =====================
-WEB_RPT_KINDS=('mrp','wsa','inb','dms')          # the four Excel outputs shown inside 5_Web, menu order
-WEB_RPT_TITLE={'mrp':'Material requirements plan','wsa':'WSA daily raw-material plan','inb':'Inbound shipments','dms':'Weekly material status'}
-WEB_RECALC_TIMEOUT=180   # seconds for Excel / LibreOffice to calculate a COPY of a file whose formulas have no stored value (DEFAULT)
-def _xl_recalc_start(paths):
-    """Start calculating a COPY of each file whose formulas were written by Python (no stored value), one process per file in parallel:
-       Excel (Windows, pywin32) first, else LibreOffice. Returns a job for `_xl_recalc_done`; the outputs are never opened for writing."""
-    import tempfile, shutil as _sh, subprocess as _sp
-    job=dict(td=None,procs=[],out={},how=None,t0=time.time())
-    if not paths: return job
-    td=job['td']=tempfile.mkdtemp(prefix='web_recalc_')
-    so_=_sh.which('soffice') or _sh.which('libreoffice') or next((x_ for x_ in (r'C:\Program Files\LibreOffice\program\soffice.exe',r'C:\Program Files (x86)\LibreOffice\program\soffice.exe') if os.path.exists(x_)),None)
-    xl_=None
-    if os.name=='nt':
-        try:
-            import importlib.util as _iu
-            if _iu.find_spec('win32com'): xl_=r"""import sys, win32com.client as w
-xl=w.DispatchEx('Excel.Application'); xl.Visible=False; xl.DisplayAlerts=False
-try:
-    b=xl.Workbooks.Open(sys.argv[1],0,True); xl.CalculateFull(); b.SaveAs(sys.argv[2],51); b.Close(False)
-finally: xl.Quit()"""
-        except Exception as _e_: _swallow(0,_e_)
-    if not xl_ and not so_: return job
-    job['how']='Excel' if xl_ else 'LibreOffice'
-    for i_,p_ in enumerate(paths):
-        d_=os.path.join(td,str(i_)); os.makedirs(d_,exist_ok=True)
-        c_=os.path.join(d_,'in',os.path.basename(p_)); os.makedirs(os.path.dirname(c_),exist_ok=True); _sh.copy2(p_,c_)
-        o_=os.path.join(d_,os.path.basename(p_))
-        try:
-            if xl_: cmd=[sys.executable,'-c',xl_,c_,o_]
-            else: cmd=[so_,'-env:UserInstallation='+('file:///'+os.path.join(d_,'profile').replace('\\','/').lstrip('/')),'--headless','--calc','--convert-to','xlsx','--outdir',d_,c_]
-            job['procs'].append((p_,o_,_sp.Popen(cmd,stdout=_sp.DEVNULL,stderr=_sp.DEVNULL)))
-        except Exception as ex_: print(f"  5_Web Reports: {job['how']} could not start ({type(ex_).__name__}) - formula cells of {os.path.basename(p_)} show 'fx'",flush=True)
-    return job
-def _xl_recalc_done(job):
-    """Wait for the copies (at most WEB_RECALC_TIMEOUT from the start; a process still running is stopped) -> {original path: calculated copy}."""
-    for p_,o_,pr_ in job['procs']:
-        try: pr_.wait(timeout=max(1,WEB_RECALC_TIMEOUT-(time.time()-job['t0'])))
-        except Exception:
-            try: pr_.kill()
-            except Exception as _e_: _swallow(0,_e_)
-            print(f"  5_Web Reports: {job['how']} took longer than {WEB_RECALC_TIMEOUT} s on {os.path.basename(p_)} - its formula cells show 'fx'",flush=True)
-        if os.path.exists(o_): job['out'][p_]=o_
-    if job['out']: print(f"  5_Web Reports: formula values calculated by {job['how']} on a copy of {', '.join(os.path.basename(p_) for p_ in job['out'])} ({time.time()-job['t0']:.0f} s)",flush=True)
-    return job['out']
-def _xl_cell_text(v, fmt):
-    """The cell as Excel shows it (number format: decimals, thousands, %; dates dd-Mon-yy) - text only, no calculation."""
-    if v is None: return ''
-    if isinstance(v,bool): return 'TRUE' if v else 'FALSE'
-    if isinstance(v,dt.datetime): return f'{v:%d-%b-%y %H:%M}' if (v.hour or v.minute) else f'{v:%d-%b-%y}'
-    if isinstance(v,dt.date): return f'{v:%d-%b-%y}'
-    if isinstance(v,dt.time): return f'{v:%H:%M}'
-    if isinstance(v,(int,float)):
-        if isinstance(v,float) and (v!=v or v in (float('inf'),float('-inf'))): return str(v)
-        sec=str(fmt or 'General').split(';')[0]
-        sec_=re.sub(r'"[^"]*"|\[[^\]]*\]|\\.','',sec)
-        m_=re.search(r'\.([0#]+)',sec_); dec=len(m_.group(1)) if m_ else (0 if re.search('[0#]',sec_) else None)
-        if '%' in sec_: return f'{v*100:.{dec or 0}f}%'
-        if dec is None:
-            return f'{int(v)}' if float(v).is_integer() and abs(v)<1e15 else f'{v:.2f}'.rstrip('0').rstrip('.')
-        return f'{v:{"," if "," in sec_ else ""}.{dec}f}'
-    return str(v).strip()
-def _xl_styles(z):
-    """fillId -> background hex, fontId -> (font colour hex, bold, size pt, serif) from styles.xml (the script's fast read-only load skips them)."""
-    import xml.etree.ElementTree as _ET
-    ns='{http://schemas.openxmlformats.org/spreadsheetml/2006/main}'
-    try: root=_ET.fromstring(z.read('xl/styles.xml'))
-    except Exception: return [],[]
-    def rgb(el):
-        v=el.get('rgb') if el is not None else None
-        return v[-6:].upper() if v and len(v)>=6 else None
-    fills=[]
-    for f_ in (root.find(ns+'fills') or []):
-        pf=f_.find(ns+'patternFill'); fills.append(rgb(pf.find(ns+'fgColor')) if pf is not None and pf.get('patternType')=='solid' else None)
-    fonts=[]
-    for f_ in (root.find(ns+'fonts') or []):
-        b_=f_.find(ns+'b'); sz_=f_.find(ns+'sz'); nm_=f_.find(ns+'name')
-        try: sz=float(sz_.get('val')) if sz_ is not None else 11.0
-        except Exception: sz=11.0
-        fonts.append((rgb(f_.find(ns+'color')),b_ is not None and b_.get('val','1') not in ('0','false'),sz,
-                      bool(nm_ is not None and re.search('georgia|times|serif|cambria',str(nm_.get('val')),re.I))))
-    return fills,fonts
-def _xl_layout(z, part):
-    """The sheet as Excel lays it out, from its XML: hidden columns (1-based) / rows, column widths (characters), custom row heights (pt),
-       frozen pane (columns, rows), merged cells. The web viewer copies it (what Excel does not show is hidden there too)."""
-    L=dict(hc=set(),hr=set(),w={},dw=8.43,ht={},px=0,py=0,mg=[])
-    try: x_=z.read(part)
-    except Exception: return L
-    m_=re.search(rb'<sheetFormatPr\b([^>]*)>',x_)
-    if m_:
-        d_=re.search(rb'defaultColWidth="([\d.]+)"',m_.group(1)); b_=re.search(rb'baseColWidth="([\d.]+)"',m_.group(1))
-        L['dw']=float(d_.group(1)) if d_ else (float(b_.group(1))+0.43 if b_ else 8.43)
-    for a_ in re.findall(rb'<col\b([^>]*)/?>',x_):
-        lo=re.search(rb'\bmin="(\d+)"',a_); hi=re.search(rb'\bmax="(\d+)"',a_); wd=re.search(rb'\bwidth="([\d.]+)"',a_)
-        if not (lo and hi): continue
-        for c_ in range(int(lo.group(1)),min(int(hi.group(1)),400)+1):
-            if wd: L['w'][c_]=float(wd.group(1))
-            if re.search(rb'\bhidden="(1|true)"',a_): L['hc'].add(c_)
-    for a_ in re.findall(rb'<row\b([^>]*)>',x_):
-        r_=re.search(rb'\br="(\d+)"',a_)
-        if not r_: continue
-        if re.search(rb'\bhidden="(1|true)"',a_): L['hr'].add(int(r_.group(1)))
-        h_=re.search(rb'\bht="([\d.]+)"',a_)
-        if h_ and re.search(rb'customHeight="(1|true)"',a_): L['ht'][int(r_.group(1))]=float(h_.group(1))
-    p_=re.search(rb'<pane\b([^>]*)>',x_)
-    if p_ and re.search(rb'state="frozen',p_.group(1)):
-        xs=re.search(rb'xSplit="([\d.]+)"',p_.group(1)); ys=re.search(rb'ySplit="([\d.]+)"',p_.group(1))
-        L['px']=int(float(xs.group(1))) if xs else 0; L['py']=int(float(ys.group(1))) if ys else 0
-    from openpyxl.utils.cell import range_boundaries as _rb
-    for ref_ in re.findall(rb'<mergeCell\b[^>]*ref="([A-Z]+\d+:[A-Z]+\d+)"',x_):
-        try:
-            c1,r1,c2,r2=_rb(ref_.decode())
-            if c2>c1 or r2>r1: L['mg'].append((r1,c1,c2,r2))
-        except Exception as _e_: _swallow(0,_e_)
-    return L
-def _xl_read(path):
-    """Every VISIBLE sheet of one output as Excel shows it: cell text from the number format (`_xl_cell_text`), fill / font colour / bold /
-       size / wrap / alignment, plus the sheet layout (`_xl_layout`). A formula with no stored value = 'fx' until `_xl_fill` puts in the value
-       of the calculated copy. Presentation only."""
-    import zipfile as _zp
-    with warnings.catch_warnings():
-        warnings.simplefilter('ignore')
-        wv=load_workbook(path,read_only=True,data_only=True); wf=load_workbook(path,read_only=True)
-    z=_zp.ZipFile(path); fills,fonts=_xl_styles(z); xfs=getattr(wv,'_cell_styles',None) or []; als=getattr(wv,'_alignments',None) or []
-    pal={}; out=[]
-    try:
-        for ws in wv.worksheets:
-            if getattr(ws,'sheet_state','visible')!='visible': continue
-            lay=_xl_layout(z,getattr(ws,'_worksheet_path',''))
-            fr=wf[ws.title].iter_rows(values_only=True)
-            raw=[]; fx=[]
-            for i_,row in enumerate(ws.iter_rows(),1):
-                f_=next(fr,()) or ()
-                cells=[]
-                for j_,c in enumerate(row):
-                    v=c.value; isf=False
-                    if v is None and j_<len(f_) and isinstance(f_[j_],str) and f_[j_].startswith('='): v='ƒx'; isf=True
-                    if v is None or v=='': cells.append(None); continue
-                    num=isinstance(v,(int,float)) and not isinstance(v,bool)
-                    st=(None,None,False,11.0,False,False,None)
-                    try:
-                        xf=xfs[c._style_id] if getattr(c,'_style_id',None) is not None else None
-                        if xf is not None:
-                            bg=fills[xf.fillId] if xf.fillId<len(fills) else None; fc,b,sz,sf=fonts[xf.fontId] if xf.fontId<len(fonts) else (None,False,11.0,False)
-                            al=als[xf.alignmentId] if xf.alignmentId<len(als) else None
-                            st=(bg if bg!='FFFFFF' else None,fc if fc!='000000' else None,bool(b),sz,sf,bool(al is not None and al.wrapText),
-                                (al.horizontal if al is not None and al.horizontal in ('center','right','left','centerContinuous') else None))
-                    except Exception as _e_: _swallow(0,_e_)
-                    cells.append([_xl_cell_text(v,getattr(c,'number_format',None)),st,num,getattr(c,'number_format',None)])
-                    if isf: fx.append((i_,j_,cells[-1]))
-                raw.append((i_,cells))
-            out.append(dict(n=ws.title,raw=raw,fx=fx,lay=lay))
-    finally:
-        for w_ in (wv,wf):
-            try: w_.close()
-            except Exception as _e_: _swallow(0,_e_)
-        z.close()
-    return out,pal
-def _xl_fill(read, alt):
-    """Formula cells with no stored value <- the value of the calculated copy (same sheet, row, column); the rest keep 'fx'."""
-    if not alt: return
-    with warnings.catch_warnings():
-        warnings.simplefilter('ignore')
-        wa=load_workbook(alt,read_only=True,data_only=True)
-    try:
-        for sh in read:
-            if not sh['fx'] or sh['n'] not in wa.sheetnames: continue
-            want={}
-            for i_,j_,c_ in sh['fx']: want.setdefault(i_,[]).append((j_,c_))
-            for i_,row in enumerate(wa[sh['n']].iter_rows(max_row=max(want),values_only=True),1):
-                for j_,c_ in want.get(i_,()):
-                    v=row[j_] if j_<len(row) else None
-                    if v is None or v=='': c_[0]=''
-                    else: c_[0]=_xl_cell_text(v,c_[3]); c_[2]=isinstance(v,(int,float)) and not isinstance(v,bool)
-            sh['fx']=[x_ for x_ in sh['fx'] if x_[2][0]=='\u0192x']
-    finally:
-        try: wa.close()
-        except Exception as _e_: _swallow(0,_e_)
-def _xl_sheets(read, pal):
-    """The read sheets -> data of the Excel-style viewer: every row up to the last filled one (hidden rows = negative row number), cells =
-       text or [text, style index]; column widths in px; custom row heights in px; frozen pane from the file, else the header row (most text
-       cells in the first 12 rows) frozen; merged cells; hidden columns. Style = [fill, font colour, bold, size pt, serif, wrap, align, number]."""
-    sheets=[]; nfx=0
-    for sh in read:
-        lay=sh['lay']; nfx+=len(sh['fx'])
-        raw=[(i_,[None if (x_ is None or x_[0]=='') else x_ for x_ in cs]) for i_,cs in sh['raw']]
-        last=max((k_ for k_,(_,cs) in enumerate(raw) if any(x_ is not None for x_ in cs)),default=-1); raw=raw[:last+1]
-        nc=max((max((j_ for j_,x_ in enumerate(cs) if x_ is not None),default=-1) for _,cs in raw),default=-1)+1
-        mg=[m_ for m_ in lay['mg'] if m_[0]<=len(raw)]
-        nc=max([nc]+[min(m_[2],nc+10) for m_ in mg if m_[1]<=nc])
-        py,px=lay['py'],lay['px']
-        if not py and not px:                                   # no frozen pane in the file: freeze the header row (the row with the most text cells)
-            best=1; hn=0
-            for i_,cs in raw[:12]:
-                if i_ in lay['hr']: continue
-                n_=sum(1 for x_ in cs if x_ is not None and not x_[2])
-                if n_>best: best=n_; hn=i_
-            py=hn
-        def enc(cs):
-            o=[]
-            for x_ in cs[:nc]:
-                if x_ is None: o.append(''); continue
-                st=x_[1]; key=(st[0],st[1],st[2],st[3] if st[3]!=11.0 else None,st[4],st[5],st[6],x_[2])
-                if key==(None,None,False,None,False,False,None,False): o.append(x_[0])
-                else: o.append([x_[0],pal.setdefault(key,len(pal)+1)])
-            while o and o[-1]=='': o.pop()
-            return o
-        wpx=lambda c_: int(round(lay['w'].get(c_,lay['dw'])*7.5+5))         # Excel width (characters) -> px (7.5: phones have no narrow Calibri)
-        sheets.append(dict(n=sh['n'],r=[[(-i_ if i_ in lay['hr'] else i_)]+enc(cs) for i_,cs in raw],nc=nc,
-                           w=[wpx(c_) for c_ in range(1,nc+1)],ht={str(k_):int(round(v_*4/3)) for k_,v_ in lay['ht'].items() if k_<=len(raw) and abs(v_-15)>0.5},
-                           fx=min(px,nc),fy=py,mg=[[r1,c1,c2,r2] for r1,c1,c2,r2 in mg if c1<=nc],hx=sorted(c_-1 for c_ in lay['hc'] if c_<=nc),
-                           nhr=sum(1 for i_,_ in raw if i_ in lay['hr']),fxn=len(sh['fx'])))
-    P=[None]*(len(pal)+1)
-    for (bg,fc,b,sz,sf,wr,al,num),i_ in pal.items(): P[i_]=[bg or '',fc or '',1 if b else 0,sz or 0,1 if sf else 0,1 if wr else 0,al or '',1 if num else 0]
-    return sheets,P,nfx
-def web_reports(files):
-    """[(kind, path)] of the finished Excel outputs -> the 5_Web 'Reports' data: one entry per file = name, title, file, sheet names
-       (menu) and the gzip + base64 table data, opened by the page only when the report is tapped. Values as stored in the file; a formula
-       with no stored value (1_MRP / 3_Inbound formula sheets written by Python) = the value Excel / LibreOffice calculates on a COPY.
-       Presentation only: nothing is calculated here and no output file is changed."""
-    import gzip as _gz, base64 as _b64, json as _j, shutil as _sh
-    files=[(k_,p_) for k_,p_ in files if p_ and os.path.exists(p_)]
-    if not files: return []
-    import zipfile as _zp
-    t0_=time.time(); res=[]; need=[]
-    for k_,p_ in files:
-        try:
-            with _zp.ZipFile(p_) as z_:
-                if any(b'</f><v></v>' in z_.read(n_) for n_ in z_.namelist() if n_.startswith('xl/worksheets/sheet')): need.append(p_)
-        except Exception as _e_: _swallow(0,_e_)
-    job=_xl_recalc_start(need)                 # Excel / LibreOffice works on copies while the files are read
-    try:
-        reads={}
-        for k_,p_ in files:
-            try: reads[p_]=_xl_read(p_)
-            except Exception as ex_: print(f'NOTE: 5_Web Reports: {os.path.basename(p_)} not read ({type(ex_).__name__}: {ex_})',flush=True)
-        alt=_xl_recalc_done(job)
-        for k_,p_ in files:
-            if p_ not in reads: continue
-            try: _xl_fill(reads[p_][0],alt.get(p_)); sh,P,nfx=_xl_sheets(*reads[p_])
-            except Exception as ex_: print(f'NOTE: 5_Web Reports: {os.path.basename(p_)} not read ({type(ex_).__name__}: {ex_})',flush=True); continue
-            z_=_b64.b64encode(_gz.compress(_j.dumps(dict(s=sh,p=P),separators=(',',':'),ensure_ascii=False).encode('utf-8'),6)).decode('ascii')
-            res.append(dict(k=k_,n=OUT_NAME[k_],t=WEB_RPT_TITLE.get(k_,''),f=os.path.basename(p_),ns=[s_['n'] for s_ in sh],nr=[sum(1 for r_ in s_['r'] if len(r_)>1) for s_ in sh],fx=nfx,z=z_))
-    finally:
-        if job.get('td'): _sh.rmtree(job['td'],ignore_errors=True)
-    print(f"  5_Web Reports: {', '.join(x_['n']+' ('+str(len(x_['ns']))+' sheets)' for x_ in res)} inside the page, {sum(len(x_['z']) for x_ in res)/1e6:.1f} MB packed, {time.time()-t0_:.0f} s"
-          +(''.join(f"; NOTE: {x_['n']} {x_['fx']} formula cells show 'fx' (no Excel / LibreOffice to calculate them)" for x_ in res if x_['fx'])),flush=True)
-    return res
-def write_material_daily_update(rows, d0, out_dir, reports=None):
+def write_material_daily_update(rows, d0, out_dir):
     """5_Web_<date>.html (user, 22-Nov-2026: "new dashboard inspired by OneFootball match page", then 4 screenshots of the app): FOURTH web
        page, one material = one 'match'. Match list (cards) -> tap = match screen like the app: dark scoreboard header (Days of cover (stock only) vs Inv. Days
        + 21 d arrivals, status = ALERT class, 'goals' = PPC arrivals, 'red cards' = stock-out periods), pill tabs Overview / Ticker / Stats /
@@ -603,9 +355,7 @@ def write_material_daily_update(rows, d0, out_dir, reports=None):
     try: rv_,rvm_=review_panel_html(rows,d0,out_dir)                  # 'Review' tab = the old 8_Review page (user 29-Nov-2026)
     except Exception as ex_: rv_,rvm_='<p class="lede">Review not built - see 7_Summary.</p>',None; print(f'NOTE: 5_Web Review tab not built ({type(ex_).__name__}: {ex_})')
     for x_,r in zip(data,srt): x_['rv']=None if rvm_ is None else rvm_.get(id(r),[])     # material page 'Review' pill = this material's Review lines (user 29-Nov-2026)
-    rp_=reports or []                                                # 1_MRP / 2_WSA / 3_Inbound / 4_Status inside the page (user 29-Nov-2026), `web_reports`
-    js_data=_j.dumps(dict(meta=meta,rows=data,rp=[{k_:v_ for k_,v_ in x_.items() if k_!='z'} for x_ in rp_])).replace('</','<\\/')
-    rz_=''.join(f'<script type="application/octet-stream" id="rz{i_}">{x_["z"]}</script>' for i_,x_ in enumerate(rp_))
+    js_data=_j.dumps(dict(meta=meta,rows=data)).replace('</','<\\/')
     page=r"""<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Material Daily Update</title><style>
 @import url("https://fonts.googleapis.com/css2?family=Source+Serif+4:opsz,wght@8..60,400;8..60,600;8..60,700&family=Inter:wght@400;500;600;700&display=swap");
@@ -628,7 +378,7 @@ def write_material_daily_update(rows, d0, out_dir, reports=None):
 .ov{position:fixed;inset:0;background:var(--bg);display:none;z-index:20;overflow-y:auto}.ov.on{display:block}
 .shw{max-width:620px;margin:0 auto}
 .hero{background:#fff;color:var(--tx);padding:12px 16px 6px}.hero .kk{margin-top:10px}.hl{font:600 clamp(28px,7.5vw,38px)/1.12 var(--sf);margin:0 0 10px;letter-spacing:-.3px}.sf{font:19px/1.35 var(--sf);margin:0 0 14px}
-.bt{display:flex;justify-content:space-between}.acts{display:inline-flex;align-items:center;border:1px solid var(--line);border-radius:999px;background:#fff;height:42px}.acts i{width:1px;height:22px;background:var(--line)}.ab{border:0;background:none;width:50px;height:42px;cursor:pointer;color:#2e45b8;display:flex;align-items:center;justify-content:center;padding:0}.ab svg{width:23px;height:23px;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}.aa{font:500 15px/1 Inter,"Segoe UI",sans-serif;letter-spacing:.5px}.aa b{font-size:21px;font-weight:500}.subr{display:flex;align-items:flex-start;gap:10px}.subr .sub{flex:1}.subr .acts{margin-top:14px;flex:none}.fzp{position:fixed;z-index:60;background:#fff;border:1px solid var(--line);border-radius:14px;box-shadow:0 6px 24px rgba(0,0,0,.18);padding:12px 14px;display:none;align-items:center;gap:12px;font:600 14px Inter,"Segoe UI",sans-serif}.fzp.on{display:flex}.fzp button{width:46px;height:40px;border-radius:10px;border:1px solid var(--line);background:#fff;color:#2e45b8;cursor:pointer;font-family:var(--sf)}.fzp #fzm{font-size:15px}.fzp #fzp{font-size:23px}.fzp #fzr{width:auto;padding:0 10px;font:500 13px Inter,"Segoe UI",sans-serif;color:var(--mu)}.fzp span{min-width:44px;text-align:center}.fz #sub,.fz #out,.fz #sumv,.fz #calv,.fz #wkv,.fz #rvv,.fz #rplv,.fz #sh>*:not(.hero),.fz #sh .hero>*:not(.bt){zoom:var(--fz)}.fz #out,.fz #calv,.fz #sh{overflow-wrap:anywhere}.fz .row>div:first-child{min-width:0;flex:1}.fz .nw{white-space:normal!important}.fz .sg{white-space:normal;grid-template-columns:minmax(0,1fr) 22px minmax(0,1fr)}.shp{position:fixed;inset:0;background:rgba(0,0,0,.35);z-index:65;display:none;align-items:flex-end;justify-content:center}.shp.on{display:flex}.shw2{background:#fff;width:100%;max-width:640px;border-radius:16px 16px 0 0;padding:14px 16px calc(18px + env(safe-area-inset-bottom))}.shh{display:flex;justify-content:space-between;align-items:center;margin-bottom:10px}.shh b{font:700 20px var(--sf)}#shx{width:100%;box-sizing:border-box;font:15px/1.4 Inter,"Segoe UI",sans-serif;border:1px solid var(--line);border-radius:8px;padding:10px;resize:none;color:var(--tx)}.shb{display:flex;gap:10px;margin-top:12px}.shb>*{flex:1;height:46px;border-radius:10px;border:1px solid var(--line);background:#fff;color:#2e45b8;font:600 16px Inter,"Segoe UI",sans-serif;display:flex;align-items:center;justify-content:center;text-decoration:none;cursor:pointer}.shb #shc{background:#2e45b8;color:#fff;border-color:#2e45b8}.tst{position:fixed;left:50%;bottom:100px;transform:translateX(-50%);background:#121212;color:#fff;border-radius:8px;padding:9px 14px;font-size:14px;z-index:70;display:none}.tst.on{display:block}.cb{width:40px;height:40px;border-radius:50%;border:1px solid var(--line);background:#fff;color:var(--tx);font-size:20px;cursor:pointer}
+.bt{display:flex;justify-content:space-between}.acts{display:inline-flex;align-items:center;border:1px solid var(--line);border-radius:999px;background:#fff;height:42px}.acts i{width:1px;height:22px;background:var(--line)}.ab{border:0;background:none;width:50px;height:42px;cursor:pointer;color:#2e45b8;display:flex;align-items:center;justify-content:center;padding:0}.ab svg{width:23px;height:23px;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}.aa{font:500 15px/1 Inter,"Segoe UI",sans-serif;letter-spacing:.5px}.aa b{font-size:21px;font-weight:500}.subr{display:flex;align-items:flex-start;gap:10px}.subr .sub{flex:1}.subr .acts{margin-top:14px;flex:none}.fzp{position:fixed;z-index:60;background:#fff;border:1px solid var(--line);border-radius:14px;box-shadow:0 6px 24px rgba(0,0,0,.18);padding:12px 14px;display:none;align-items:center;gap:12px;font:600 14px Inter,"Segoe UI",sans-serif}.fzp.on{display:flex}.fzp button{width:46px;height:40px;border-radius:10px;border:1px solid var(--line);background:#fff;color:#2e45b8;cursor:pointer;font-family:var(--sf)}.fzp #fzm{font-size:15px}.fzp #fzp{font-size:23px}.fzp #fzr{width:auto;padding:0 10px;font:500 13px Inter,"Segoe UI",sans-serif;color:var(--mu)}.fzp span{min-width:44px;text-align:center}.fz #sub,.fz #out,.fz #sumv,.fz #calv,.fz #wkv,.fz #rvv,.fz #sh>*:not(.hero),.fz #sh .hero>*:not(.bt){zoom:var(--fz)}.fz #out,.fz #calv,.fz #sh{overflow-wrap:anywhere}.fz .row>div:first-child{min-width:0;flex:1}.fz .nw{white-space:normal!important}.fz .sg{white-space:normal;grid-template-columns:minmax(0,1fr) 22px minmax(0,1fr)}.shp{position:fixed;inset:0;background:rgba(0,0,0,.35);z-index:65;display:none;align-items:flex-end;justify-content:center}.shp.on{display:flex}.shw2{background:#fff;width:100%;max-width:640px;border-radius:16px 16px 0 0;padding:14px 16px calc(18px + env(safe-area-inset-bottom))}.shh{display:flex;justify-content:space-between;align-items:center;margin-bottom:10px}.shh b{font:700 20px var(--sf)}#shx{width:100%;box-sizing:border-box;font:15px/1.4 Inter,"Segoe UI",sans-serif;border:1px solid var(--line);border-radius:8px;padding:10px;resize:none;color:var(--tx)}.shb{display:flex;gap:10px;margin-top:12px}.shb>*{flex:1;height:46px;border-radius:10px;border:1px solid var(--line);background:#fff;color:#2e45b8;font:600 16px Inter,"Segoe UI",sans-serif;display:flex;align-items:center;justify-content:center;text-decoration:none;cursor:pointer}.shb #shc{background:#2e45b8;color:#fff;border-color:#2e45b8}.tst{position:fixed;left:50%;bottom:100px;transform:translateX(-50%);background:#121212;color:#fff;border-radius:8px;padding:9px 14px;font-size:14px;z-index:70;display:none}.tst.on{display:block}.cb{width:40px;height:40px;border-radius:50%;border:1px solid var(--line);background:#fff;color:var(--tx);font-size:20px;cursor:pointer}
 .bd0{display:grid;grid-template-columns:1fr 1fr;gap:12px;border-top:1px solid var(--line);border-bottom:1px solid var(--line);padding:12px 0}
 .tn{font-size:13.5px;margin-top:4px;color:var(--mu)}.xg{font-size:12.5px;color:var(--mu);margin-top:2px}
 .bd0 .n{font:700 40px/1.05 var(--sf)}.bd0 .n.r{color:var(--red)}
@@ -663,30 +413,13 @@ table{width:100%;border-collapse:collapse}th{font-weight:400;color:var(--mu);fon
 .cl{display:flex;gap:10px;flex-wrap:wrap;font-size:12px;color:var(--mu);margin:4px 0 12px}.cl i{display:inline-block;width:12px;height:12px;border-radius:4px;vertical-align:-2px;margin-right:4px}
 .dl .ev{cursor:pointer}.ico.po{background:#6a4fc7!important;color:#fff!important;font-size:11px;font-weight:700}.ico.pr{background:#9aa3ae!important;color:#fff!important;font-size:11px;font-weight:700}.ppx{color:#6a4fc7}.ico.sbt{background:#3b7dd8!important;color:#fff!important}.ico.trg.sbt u{border-bottom-color:#fff!important}
 .dch .lg,.dtb h4{margin:0}.dtb{margin-top:8px}.dch{margin-top:0}
-.hb{grid-column:1;justify-self:start;width:40px;height:40px;border:0;background:none;padding:4px;cursor:pointer;color:var(--tx)}.hb svg,.chv,.mt2 svg{fill:none;stroke:currentColor;stroke-linecap:round;stroke-linejoin:round}.hb svg{width:30px;height:30px;stroke-width:2}
+.hb{grid-column:1;justify-self:start;width:40px;height:40px;border:0;background:none;padding:4px;cursor:pointer;color:var(--tx)}.hb svg,.chv{fill:none;stroke:currentColor;stroke-linecap:round;stroke-linejoin:round}.hb svg{width:30px;height:30px;stroke-width:2}
 .mn{position:fixed;inset:0;background:#fff;z-index:40;overflow-y:auto;display:none}.mn.on{display:block}.mnw{max-width:680px;margin:0 auto;padding:14px 16px 60px}
 .mnh{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;margin-bottom:16px}.mnh b{grid-column:2;font:700 25px Inter,"Segoe UI",sans-serif}.mnh .cb{grid-column:1;grid-row:1;justify-self:start;width:50px;height:50px;font-size:30px;line-height:1;box-shadow:0 1px 8px rgba(0,0,0,.1)}.mnp{grid-column:3;justify-self:end;border:1px solid var(--line);background:#fff;border-radius:999px;padding:10px 20px;font:600 17px Inter,"Segoe UI",sans-serif;color:#2e45b8;box-shadow:0 1px 8px rgba(0,0,0,.1);cursor:pointer}
 #mq{width:100%;font:inherit;font-size:18px;padding:13px 16px 13px 48px;border-radius:999px;border:1px solid var(--line);background:#fff url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%230d0d0d' stroke-width='2' stroke-linecap='round'%3E%3Ccircle cx='10.5' cy='10.5' r='6.5'/%3E%3Cpath d='M15.5 15.5L21 21'/%3E%3C/svg%3E") 16px center/22px no-repeat;box-shadow:0 1px 8px rgba(0,0,0,.07);outline:none}#mq::placeholder{color:#8a8a8a}
 #mnl h3{font:700 22px Inter,"Segoe UI",sans-serif;margin:30px 0 0;padding:15px 0 13px;border-top:1.5px solid var(--tx);border-bottom:1px solid var(--line)}
 .mr{display:flex;align-items:center;gap:16px;padding:15px 0;border-bottom:1px solid var(--line);cursor:pointer;font-size:19px;line-height:1.25}.mr:active{background:var(--c2)}.mr .mx{flex:1;min-width:0;overflow-wrap:anywhere}.mr small{display:block;color:var(--mu);font-size:13.5px;margin-top:2px}.chv{flex:none;width:24px;height:24px;stroke:#5c5c5c;stroke-width:1.8}
-.mt2{width:46px;height:46px;border-radius:6px;background:#f0f0f0;display:flex;align-items:center;justify-content:center;flex:none}.mt2 svg{width:28px;height:28px;stroke:var(--tx);stroke-width:1.6}.mt2 svg .rd{stroke:var(--red)}
-.rpc{border-bottom:1px solid var(--line);padding:18px 0 16px;cursor:pointer}.rpc:active{background:var(--c2)}.rpi{height:150px;display:flex;align-items:center;justify-content:center;gap:20px;margin-bottom:14px;overflow:hidden}.rpi span{font:700 104px/1 var(--sf);color:var(--tx)}.rpi svg{width:96px;height:96px;fill:none;stroke:var(--tx);stroke-width:1.1}.rpi svg .rd{stroke:var(--red);stroke-width:2.2}
-.rpi-mrp{background:#f6dcd8}.rpi-wsa{background:#dbe5ee}.rpi-inb{background:#e0ead9}.rpi-dms{background:#f0e5d2}.sf3{color:var(--mu);font:17px/1.35 var(--sf);margin:6px 0 10px}.rpmeta{display:flex;justify-content:space-between;align-items:center;gap:10px;color:var(--mu);font-size:15px;flex-wrap:wrap}
-.xv{position:fixed;inset:0;z-index:35;background:#fff;display:none;flex-direction:column;height:100vh;height:100dvh}.xv.on{display:flex}
-.xb{display:flex;align-items:center;gap:2px;padding:calc(env(safe-area-inset-top,0px) + 6px) 6px 6px;border-bottom:1px solid #d4d4d4}.xsp{flex:1}
-.xi{flex:none;width:40px;height:40px;border:0;background:none;border-radius:50%;color:var(--tx);cursor:pointer;display:flex;align-items:center;justify-content:center;font:600 24px/1 Inter,"Segoe UI",sans-serif;padding:0}.xi svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}.xi.on{color:var(--red);background:#fdecea}
-#xrp{min-width:0;flex:0 1 auto;border:0;font:700 21px var(--sf);color:var(--red);padding:0 20px 0 4px;-webkit-appearance:none;appearance:none;background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23e3120b' stroke-width='3' stroke-linecap='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E") right center/13px no-repeat;cursor:pointer}
-.xs{padding:6px 8px;border-bottom:1px solid #d4d4d4}.xs input{width:100%;font:16px Inter,"Segoe UI",sans-serif;padding:8px 12px;border:1px solid #c8c8c8;border-radius:8px;outline:none}
-.xf{display:flex;border-bottom:1px solid #d4d4d4;min-height:32px;font:14px/1.35 Calibri,Carlito,"Segoe UI",-apple-system,sans-serif;cursor:pointer}#xfr{flex:none;width:62px;display:flex;align-items:center;justify-content:center;border-right:1px solid #d4d4d4;color:#444;font-weight:700;font-size:13px}#xfr:empty:before{content:'fx';font-style:italic;color:#999;font-weight:400}
-#xfc{flex:1;min-width:0;padding:6px 10px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.xf.op #xfc{white-space:pre-wrap;max-height:35vh;overflow:auto}
-.xg{flex:1;overflow:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;background:#fff}.xmsg{padding:20px;color:var(--mu);font:16px var(--sf)}
-.xg table{border-collapse:separate;border-spacing:0;table-layout:fixed;font-family:Calibri,Carlito,"Segoe UI",-apple-system,sans-serif;color:#000;line-height:1.2}
-.xg td,.xg th{border-right:1px solid #e1e1e1;border-bottom:1px solid #e1e1e1;padding:0 .2em;white-space:nowrap;overflow:hidden;background:#fff;vertical-align:bottom;text-align:left;font-weight:400}.xg td.wr{white-space:normal;vertical-align:top}.xg td.fx{color:#999;font-style:italic}
-.xg .xr{position:sticky;left:0;z-index:3;background:#f2f2f2;color:#666;text-align:center;font-size:.82em}.xg tr.fr>*{position:sticky;z-index:4}.xg .kf{position:sticky;z-index:2}.xg tr.fr>.kf{z-index:6}.xg tr.fr>.xr{z-index:8}
-.xg tr.xl>th{position:sticky;top:0;z-index:5;background:#f2f2f2;color:#666;text-align:center;font-size:.82em}.xg tr.xl>.kf{z-index:7}.xg tr.xl>.xr{z-index:9}
-.xg tr.fb>*{border-bottom:2px solid #a6a6a6}.xg .kl{border-right:2px solid #a6a6a6}.xg tr.hid>*{background:#f5f5f5!important;color:#9a9a9a!important}.xg td.sel{outline:2px solid #1e7145;outline-offset:-2px}
-.xt{display:flex;overflow-x:auto;scrollbar-width:none;border-top:1px solid #d4d4d4;background:#f2f2f2;padding-bottom:env(safe-area-inset-bottom,0px)}.xt::-webkit-scrollbar{display:none}.xt button{flex:none;border:0;border-right:1px solid #dcdcdc;border-top:3px solid transparent;background:none;padding:10px 14px 12px;font:600 13.5px Inter,"Segoe UI",sans-serif;color:#555;white-space:nowrap;cursor:pointer}.xt button.on{background:#fff;color:var(--red);border-top-color:var(--red)}
-.nav.n6 button{font-size:clamp(10px,2.75vw,14px);padding:8px 0 6px}.nav.n6 svg{width:24px;height:24px}.mast h1{font-size:clamp(19px,5.3vw,32px)}.mast .ins{padding:3px 9px;font-size:12.5px}
+.mast h1{font-size:clamp(19px,5.3vw,32px)}.mast .ins{padding:3px 9px;font-size:12.5px}
 .rv .lede{color:var(--mu);font:17px/1.35 var(--sf);margin:16px 0 6px}.rv .lg{display:flex;flex-wrap:wrap;align-items:center;gap:4px 6px;font-size:13.5px;margin:0 0 10px}.rv .lg i,.rv .gr i{display:inline-block;width:10px;height:10px;border-radius:50%;margin-left:6px}.rv .lg i:first-child{margin-left:0}.rv .lg span{color:var(--mu);flex-basis:100%}.rv .gl{border:1px solid var(--line);border-radius:8px;padding:6px 12px 10px;margin:6px 0 8px}.rv .gl h3{font:700 17px/1.3 var(--sf);margin:6px 0 2px}.rv .gs{color:#C9372C;font-size:12px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;margin:10px 0 2px}.rv .gr{display:flex;gap:8px;align-items:center;color:var(--tx);text-decoration:none;font-size:14.5px;line-height:1.3;padding:5px 0;border-bottom:1px solid var(--line)}.rv .gr i{flex:0 0 10px;margin:0}.rv .gr span{flex:1}.rv .gr b{color:var(--mu);font-weight:600;font-size:13px}.rv h2{font:700 25px/1.2 var(--sf);margin:30px 0 2px;padding-top:12px;border-top:1px solid var(--tx)}.rv h2+.sfx{color:var(--mu);font-size:14px;margin:0 0 4px}.rv .qa{border-bottom:1px solid var(--line);padding:12px 0;scroll-margin-top:120px}.rv .qa summary{list-style:none;cursor:pointer}.rv .qa summary::-webkit-details-marker{display:none}.rv .qa .kk{display:flex;gap:8px;align-items:center;font-size:13px;color:var(--mu)}.rv .qa .kk i{font-style:normal;font-size:11.5px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;padding:2px 7px;border-radius:3px;color:#fff}.rv .kk .n{margin-left:auto;font-weight:600}.rv .qa summary .q:after{content:' \25BE';color:var(--mu);font-size:15px}.rv .qa[open] summary .q:after{content:' \25B4'}.rv .q{font:700 21px/1.22 var(--sf);margin:6px 0 4px}.rv .qn{color:var(--mu);font-size:13.5px;line-height:1.35;margin:0 0 6px}.rv .a{font:16.5px/1.4 var(--sf);margin:2px 0 6px}.rv .ask{font-size:15px;line-height:1.4;margin:0 0 10px;padding:6px 10px;border-left:3px solid #C9372C;background:rgba(201,55,44,.06)}.rv .ask b{display:block;color:#C9372C;font-size:11.5px;letter-spacing:.05em;text-transform:uppercase}.rv .kick{color:#C9372C;font-size:12.5px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;margin:16px 0 0}.rv .tops{font:700 27px/1.18 var(--sf);margin:4px 0 0}.rv .tops a{color:var(--tx);text-decoration:none}.rv .pl{font:700 11px var(--ss,inherit);letter-spacing:.05em;text-transform:uppercase;color:var(--mu);margin-right:6px}.rv .its{display:flex;flex-direction:column;gap:6px;counter-reset:rvn}.rv .its .it .nm:before{counter-increment:rvn;content:counter(rvn) '.';color:var(--mu);font-weight:600}.rv .it ul{margin:2px 0 0;padding-left:20px;list-style:disc}.rv .it ul ul{margin:0;padding-left:18px;list-style:circle}.rv .it li{margin:1px 0}.rv .it{border-left:3px solid var(--line);padding:4px 0 4px 10px;font-size:14px;line-height:1.4}.rv .qa.red .it{border-left-color:#E8B4AF}.rv .qa.amber .it{border-left-color:#EBCB9F}.rv .it .nm{font-weight:700;font-size:15px;display:flex;flex-wrap:wrap;gap:4px 8px;align-items:center}.rv .fl{font-size:11px;font-weight:700;color:#C9372C;border:1px solid #C9372C;border-radius:3px;padding:0 5px;letter-spacing:.02em}
 </style></head><body><div class="pg">
 <div class="tt"><div class="mast"><button class="hb" id="hb" aria-label="Menu" title="Menu"><svg viewBox="0 0 24 24"><path d="M3 6.5h18M3 12h18M3 17.5h18"/></svg></button><h1>Material Daily Update</h1><span class="ins"><i></i>__D0__</span></div><div class="tabs" id="tabs"></div></div><div class="subr"><p class="sub" id="sub"></p><span class="acts"><button class="ab" data-fz="1" aria-label="Text size" title="Text size"><span class="aa">A<b>A</b></span></button><i></i><button class="ab" data-sh="p" aria-label="Share" title="Share"><svg viewBox="0 0 24 24"><path d="M12 15V3.5M7.5 8L12 3.5 16.5 8M6 11H4.5v9.5h15V11H18"/></svg></button></span></div>
@@ -694,12 +427,11 @@ table{width:100%;border-collapse:collapse}th{font-weight:400;color:var(--mu);fon
 <div id="calv" style="display:none"><div class="card" style="margin-top:12px"><div class="cl"><span><i style="background:#eef0ee"></i>no stock-zero</span><span><i style="background:#c9372c"></i>at least one RM material at stock zero</span><span><i style="background:#3b7dd8"></i>RM own stock zero, covered by its substitute</span><span><i style="background:#9aa39d"></i>PM / CS stock zero: listed below, day not coloured</span><span><u style="display:inline-block;border-left:5px solid transparent;border-right:5px solid transparent;border-bottom:8px solid #F5A623"></u> PPC arrival that day</span><span>tap a day to see the materials</span></div><div id="cal"></div></div><div id="cald"></div></div>
 <div id="wkv" style="display:none"><div class="card" style="margin-top:12px"><div class="cl"><span><i style="background:#eef0ee"></i>no stock-zero</span><span><i style="background:#c9372c"></i>an RM material at stock zero</span><span><i style="background:#3b7dd8"></i>RM covered by a substitute</span><span><i style="background:#9aa39d"></i>PM / CS stock zero (listed, day not coloured)</span><span><u style="display:inline-block;border-left:5px solid transparent;border-right:5px solid transparent;border-bottom:8px solid #F5A623"></u> PPC arrival</span><span>tap a week to open it</span></div></div><div id="wkd"></div></div>
 <div id="rvv" class="rv" style="display:none">__REVIEW__</div>
-<div id="rplv" style="display:none"></div><input id="q" placeholder="Search material" aria-label="Search"><div id="out"></div></div>
+<input id="q" placeholder="Search material" aria-label="Search"><div id="out"></div></div>
 <div class="fade"></div><div class="nav" id="nav"></div><button class="top" id="top" aria-label="Back to top" title="Back to top">&#8593;</button><div class="fzp" id="fzb"><button id="fzm" aria-label="Smaller text">A</button><span id="fzv">100%</span><button id="fzp" aria-label="Larger text">A</button><button id="fzr">Reset</button></div><div class="tst" id="tst"></div><div class="shp" id="shp"><div class="shw2"><div class="shh"><b>Share</b><button class="cb" id="shz" aria-label="Close">&#215;</button></div><textarea id="shx" readonly rows="8"></textarea><div class="shb"><button id="shc">Copy</button><a id="shm" href="#">Email</a><a id="shs" href="#">Message</a></div></div></div>
 <div class="ov" id="ov"><div class="shw" id="sh"></div></div>
-<div class="xv" id="xv"><div class="xb"><button class="xi" id="xx" aria-label="Back" title="Back"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button><select id="xrp" aria-label="Report"></select><span class="xsp"></span><button class="xi" id="xsb" aria-label="Search this sheet" title="Search this sheet"><svg viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5L21 21"/></svg></button><button class="xi" id="xhd" aria-label="Show hidden rows and columns" title="Show hidden rows and columns"><svg viewBox="0 0 24 24"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg></button><button class="xi" id="xzm" aria-label="Zoom out" title="Zoom out">&minus;</button><button class="xi" id="xzp" aria-label="Zoom in" title="Zoom in">+</button></div><div class="xs" id="xsr" style="display:none"><input id="xq" placeholder="Search this sheet" aria-label="Search this sheet"></div><div class="xf" id="xf"><span id="xfr"></span><span id="xfc"></span></div><div class="xg" id="xg"></div><div class="xt" id="xtb"></div></div>
-<div class="mn" id="mn"><div class="mnw"><div class="mnh"><button class="cb" id="mnx" aria-label="Back">&#8249;</button><b>Menu</b><button class="mnp" id="mnt">Today</button></div><input id="mq" placeholder="Search a report, sheet or material" aria-label="Search the menu"><div id="mnl"></div></div></div>
-__RZ__<script>
+<div class="mn" id="mn"><div class="mnw"><div class="mnh"><button class="cb" id="mnx" aria-label="Back">&#8249;</button><b>Menu</b><button class="mnp" id="mnt">Today</button></div><input id="mq" placeholder="Search a view or material" aria-label="Search the menu"><div id="mnl"></div></div></div>
+<script>
 const D=__DATA__,M=D.meta,R=D.rows,$=s=>document.querySelector(s);R.forEach(r=>r.g=["RM","PM","CS"][r.g]||"");
 const f1=v=>v==null?'-':(Math.abs(v)>=100?Math.round(v).toLocaleString('en-US'):(Math.round(v*10)/10).toString());
 const q0=v=>v==null?'-':Math.round(v).toLocaleString('en-US');
@@ -807,92 +539,26 @@ window.fitP=()=>{};(function(){const P=$('#w21'),fit=window.fitP=()=>{if(!P.offs
  P.onclick=e=>{const t=e.target.closest('tr[data-j]');if(t){TAB='ov';show(+t.dataset.j);$('#ov').scrollTop=0}}})();
 $('#sub').textContent=`All ${R.length} materials (BOM Material Dashboard order) · ${R.filter(r=>r.il).length} need action: stock will not last until a new order could arrive · base date ${M.d0t}`;
 const nl=R.filter(r=>r.k==0).length;
-const RP=D.rp||[],RD={};let CR=0,CS=0;
-const IC={rpl:'<path d="M4 4h16v16H4z"/><path d="M4 9h16M4 14h16M10 9v11"/>',all:'<path d="M5 4h14v16H5z"/><path d="M8 8h8M8 12h8M8 16h5"/>',sum:'<path d="M4 5h16v14H4z"/><path d="M4 10h16M10 10v9"/>',cal:'<path d="M4 6h16v14H4z"/><path d="M4 10h16M8 3v5M16 3v5"/>',wk:'<path d="M5 19V9M10 19V5M15 19v-8M20 19v-12"/>',rev:'<path d="M4 5h16v11H9l-5 4z"/><path d="M8 9h8M8 12h5"/>'};
-const TB=[['all','All',R.length],['lt','Runs out',nl],['low','Low cover',R.filter(r=>r.il&&r.k!=0).length],['sum','Summary',''],['cal','Calendar',''],['wk','Weeks',''],['rev','Review','']].concat(RP.length?[['rpl','Reports',RP.length]]:[]);
-const BN=[['all','Today'],['sum','Summary'],['cal','Calendar'],['wk','Weeks'],['rev','Review']].concat(RP.length?[['rpl','Reports']]:[]);
-function view(f){F=f;const pl=F=='rpl';
+const IC={all:'<path d="M5 4h14v16H5z"/><path d="M8 8h8M8 12h8M8 16h5"/>',sum:'<path d="M4 5h16v14H4z"/><path d="M4 10h16M10 10v9"/>',cal:'<path d="M4 6h16v14H4z"/><path d="M4 10h16M8 3v5M16 3v5"/>',wk:'<path d="M5 19V9M10 19V5M15 19v-8M20 19v-12"/>',rev:'<path d="M4 5h16v11H9l-5 4z"/><path d="M8 9h8M8 12h5"/>'};
+const TB=[['all','All',R.length],['lt','Runs out',nl],['low','Low cover',R.filter(r=>r.il&&r.k!=0).length],['sum','Summary',''],['cal','Calendar',''],['wk','Weeks',''],['rev','Review','']];
+const BN=[['all','Today'],['sum','Summary'],['cal','Calendar'],['wk','Weeks'],['rev','Review']];
+function view(f){F=f;
  $('#tabs').innerHTML=TB.map(c=>`<button class="${c[0]==F?'on':''}" data-f="${c[0]}">${c[1]}${c[2]!==''?' <small>'+c[2]+'</small>':''}</button>`).join('');const on_=$('#tabs .on');if(on_)on_.scrollIntoView({inline:'center',block:'nearest'});
- $('#nav').classList.toggle('n6',BN.length>5);$('#nav').innerHTML=BN.map(c=>`<button class="${c[0]==F||(c[0]=='all'&&(F=='lt'||F=='low'))?'on':''}" data-f="${c[0]}"><svg viewBox="0 0 24 24">${IC[c[0]]}</svg>${c[1]}</button>`).join('');
- const sv=F=='sum',cv=F=='cal',wv=F=='wk',rv=F=='rev';$('#sumv').style.display=sv?'block':'none';$('#calv').style.display=cv?'block':'none';$('#wkv').style.display=wv?'block':'none';$('#rvv').style.display=rv?'block':'none';$('#out').style.display=(sv||cv||wv||rv||pl)?'none':'';$('#q').style.display=(sv||rv||pl)?'none':'';$('#sub').style.display=(rv||pl)?'none':'';
- $('#rplv').style.display=pl?'':'none';
- if(sv)window.fitP();else if(cv)calDraw();else if(wv)wkDraw();else if(pl)rplDraw();else if(!rv)draw()}
+ $('#nav').innerHTML=BN.map(c=>`<button class="${c[0]==F||(c[0]=='all'&&(F=='lt'||F=='low'))?'on':''}" data-f="${c[0]}"><svg viewBox="0 0 24 24">${IC[c[0]]}</svg>${c[1]}</button>`).join('');
+ const sv=F=='sum',cv=F=='cal',wv=F=='wk',rv=F=='rev';$('#sumv').style.display=sv?'block':'none';$('#calv').style.display=cv?'block':'none';$('#wkv').style.display=wv?'block':'none';$('#rvv').style.display=rv?'block':'none';$('#out').style.display=(sv||cv||wv||rv)?'none':'';$('#q').style.display=(sv||rv)?'none':'';$('#sub').style.display=rv?'none':'';
+ if(sv)window.fitP();else if(cv)calDraw();else if(wv)wkDraw();else if(!rv)draw()}
 const xe=v=>String(v==null?'':v).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'})[c]);
-const CHV='<svg class="chv" viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg>',RPIC='<svg viewBox="0 0 24 24"><path d="M5 3h10l4 4v14H5z"/><path d="M15 3v4h4"/><path class="rd" d="M8 11h8M8 14.5h8M8 18h5"/></svg>';
-const colL=j=>{let s='';j++;while(j>0){const m=(j-1)%26;s=String.fromCharCode(65+m)+s;j=Math.floor((j-1)/26)}return s};
-async function rpLoad(i){if(RD[i])return RD[i];const b=atob(document.getElementById('rz'+i).textContent.trim()),u=new Uint8Array(b.length);for(let k=0;k<b.length;k++)u[k]=b.charCodeAt(k);
- const t=await new Response(new Blob([u]).stream().pipeThrough(new DecompressionStream('gzip'))).text();return RD[i]=JSON.parse(t)}
-function rplDraw(){$('#rplv').innerHTML=`<p class="sub">Today's ${RP.length} Excel outputs, inside this page: every visible sheet, the values as they are in the file. Tap a report.</p>`+RP.map((p,i)=>`<article class="rpc" data-i="${i}"><div class="rpi rpi-${p.k}"><span>${xe(p.n.split('_')[0])}</span>${RPIC}</div><div class="kk">${xe(p.n)}</div><div class="nm">${xe(p.t)}</div><p class="sf3">${p.ns.slice(0,5).map(xe).join(' · ')}${p.ns.length>5?' · +'+(p.ns.length-5)+' more':''}</p><div class="rpmeta"><span>${p.ns.length} sheets · ${xe(p.f)}</span>${CHV}</div></article>`).join('');
- $('#rplv').querySelectorAll('.rpc').forEach(a=>a.onclick=()=>openRp(+a.dataset.i,0))}
-// Excel-style sheet viewer (user 29-Nov-2026: "difficult to view in iphone ... view better like excel on iphone"): the file's own column widths, row heights,
-// frozen panes, merged cells, colours; column letters + row numbers; formula bar (tap a cell); sheet tabs at the bottom; zoom; rows load while scrolling.
-let XZ=innerWidth<600?0.75:1,XQ='',XH=false,XS=null,XP=null,XC=[],XB=[],XN=0,XM={},XK=new Set(),XF=new Set(),XL=-1,XW={};
-try{const z_=parseFloat(localStorage.getItem('xz'));if(z_>=0.4&&z_<=2)XZ=z_}catch(e){}
-function openRp(i,s){CR=i;CS=s||0;XQ='';$('#xq').value='';$('#xsr').style.display='none';$('#xsb').classList.remove('on');$('#ov').classList.remove('on');$('#mn').classList.remove('on');$('#xv').classList.add('on');document.body.style.overflow='hidden';xDraw()}
-function xClose(){$('#xv').classList.remove('on');document.body.style.overflow=''}
-function xInfo(){const p=RP[CR];$('#xfr').textContent='';$('#xfc').textContent=`${p.ns[CS]} · sheet ${CS+1} of ${p.ns.length} · ${p.f}`+(XS&&XS.fxn?` · ${XS.fxn} formula cells show ƒx: open the file in Excel`:'');$('#xf').classList.remove('op')}
-async function xDraw(){const p=RP[CR],c0=CR,s0=CS;
- $('#xrp').innerHTML=RP.map((x,i)=>`<option value="${i}"${i==CR?' selected':''}>${xe(x.n)}</option>`).join('');
- $('#xtb').innerHTML=p.ns.map((n,i)=>`<button class="${i==CS?'on':''}" data-s="${i}">${xe(n)}</button>`).join('');const t_=$('#xtb .on');if(t_)t_.scrollIntoView({inline:'center',block:'nearest'});
- XS=null;xInfo();if(!RD[CR])$('#xg').innerHTML='<p class="xmsg">Opening '+xe(p.n)+' …</p>';
- let d;try{d=await rpLoad(CR)}catch(e){$('#xg').innerHTML='<p class="xmsg">This browser cannot open the packed sheets (it needs a browser from 2023 or later). Open '+xe(p.f)+' in Excel.</p>';return}
- if(c0!=CR||s0!=CS)return;XS=d.s[CS];XP=d.p;xInfo();xRender(0)}
-function xtd(c,j,rn){const k=rn+':'+j;if(XK.has(k))return '';const sp=XM[k],kf=XF.has(j)?' kf k'+j+(j==XL?' kl':''):'';
- if(c===undefined||c==='')return `<td${kf?' class="'+kf.trim()+'"':''}${sp?' colspan="'+sp+'"':''}></td>`;
- const a=Array.isArray(c),t=a?c[0]:c,st=a?XP[c[1]]:null;let cl=kf,sy='';
- if(st){if(st[0])sy+='background:#'+st[0]+';';if(st[1])sy+='color:#'+st[1]+';';if(st[2])sy+='font-weight:700;';if(st[3])sy+='font-size:'+(st[3]/11).toFixed(2)+'em;';if(st[4])sy+='font-family:Georgia,serif;';if(st[5])cl+=' wr';if(st[7])cl+=' n';const al=st[6]||(st[7]?'right':'');if(al)sy+='text-align:'+(al=='centerContinuous'?'center':al)+';'}
- if(t==='ƒx')cl+=' fx';
- return `<td${cl.trim()?' class="'+cl.trim()+'"':''}${sp?' colspan="'+sp+'"':''}${sy?' style="'+sy+'"':''}>${xe(t)}</td>`}
-function xtr(r,cls){const rn=Math.abs(r[0]),h=Math.round(((XS.ht[rn])||20)*XZ);return `<tr data-r="${rn}" class="${cls}${r[0]<0?' hid':''}" style="height:${h}px"><th class="xr">${rn}</th>${XC.map(j=>xtd(r[j+1],j,rn)).join('')}</tr>`}
-// a number wider than its column = '###' like Excel (never a cut number); the full value stays in the formula bar
-function xNum(root){const c=[...root.querySelectorAll('td.n:not([data-v])')],o=c.filter(td=>td.scrollWidth>td.clientWidth+1);o.forEach(td=>{td.dataset.v=td.textContent;td.textContent='#'.repeat(Math.max(3,Math.min(12,Math.floor(td.clientWidth/(td.scrollWidth/td.dataset.v.length)))))})}
-function xMore(){if(XN>=XB.length)return;const tb=$('#xg tbody');if(!tb)return;const n0=tb.rows.length;tb.insertAdjacentHTML('beforeend',XB.slice(XN,XN+200).map(r=>xtr(r,'')).join(''));XN+=200;xNum({querySelectorAll:q=>[...tb.rows].slice(n0).flatMap(r=>[...r.querySelectorAll(q)])})}
-function xRender(keep){const s=XS,g=$('#xg');if(!s)return;const sx=keep?g.scrollLeft/(g.scrollWidth||1):0,sy=keep?g.scrollTop/(g.scrollHeight||1):0;
- const hx=new Set(XH?[]:s.hx);XC=[...Array(s.nc).keys()].filter(j=>!hx.has(j));
- XM={};XK=new Set();for(const [r1,c1,c2] of s.mg){const vc=XC.filter(j=>j>=c1-1&&j<=c2-1);if(vc.length<2)continue;XM[r1+':'+vc[0]]=vc.length;vc.slice(1).forEach(j=>XK.add(r1+':'+j))}
- const rs=s.r.filter(r=>XH||r[0]>0),fz=rs.filter(r=>Math.abs(r[0])<=s.fy);let bd=rs.filter(r=>Math.abs(r[0])>s.fy);
- if(XQ)bd=bd.filter(r=>{for(let k=1;k<r.length;k++){const c=r[k];if(String(Array.isArray(c)?c[0]:c).toLowerCase().includes(XQ))return true}return false});
- XB=bd;XN=0;const rw=Math.round(40*XZ);let L=rw,css='';
- // frozen columns (phone, user 29-Nov-2026): the file's pane (no pane = column A); all of them when they fit in 45 % of the width, else only the KEY
- // column (header Item name > name > material > description > date, else the last frozen one), at most 45 % wide
- const W=g.clientWidth||innerWidth,cw=j=>XW[j]||Math.round(s.w[j]*XZ),fc=XC.filter(j=>j<(s.fx||1));XW={};XF=new Set();
- if(fc.reduce((a,j)=>a+Math.round(s.w[j]*XZ),0)<=0.45*W)fc.forEach(j=>XF.add(j));
- else if(fc.length){const hr=s.r.filter(r=>r[0]>0&&r[0]<=Math.max(s.fy,1)).pop()||[0],ht=j=>{const c=hr[j+1];return String(Array.isArray(c)?c[0]:(c||'')).toLowerCase()};
-  let key=fc[fc.length-1];for(const rx of [/item name/,/name/,/material/,/descr/,/date/]){const f=fc.find(j=>rx.test(ht(j)));if(f!==undefined){key=f;break}}
-  XF.add(key);if(Math.round(s.w[key]*XZ)>0.45*W)XW[key]=Math.round(0.45*W)}
- XL=Math.max(-1,...XF);XC.forEach(j=>{if(XF.has(j)){css+=`#xg .k${j}{left:${L}px}`;L+=cw(j)}});
- let h=`<style>${css}</style><table style="font-size:${(13*XZ).toFixed(1)}px;width:${XC.reduce((a,j)=>a+cw(j),rw)}px"><colgroup><col style="width:${rw}px">${XC.map(j=>`<col style="width:${cw(j)}px">`).join('')}</colgroup><thead><tr class="xl" style="height:${Math.round(22*XZ)}px"><th class="xr"></th>${XC.map(j=>`<th${XF.has(j)?' class="kf k'+j+(j==XL?' kl':'')+'"':''}>${colL(j)}</th>`).join('')}</tr>`;
- h+=fz.map((r,i)=>xtr(r,'fr'+(i==fz.length-1?' fb':''))).join('')+'</thead><tbody></tbody></table>';
- if(!bd.length)h+=`<p class="xmsg">${XQ?'No row matches “'+xe(XQ)+'”.':'No rows below the frozen header.'}</p>`;
- g.innerHTML=h;xNum(g.querySelector('thead'));xMore();while(XN<XB.length&&g.scrollHeight<=g.clientHeight*2)xMore();
- // frozen rows: only the ones next to the data that fit in 40 % of the height stay on top, on a phone only the header row (the rows above scroll away)
- const tl=g.querySelector('thead tr.xl'),fr=[...g.querySelectorAll('thead tr.fr')];let room=0.4*g.clientHeight-tl.offsetHeight,k=fr.length;
- while(k>0&&(fr.length-k===0||(innerWidth>=600&&room-fr[k-1].offsetHeight>=0))){room-=fr[k-1].offsetHeight;k--}
- fr.slice(0,k).forEach(tr=>tr.classList.remove('fr'));let t=tl.offsetHeight;fr.slice(k).forEach(tr=>{for(const c of tr.children)c.style.top=t+'px';t+=tr.offsetHeight});
- if(keep){while(XN<XB.length&&g.scrollHeight*sy>XN*20*XZ)xMore();g.scrollLeft=sx*g.scrollWidth;g.scrollTop=sy*g.scrollHeight}else{g.scrollTop=0;g.scrollLeft=0}}
-$('#xg').addEventListener('scroll',e=>{const g=e.target;if(g.scrollTop+g.clientHeight>g.scrollHeight-600)xMore()},{passive:true});
-$('#xg').addEventListener('click',e=>{const td=e.target.closest('td');if(!td)return;const tr=td.parentElement;let pos=0;for(let el=tr.children[1];el&&el!==td;el=el.nextElementSibling)pos+=el.colSpan||1;
- const j=XC[pos];$('#xg').querySelectorAll('td.sel').forEach(x=>x.classList.remove('sel'));td.classList.add('sel');$('#xfr').textContent=colL(j)+tr.dataset.r;$('#xfc').textContent=td.dataset.v||td.textContent;$('#xf').classList.remove('op')});
-$('#xf').onclick=()=>$('#xf').classList.toggle('op');
-$('#xtb').addEventListener('click',e=>{const b=e.target.closest('button');if(b){CS=+b.dataset.s;xDraw()}});
-$('#xrp').onchange=e=>openRp(+e.target.value,0);$('#xx').onclick=xClose;
-$('#xsb').onclick=()=>{const o=$('#xsr').style.display=='none';$('#xsr').style.display=o?'':'none';$('#xsb').classList.toggle('on',o);if(o)$('#xq').focus();else if(XQ){XQ='';$('#xq').value='';xRender(0)}};
-$('#xq').addEventListener('input',e=>{XQ=e.target.value.trim().toLowerCase();xRender(0)});
-$('#xhd').onclick=()=>{XH=!XH;$('#xhd').classList.toggle('on',XH);xRender(1)};
-const xZoom=f=>{XZ=Math.min(2,Math.max(0.4,Math.round((XZ+f)*100)/100));try{localStorage.setItem('xz',XZ)}catch(e){}xRender(1)};$('#xzm').onclick=()=>xZoom(-0.1);$('#xzp').onclick=()=>xZoom(0.1);
+const CHV='<svg class="chv" viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg>';
 function mnDraw(){const q=$('#mq').value.trim().toLowerCase(),m=t=>!q||String(t).toLowerCase().includes(q);let h='';
- const rr=RP.map((p,i)=>[p,i]).filter(([p])=>m(p.n+' '+p.t+' '+p.f));
- if(rr.length)h+='<h3>Reports</h3>'+rr.map(([p,i])=>`<div class="mr" data-a="r${i}"><span class="mt2">${RPIC}</span><span class="mx">${xe(p.n)}<small>${xe(p.t)} · ${p.ns.length} sheets</small></span>${CHV}</div>`).join('');
  const vv=[['all','Today: all materials'],['lt','Runs out'],['low','Low cover'],['sum','Summary'],['cal','Calendar'],['wk','Weeks'],['rev','Review']].filter(v=>m(v[1]));
  if(vv.length)h+='<h3>Material Daily Update</h3>'+vv.map(v=>`<div class="mr" data-a="v${v[0]}"><span class="mx">${v[1]}</span>${CHV}</div>`).join('');
  if(q){const ms=R.map((r,i)=>[r,i]).filter(([r])=>(r.n+' '+r.c).toLowerCase().includes(q)).slice(0,30);if(ms.length)h+='<h3>Materials</h3>'+ms.map(([r,i])=>`<div class="mr" data-a="m${i}"><span class="mx">${r.n}<small>${r.c} · ${stl(r)}</small></span>${CHV}</div>`).join('')}
- RP.forEach((p,i)=>{const ss=p.ns.map((n,j)=>[n,j]).filter(([n])=>m(n)||m(p.n));if(ss.length)h+=`<h3>${xe(p.n)}</h3>`+ss.map(([n,j])=>`<div class="mr" data-a="s${i}.${j}"><span class="mx">${xe(n)}<small>${p.nr[j].toLocaleString('en-US')} rows</small></span>${CHV}</div>`).join('')});
  $('#mnl').innerHTML=h||'<p class="sub">Nothing found.</p>'}
 function mnOpen(){$('#ov').classList.remove('on');$('#mq').value='';mnDraw();$('#mn').classList.add('on');$('#mn').scrollTop=0}
 $('#hb').onclick=mnOpen;$('#mnx').onclick=()=>$('#mn').classList.remove('on');$('#mnt').onclick=()=>{$('#mn').classList.remove('on');view('all');scrollTo(0,0)};$('#mq').addEventListener('input',mnDraw);
 $('#mnl').addEventListener('click',e=>{const a=e.target.closest('.mr');if(!a)return;const x=a.dataset.a,t=x[0],v=x.slice(1);$('#mn').classList.remove('on');
- if(t=='r')openRp(+v,0);else if(t=='s'){const [i,j]=v.split('.');openRp(+i,+j)}else if(t=='v'){view(v);scrollTo(0,0)}else if(t=='m'){TAB='ov';show(+v);$('#ov').scrollTop=0}});
-document.addEventListener('keydown',e=>{if(e.key=='Escape'){$('#mn').classList.remove('on');xClose()}});
+ if(t=='v'){view(v);scrollTo(0,0)}else if(t=='m'){TAB='ov';show(+v);$('#ov').scrollTop=0}});
+document.addEventListener('keydown',e=>{if(e.key=='Escape'){$('#mn').classList.remove('on')}});
 /* text size + share (user 29-Nov-2026, Economist article buttons): presentation only, size remembered on this device */
 const FZS=[0.85,1,1.15,1.3,1.5],FZ0=1.15;let FZ=FZ0;try{const z_=parseFloat(localStorage.getItem('fz2'));if(FZS.includes(z_))FZ=z_}catch(e){}
 const fzSet=z=>{FZ=z;document.body.classList.toggle('fz',z!=1);document.body.style.setProperty('--fz',z);$('#fzv').textContent=Math.round(z*100)+'%';$('#fzm').disabled=z==FZS[0];$('#fzp').disabled=z==FZS[FZS.length-1];try{localStorage.setItem('fz2',z)}catch(e){}};
@@ -915,7 +581,7 @@ $('#fzm').onclick=()=>fzSet(FZS[Math.max(0,FZS.indexOf(FZ)-1)]);$('#fzp').onclic
 (()=>{const T=$('#top'),O=$('#ov'),sc=()=>O.classList.contains('on')?O:document.scrollingElement,up=()=>T.classList.toggle('on',sc().scrollTop>window.innerHeight*0.8);addEventListener('scroll',up,{passive:true});O.addEventListener('scroll',up,{passive:true});new MutationObserver(up).observe(O,{attributes:true,attributeFilter:['class']});T.onclick=()=>sc().scrollTo({top:0,behavior:'smooth'})})();
 ['#tabs','#nav'].forEach(x=>$(x).addEventListener('click',e=>{const b=e.target.closest('button');if(b){view(b.dataset.f);scrollTo(0,0)}}));view('all');
 $('#q').addEventListener('input',e=>{Q=e.target.value.trim().toLowerCase();F=='cal'?calDraw():F=='wk'?wkDraw():draw()});
-</script></body></html>""".replace('__DATA__',js_data).replace('__D0__',f"{d0:%d-%b}").replace('__REVIEW__',rv_).replace('__RZ__',rz_)
+</script></body></html>""".replace('__DATA__',js_data).replace('__D0__',f"{d0:%d-%b}").replace('__REVIEW__',rv_)
     page=det_inject(page)
     stem=os.path.join(out_dir,outfile_name("web","html"))
     with open(stem,'w',encoding='utf-8') as f_: f_.write(page)
@@ -1474,207 +1140,6 @@ def _rv_it(r, s):
 def _pl(n, one, many=None, vb=None):
     """Review headline count: '1 raw material' / '3 raw materials' (+ verb: vb=('runs','run')) (news style, user 29-Nov-2026)."""
     return f"{n} {one if n==1 else (many or one+'s')}"+(f" {vb[0] if n==1 else vb[1]}" if vb else '')
-def _rv_qd(v_, b_):
-    """Review: an arrival quantity of ALERT row b_ as quantity AND days of cover (user 29-Nov-2026, `qty_days`)."""
-    return qty_days(v_,b_.get('need'),b_.get('uom') or '')
-def _review_risks(rm_, t0, D, nm, fd, per, arr):
-    """8_Review 'Supply plan & logistics risk' call-outs (user 29-Nov-2026: "most material imported from China and Vietnam. 8_Review should
-       call out risk in terms of supply plan and logistics"). Raw materials only (= S&OP / Supply chain scope), at-risk materials (ALERT class
-       0 / 1) first. Facts only, every value as read: ALERT rows (stock zero, lead time, `ata_show`), ETD_LATE (= ETD alert sheet), the counted
-       PPC In_Transit lines (= the 1_MRP in-transit lines: POL, POD, vessel, STATUS, ATD, ETA as per booking, Revised ETA Port, PPC 'Delay',
-       'ES Status'). Presentation only, no new number, in no calculation. Returns [((title, subtitle), [(heading, lead, items, tag)])]."""
-    rmc={}
-    for r in rm_: rmc.setdefault(str(r['code']).strip().upper(),[]).append(r)
-    back={str(v_).strip().upper():str(k_).strip().upper() for k_,v_ in CODE_SWAP.items()}   # MIS code -> your BOM code (folded busbar / tapes)
-    def row_of(c_):
-        c_=str(c_ or '').strip().upper(); c_=c_ if c_ in rmc else back.get(c_,c_)
-        return (rmc.get(c_) or [None])[0]
-    atr=lambda r: r['cls'] in (0,1)
-    nm0=lambda r: str(r['name']).split('\n')[0]
-    rsk=lambda r: (f" - AT RISK, stock zero {D(fd(r))}" if atr(r) and fd(r) is not None else '')
-    def q0(v_): return f"{v_:,.0f}" if isinstance(v_,(int,float)) else str(v_ or '-')
-    def dd(v_): return D(v_) if isinstance(v_,(dt.datetime,dt.date)) else '-'
-    def tx(v_): return ' '.join(str(v_ or '').split())
-    def srt(d_): return sorted(d_.items(),key=lambda kv_:(not atr(row_of(kv_[0])),fd(row_of(kv_[0])) or pd.Timestamp.max,kv_[0]))
-    # ---- counted PPC In_Transit lines (the same lines and filter as the 1_MRP in-transit projection)
-    L=[]
-    try:
-        R_=list(wb_ro(MIS_PATH_[0])['In Transit'].iter_rows(values_only=True)) if MIS_PATH_[0] else []
-    except Exception as ex_: R_=[]; print(f"NOTE: 8_Review logistics risk not read ({type(ex_).__name__}: {ex_})")
-    if R_:
-        H_=[tx(h_).lower().rstrip('.') for h_ in R_[0]]; ix=lambda n_: H_.index(n_) if n_ in H_ else None
-        iES,iDL=ix('es status'),ix('delay')
-        for r in R_[1:]:
-            if len(r)<40 or not isinstance(r[34],(int,float)) or r[34]<=0 or not it_ok(r): continue
-            b_=row_of(r[39])
-            if b_ is None: continue
-            g_=lambda i_: r[i_] if i_ is not None and i_<len(r) else None
-            L.append(dict(code=str(b_['code']).strip().upper(),b=b_,qty=r[34],sup=tx(r[1]),vessel=tx(r[12]),pol=tx(r[17]).title(),pod=tx(r[18]).title(),
-                          st=tx(r[22]),grp=it_status_group(r[22]),etd=_any_date(r[26]),atd=_any_date(r[27]),eta_b=_any_date(r[28]),eta_p=_any_date(r[29]),
-                          ata=_any_date(r[35]),es=tx(g_(iES)),
-                          delay=g_(iDL) if isinstance(g_(iDL),(int,float)) and not isinstance(g_(iDL),bool) else None))
-    def grp(xs):
-        o_={}
-        for x_ in xs: o_.setdefault(x_['code'],[]).append(x_)
-        return o_
-    def lines_txt(xs):
-        a_=sorted(x_['ata'] for x_ in xs if isinstance(x_['ata'],(dt.datetime,dt.date)))
-        return (f"{len(xs)} line(s), {_rv_qd(sum(x_['qty'] for x_ in xs),xs[0]['b'])}"+
-                (f", arrival at plant {D(a_[0])}"+(f" → {D(a_[-1])}" if a_[-1]!=a_[0] else '') if a_ else ''))
-    def after_so(b_,xs):
-        f_=fd(b_); a_=[x_['ata'] for x_ in xs if isinstance(x_['ata'],(dt.datetime,dt.date))]
-        return ' - ARRIVES AFTER THE STOCK-OUT' if f_ is not None and a_ and pd.Timestamp(min(a_)).normalize()>f_ else ''
-    SP=[]; LG=[]
-    # ---- supply plan 1: stock-out inside the transit lead time = an order placed today arrives too late; only what is already shipped can help
-    lt_=sorted([r for r in rm_ if fd(r) is not None and r.get('lt') and (fd(r)-t0).days<int(r['lt'])],key=fd)
-    SP.append(('Stock-out inside the import lead time',
-               (f"{_pl(len(lt_),'raw material',vb=('runs','run'))} out before a new sea order can land - first on {D(fd(lt_[0]))}" if lt_ else 'Every raw material stock-out is still beyond the import lead time'),
-               ("A purchase order placed today arrives too late: only stock already shipped from China / Vietnam can cover these." if lt_ else
-                'A normal sea order from China / Vietnam still arrives in time.'),
-               ('Air freight, a substitute or a module plan change - per material.' if lt_ else ''),
-               [_rv_it(r,f"{nm(r)}: stock zero {per(r)}; lead time {int(r['lt'])} days; on the way: {arr(r) or 'nothing'}") for r in lt_],'red' if lt_ else 'ok'))
-    # ---- supply plan 2: supplier has not shipped your WSA delivery (= ETD alert: ETD passed / arrives after the stock-out, BL# not on PPC In_Transit)
-    nsh={}
-    for e_ in ETD_LATE:
-        code_,name_,cls_,first_,uom_=_etd_alert(e_); fl_=_etd_flag(e_,first_)
-        if fl_>1 or row_of(code_) is None: continue
-        nsh.setdefault(str(row_of(code_)['code']).strip().upper(),[]).append((e_,fl_,uom_))
-    it_=[]
-    for c_,xs in srt(nsh):
-        b_=row_of(c_); sh_=sorted({tx(e_['shipper']) for e_,_,_ in xs if tx(e_['shipper'])}); lp_=[e_['late'] for e_,_,_ in xs if e_['passed']]
-        it_.append(_rv_it(b_,f"{nm0(b_)}: {len(xs)} WSA delivery row(s), {qty_days(sum(e_['qty'] or 0 for e_,_,_ in xs),b_.get('need'),xs[0][2] or '')}"
-                   +(f", ETD passed up to {max(lp_)} day(s) ago" if lp_ else '')+(f", {sum(1 for _,f_,_ in xs if f_==0)} arrive after the stock-out" if any(f_==0 for _,f_,_ in xs) else '')
-                   +(f"; shipper {', '.join(sh_)}" if sh_ else '')+rsk(b_)))
-    SP.append(('Supplier has not shipped the planned delivery',
-               (f"Suppliers missed the ship date on {_pl(len(it_),'raw material')}" if it_ else 'Every late WSA delivery is now on the water'),
-               ("The planned WSA delivery has a passed ETD, or lands after the stock-out, and its BL# is not on PPC In_Transit (ETD alert sheet)." if it_ else
-                'Every WSA delivery with a passed ETD is on PPC In_Transit.'),
-               ('A firm ship date from each supplier this week.' if it_ else ''),it_,'red' if any('AT RISK' in x_ for x_ in it_) else ('amber' if it_ else 'ok')))
-    # ---- supply plan 3: one supplier / one port of loading for an at-risk material (no second source on the water)
-    one=[]
-    for c_,xs in sorted(grp(L).items(),key=lambda kv_:(fd(row_of(kv_[0])) or pd.Timestamp.max)):
-        b_=row_of(c_)
-        if not atr(b_): continue
-        su_=sorted({x_['sup'] for x_ in xs if x_['sup']}); po_=sorted({x_['pol'] for x_ in xs if x_['pol']})
-        if len(su_)==1: one.append(_rv_it(b_,f"{nm0(b_)}: everything on the way is from {su_[0]}, loaded at {', '.join(po_) or '-'}{rsk(b_)}"))
-    SP.append(('Single source on the water',
-               (f"{_pl(len(one),'at-risk raw material',vb=('hangs','hang'))} on one supplier" if one else 'No at-risk raw material hangs on a single supplier'),
-               ("Everything on the water comes from ONE supplier: one delay at that supplier or port hits the whole supply." if one else
-                'Every at-risk raw material with shipments has more than one supplier on the water.'),
-               ('A back-up supplier or a buffer shipment.' if one else ''),one,'amber' if one else 'ok'))
-    # ---- logistics 1: booked but not sailed (STATUS at origin, or ETD passed and no ATD)
-    org=[x_ for x_ in L if x_['grp']=='At origin' or (isinstance(x_['etd'],(dt.datetime,dt.date)) and pd.Timestamp(x_['etd']).normalize()<t0 and not isinstance(x_['atd'],(dt.datetime,dt.date)))]
-    it_=[]
-    for c_,xs in srt(grp(org)):
-        b_=row_of(c_); et_=sorted(x_['etd'] for x_ in xs if isinstance(x_['etd'],(dt.datetime,dt.date)))
-        it_.append(_rv_it(b_,f"{nm0(b_)}: {lines_txt(xs)}; POL {', '.join(sorted({x_['pol'] for x_ in xs if x_['pol']})) or '-'}"+(f", ETD {D(et_[0])}" if et_ else '')+after_so(b_,xs)+rsk(b_)))
-    LG.append(('Still at the port of loading (not sailed)',
-               (f"Shipments for {_pl(len(it_),'raw material')} are booked but have not sailed" if it_ else 'Every counted shipment has sailed'),
-               ("PPC In_Transit STATUS 'At origin', or the ETD has passed with no ATD." if it_ else 'No PPC In_Transit line is still at origin.'),
-               ('The forwarder confirms the new sailing date.' if it_ else ''),it_,'red' if any('AT RISK' in x_ for x_ in it_) else ('amber' if it_ else 'ok')))
-    # ---- logistics 2: vessel delayed (PPC 'Delay' = Revised ETA Port later than the ETA as per booking)
-    dl=[x_ for x_ in L if (x_['delay'] or 0)>0]
-    it_=[]
-    for c_,xs in srt(grp(dl)):
-        b_=row_of(c_); w_=max(xs,key=lambda x_:x_['delay']); n_=len(grp(L).get(c_) or xs)
-        it_.append(_rv_it(b_,f"{nm0(b_)}: {len(xs)} of {n_} line(s) late, {_rv_qd(sum(x_['qty'] for x_ in xs),b_)}; longest {q0(w_['delay'])} day(s) = "
-                   f"{w_['vessel'] or '-'} ({w_['pol'] or '-'} → {w_['pod'] or '-'}, booked ETA {dd(w_['eta_b'])}, now {dd(w_['eta_p'])}, arrival at plant {dd(w_['ata'])})"+after_so(b_,xs)+rsk(b_)))
-    LG.append(('Vessel delayed against the booking',
-               (f"Vessels run late for {_pl(len(it_),'raw material')} - up to {q0(max(x_['delay'] for x_ in dl))} days" if it_ else 'No vessel is late against its booking'),
-               ("Revised ETA Port is later than the ETA as per booking (PPC 'Delay' column). Red tag = lands after the stock-out." if it_ else 'No counted shipment is later than its booking.'),
-               ('Expedite every line tagged ARRIVES AFTER THE STOCK-OUT.' if it_ else ''),it_,'red' if any('AFTER THE STOCK-OUT' in x_ and 'AT RISK' in x_ for x_ in it_) else ('amber' if it_ else 'ok')))
-    # ---- logistics 3: at the US port / held, customs entry (ES Status) not approved
-    pt=[x_ for x_ in L if x_['grp']=='Held (customs / issue)' or ((x_['grp']=='At port (POD)' or (isinstance(x_['eta_p'],(dt.datetime,dt.date))
-        and pd.Timestamp(x_['eta_p']).normalize()<=t0)) and 'approved' not in x_['es'].lower())]
-    it_=[]
-    for c_,xs in srt(grp(pt)):
-        b_=row_of(c_); es_=sorted({x_['es'] or 'no ES status' for x_ in xs}); st_=sorted({x_['st'] for x_ in xs if x_['st']})
-        it_.append(_rv_it(b_,f"{nm0(b_)}: {lines_txt(xs)}; POD {', '.join(sorted({x_['pod'] for x_ in xs if x_['pod']})) or '-'}; STATUS {', '.join(st_) or '-'}; ES Status {', '.join(es_)}"+after_so(b_,xs)+rsk(b_)))
-    LG.append(('At the US port: held or customs not cleared',
-               (f"Shipments for {_pl(len(it_),'raw material')} are stuck at the US port" if it_ else 'Nothing is held at the US port'),
-               ("Held, or at / past the US port (Revised ETA Port) with the customs entry (ES Status) not approved." if it_ else
-                'Every shipment at or past the US port has its customs entry (ES Status) approved, and none is held.'),
-               ('The broker clears the entry; trucking to the plant is booked.' if it_ else ''),it_,'red' if any('AT RISK' in x_ for x_ in it_) else ('amber' if it_ else 'ok')))
-    HD=_review_holidays(rm_,L,t0,D,nm,nm0,fd,arr,rsk,q0,grp,srt,row_of,atr)
-    pl_=Counter(x_['pol'] for x_ in L if x_['pol'])
-    sub_=('Raw materials only, at-risk first. Shipments on the water by port of loading: '+', '.join(f"{k_} {n_} line(s)" for k_,n_ in pl_.most_common())) if pl_ else 'Raw materials only, at-risk first.'
-    return [(('Supply plan risk','Will the suppliers deliver in time?'),SP),(('Logistics risk',sub_),LG)]+HD
-def _review_holidays(rm_, L, t0, D, nm, nm0, fd, arr, rsk, q0, grp, srt, row_of, atr):
-    """8_Review 'Holiday risk' (user 29-Nov-2026: "China holiday, Vietnam holiday and US holiday might impact the ETD / ETA"). Holidays = Settings
-       HOLIDAYS (else HOLIDAY_DEFAULT); origin country = PPC In_Transit POL (`port_country`). Window: China / Vietnam = from - HOL_PRE_DAYS .. to +
-       HOL_POST_DAYS; US = from .. to + US_HOL_POST_DAYS. Raw materials only, at-risk first. Flags only - no ETD / ETA is moved, in no calculation."""
-    hz=t0+pd.Timedelta(days=ALERT_HORIZON)
-    up=[h_ for h_ in HOLIDAYS if h_['to']+pd.Timedelta(days=HOL_POST_DAYS)>=t0 and h_['fr']-pd.Timedelta(days=HOL_PRE_DAYS)<=hz]
-    if not up: return []
-    hn=lambda hs: '; '.join(dict.fromkeys(f"{h_['c']} {h_['name']} {D(h_['fr'])}"+(f"→{D(h_['to'])}" if h_['to']!=h_['fr'] else '') for h_ in sorted(hs,key=lambda h_:(h_['fr'],h_['c']))))
-    cty=lambda x_: port_country(x_['pol'],x_['sup'])
-    sup_c={}                                                        # PPC supplier name -> origin countries (for WSA rows, which have no POL)
-    for x_ in L:
-        if cty(x_): sup_c.setdefault(x_['sup'].upper(),set()).add(cty(x_))
-    def wsa_c(sh_):
-        t_=[w_ for w_ in re.split(r'[^A-Za-z]+',str(sh_ or '').upper()) if len(w_)>=3]
-        if not t_: return set()
-        if t_[0] in ('VIETNAM','CHINA'): return {'VN' if t_[0]=='VIETNAM' else 'CN'}
-        return set().union(*[v_ for k_,v_ in sup_c.items() if t_[0] in re.split(r'[^A-Z]+',k_)] or [set()])
-    H=[]
-    # ---- 1) ETD inside a China / Vietnam holiday window: booked lines not sailed yet + your WSA deliveries not on PPC In_Transit
-    hit={}
-    for x_ in L:
-        if isinstance(x_['atd'],(dt.datetime,dt.date)) or not isinstance(x_['etd'],(dt.datetime,dt.date)): continue
-        hs_=holidays_on(cty(x_),x_['etd'],HOL_PRE_DAYS,HOL_POST_DAYS)
-        if hs_: hit.setdefault(x_['code'],[]).append((f"PPC line ETD {D(x_['etd'])} ({x_['pol'] or cty(x_)})",x_['qty'],hs_))
-    for e_ in ETD_LATE:
-        if e_['passed']: continue                                    # a passed ETD is already on 'Supplier has not shipped'
-        code_=_etd_alert(e_)[0]; b_=row_of(code_)
-        if b_ is None: continue
-        for c_ in sorted(wsa_c(e_['shipper'])):
-            hs_=holidays_on(c_,e_['etd'],HOL_PRE_DAYS,HOL_POST_DAYS)
-            if hs_: hit.setdefault(str(b_['code']).strip().upper(),[]).append((f"WSA row ETD {D(e_['etd'])} ({str(e_['shipper'] or '').strip()})",e_['qty'] or 0,hs_)); break
-    it_=[]
-    for c_,xs in srt(hit):
-        b_=row_of(c_)
-        it_.append(_rv_it(b_,f"{nm0(b_)}: {len(xs)} shipment(s), {_rv_qd(sum(q_ for _,q_,_ in xs),b_)}; {', '.join(t_ for t_,_,_ in xs[:6])}"+(f" +{len(xs)-6} more" if len(xs)>6 else '')
-                   +f"; holiday {hn([h_ for _,_,hs_ in xs for h_ in hs_])}"+rsk(b_)))
-    H.append(('ETD falls in a China / Vietnam holiday',
-              (f"Holiday threatens the ship date of {_pl(len(it_),'raw material')}" if it_ else 'No planned ETD falls in a China / Vietnam holiday'),
-              (f"The planned ETD (not sailed yet) is {HOL_PRE_DAYS} days before to {HOL_POST_DAYS} days after an origin holiday: factories close early, ports and vessels are full." if it_ else
-               'No planned ETD falls in a China / Vietnam holiday window.'),
-              ('The supplier confirms the ETD, or ships earlier.' if it_ else ''),it_,'red' if any('AT RISK' in x_ for x_ in it_) else ('amber' if it_ else 'ok')))
-    # ---- 2) the order that must cover the next stock-out has to ship during an origin holiday (latest ETD = first stock-zero - lead time)
-    mc={}
-    for x_ in L:
-        if cty(x_): mc.setdefault(x_['code'],set()).add(cty(x_))
-    it_=[]
-    for r in sorted([r for r in rm_ if fd(r) is not None and r.get('lt')],key=fd):
-        le_=fd(r)-pd.Timedelta(days=int(r['lt']))
-        if le_<t0: continue                                          # already inside the lead time = 'Stock-out inside the import lead time'
-        cs_=mc.get(str(r['code']).strip().upper()) or {'CN','VN'}
-        hs_=[h_ for c_ in sorted(cs_) for h_ in holidays_on(c_,le_,HOL_PRE_DAYS,HOL_POST_DAYS)]
-        if hs_:
-            st_=min(h_['fr'] for h_ in hs_)-pd.Timedelta(days=HOL_PRE_DAYS)
-            it_.append(_rv_it(r,f"{nm(r)}: stock zero {D(fd(r))}, lead time {int(r['lt'])} days -> latest ETD {D(le_)} = inside {hn(hs_)}; "
-                       f"ship before {D(st_)}{'' if mc.get(str(r['code']).strip().upper()) else ' (origin not known - China and Vietnam checked)'}; on the way: {arr(r) or 'nothing'}"))
-    H.append(('Replenishment must ship during a China / Vietnam holiday',
-              (f"Next replenishment of {_pl(len(it_),'raw material')} must ship during a holiday" if it_ else 'No replenishment has to ship during a holiday'),
-              ("The shipment that covers the next stock-out must leave origin inside a holiday window (latest ETD = first stock-zero day - transit lead time)." if it_ else
-               'No latest ETD falls in a China / Vietnam holiday window.'),
-              ('Place / confirm the order to ship before the holiday.' if it_ else ''),it_,'red' if it_ else 'ok'))
-    # ---- 3) arrival at the US port / plant on a US holiday (port, customs, trucking, receiving backlog)
-    us={}
-    for x_ in L:
-        for k_,lab_ in (('eta_p','port ETA'),('ata','arrival at plant')):
-            hs_=holidays_on('US',x_[k_],0,US_HOL_POST_DAYS) if isinstance(x_[k_],(dt.datetime,dt.date)) and pd.Timestamp(x_[k_]).normalize()>=t0 else []
-            if hs_: us.setdefault(x_['code'],[]).append((f"{lab_} {D(x_[k_])}",x_['qty'],hs_,pd.Timestamp(x_[k_]).normalize())); break
-    it_=[]
-    for c_,xs in srt(us):
-        b_=row_of(c_); ds_=[t_ for t_,d_ in sorted({(t_,d_) for t_,_,_,d_ in xs},key=lambda z_:(z_[1],z_[0]))]   # date order
-        it_.append(_rv_it(b_,f"{nm0(b_)}: {len(xs)} line(s), {_rv_qd(sum(q_ for _,q_,_,_ in xs),b_)}; {', '.join(ds_)}; holiday {hn([h_ for _,_,hs_,_ in xs for h_ in hs_])}"+rsk(b_)))
-    H.append(('Arrival on a US holiday',
-              (f"{_pl(len(it_),'raw material',vb=('lands','land'))} on a US holiday" if it_ else 'No arrival falls on a US holiday'),
-              (f"Port ETA or arrival at plant on a US holiday or up to {US_HOL_POST_DAYS} day(s) after it: customs, trucking and plant receiving run slow." if it_ else
-               'No port ETA or arrival at plant falls on a US holiday.'),
-              ('The carrier and the warehouse confirm the delivery slot.' if it_ else ''),it_,'red' if any('AT RISK' in x_ for x_ in it_) else ('amber' if it_ else 'ok')))
-    return [(('Holiday risk','Holidays in the next '+f"{ALERT_HORIZON} days: "+hn(up)),H)]
 def review_panel_html(rows, d0, out_dir):
     """'Review' tab of 5_Web (user 29-Nov-2026: "Move 8_Review to a new tab inside 5_Web"; was the separate 8_Review_<date>.html, user 28-Nov-2026: "4_Status is the only report to the supply chain manager, production manager and S&OP manager to
        challenge my output report. 3 critical most important questions only each person" + "acting like me to answer"). EXACTLY 3 questions per
@@ -1784,7 +1249,6 @@ def review_panel_html(rows, d0, out_dir):
         ("PPC In_Transit quantity with a passed arrival date, not yet in SAP stock; Pending GRN shown." if od else 'No arrival date has passed without stock.'),
         ('The warehouse posts the GR; logistics confirms where the rest is.' if od else ''),
         ([_rv_it(r,f"{nm(r)}: {qty_days(r['ovd'],r.get('need'),r.get('uom') or '')} overdue; Pending GRN {pg(r) if pg(r)!='-' else 'none'}") for r in od]),'amber' if od else 'ok')
-    RK=_review_risks(rm_,t0,D,nm,fd,per,arr)
     # ---------- tab (user 29-Nov-2026 "Review in 5_Web is difficult to read": 'At a glance' list on top, one folding card per question
     #            (red open), each line = material name in bold + one detail per line + red flags; same words, same numbers)
     RN=[('sop','S&amp;OP Manager','Can we commit the plan? - raw materials only'),('pm','Production Manager','Will the line stop? - all materials (RM, PM, CS)'),('scm','Supply Chain Manager','Is supply recovering? - raw materials only')]
@@ -1800,8 +1264,8 @@ def review_panel_html(rows, d0, out_dir):
             m2=re.match(r'(.*?(?:on the way|next arrival):?)\s(.*)$',p_,re.S); h_,b_=(m2.group(1),m2.group(2)) if m2 else ('',p_)
             return h_,[re.sub(r'\s+',' ',y_).strip() for c_ in b_.split(' | ') for y_ in re.split(r'\s{3,}',c_) if y_.strip()]
         xs_=tsp(p_,'; ')
-        if len(xs_)>1:                                                  # stock-zero windows, holidays, substitute covers
-            m2=re.match(r'(stock zero|holiday|short from|Then .*? covers)\s+(.*)$',xs_[0],re.S)
+        if len(xs_)>1:                                                  # stock-zero windows, substitute covers
+            m2=re.match(r'(stock zero|short from|Then .*? covers)\s+(.*)$',xs_[0],re.S)
             return (m2.group(1),[m2.group(2)]+xs_[1:]) if m2 else ('',xs_)
         m2=re.match(r'customers\s+(.*)$',p_,re.S)
         if m2 and len(tsp(m2.group(1),', '))>1: return 'customers',tsp(m2.group(1),', ')
@@ -1841,10 +1305,6 @@ def review_panel_html(rows, d0, out_dir):
                 +f"</div><p class=q>{E(hl or q)}</p>"+(f"<p class=qn>{ql}{E(q)}</p>" if hl else '')+f"</summary><p class=a>{lead}</p>"
                 +(f"<p class=ask><b>Decision needed</b>{E(ask)}</p>" if ask else '')+(f"<div class=its>{li}</div>" if li else '')+"</details>")
     k_n=0
-    for sec_,blk_ in RK:
-        cards.append(f"<h2>{E(sec_[0])}</h2><p class=sfx>{E(sec_[1])}</p>")
-        for q,hl,lead,ask,items,tag in blk_:
-            k_n+=1; cards.append(qa('',q,E(lead),items,tag,f"rvq{k_n}",E(sec_[0]),hl,ask))
     for k_,t1,t2 in RN:
         cards.append(f"<h2>{t1}</h2><p class=sfx>{t2}</p>")
         for i_,(q,hl,lead,ask,items,tag) in enumerate(QA[k_],1):
@@ -1870,8 +1330,6 @@ def review_panel_html(rows, d0, out_dir):
             for r_ in getattr(x_,'rs',[]):
                 sb_=bool(r_.get('subcov')) and str(r_['subcov']) in str(x_)
                 PM.setdefault(id(r_),[]).append(qa(kick,q,line(x_,sb_),[],t_))
-    for sec_,blk_ in RK:
-        for q,hl,lead,ask,items,tag in blk_: put(E(sec_[0]),q,items,tag)
     for k_,t1,t2 in RN:
         for i_,(q,hl,lead,ask,items,tag) in enumerate(QA[k_],1): put(f"{t1} · Q{i_}",q,items,tag,XP.get((k_,i_),()))
     print(f"  5_Web Review tab: 3 questions each for S&OP, Production, Supply chain (on {os.path.basename(st_path)}); material pages with a Review line: {len(PM)}",flush=True)

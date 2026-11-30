@@ -16,38 +16,8 @@ ADV_ROWS=[('ABC: A = top % of value','ABC_A_PCT','80'),('ABC: B = up to % of val
           ('RELEASE ORDER when an order is due within (days)','RELEASE_WINDOW','7'),('RESCHEDULE OUT when stock is more than x times the target','RESCHED_OUT_X','3'),
           ('Count only WSA lines (Yes / No)','PLAN_WSA_LINES_ONLY','No'),
           ('Inbound: short lead if ETD to plant date is under (days)','SHORT_LEAD','20'),('Inbound: long lead if ETD to plant date is over (days)','LONG_LEAD','75'),
-          ('Lead-time variation for safety stock when the WSA history has under 2 deliveries or a std under 1 day (% of lead time)','SS_LT_SD_PCT','25'),
-          ('Holiday risk: days before a China / Vietnam holiday (factories close early, export rush)','HOL_PRE_DAYS','7'),
-          ('Holiday risk: days after a China / Vietnam holiday (factories and ports restart)','HOL_POST_DAYS','7'),
-          ('Holiday risk: days after a US holiday (port, customs, trucking, plant receiving backlog)','US_HOL_POST_DAYS','2')]
+          ('Lead-time variation for safety stock when the WSA history has under 2 deliveries or a std under 1 day (% of lead time)','SS_LT_SD_PCT','25')]
 SETTING_ROWS=BASIC_ROWS+ADV_ROWS
-HOL_PRE_DAYS=7; HOL_POST_DAYS=7; US_HOL_POST_DAYS=2     # 5_Web Review tab holiday risk window (user 29-Nov-2026 'China / Vietnam / US holiday might impact ETD / ETA'; DEFAULT)
-# Public holidays (official days off) - Settings 'HOLIDAYS' replaces this list when it has rows. Presentation only (5_Web Review tab), in no calculation.
-# CN 2027 = State Council notice of Nov-2026; VN 2027 = Government Tet 4-10 Feb (private employers may shift it by 1 day); US = federal (observed).
-HOLIDAY_DEFAULT=[('US','Thanksgiving','2026-11-26','2026-11-27'),('US','Christmas','2026-12-25','2026-12-25'),('US',"New Year's Day",'2027-01-01','2027-01-01'),
-    ('US','Martin Luther King Jr. Day','2027-01-18','2027-01-18'),("US","Presidents' Day",'2027-02-15','2027-02-15'),('US','Memorial Day','2027-05-31','2027-05-31'),
-    ('US','Juneteenth (observed)','2027-06-18','2027-06-18'),('US','Independence Day (observed)','2027-07-05','2027-07-05'),('US','Labor Day','2027-09-06','2027-09-06'),
-    ('CN',"New Year's Day",'2027-01-01','2027-01-03'),('CN','Spring Festival (Chinese New Year)','2027-02-05','2027-02-13'),('CN','Qingming','2027-04-03','2027-04-05'),
-    ('CN','Labour Day','2027-05-01','2027-05-05'),('CN','Dragon Boat Festival','2027-06-09','2027-06-09'),('CN','Mid-Autumn Festival','2027-09-15','2027-09-15'),
-    ('CN','National Day (Golden Week)','2027-10-01','2027-10-07'),
-    ('VN',"New Year's Day",'2027-01-01','2027-01-03'),('VN','Tet (Lunar New Year)','2027-02-04','2027-02-10'),('VN',"Hung Kings' Day",'2027-04-16','2027-04-18'),
-    ('VN','Reunification + Labour Day','2027-04-30','2027-05-03'),('VN','National Day','2027-09-02','2027-09-05')]
-HOLIDAYS=[]        # this run: dict(c=country, name, fr, to) - from Settings 'HOLIDAYS', else HOLIDAY_DEFAULT
-PORT_COUNTRY={'CN':('NINGBO','SHANGHAI','XIAMEN','QINZHOU','SHENZHEN','YANTIAN','SHEKOU','NANSHA','GUANGZHOU','QINGDAO','TIANJIN','XINGANG','DALIAN',
-                    'LIANYUNGANG','FUZHOU','TAICANG','NANJING','ZHANGJIAGANG','CHONGQING','WUHAN'),
-              'VN':('HAIPHONG','HAI PHONG','HO CHI MINH','HOCHIMINH','CAT LAI','CAI MEP','VUNG TAU','DA NANG','DANANG','QUY NHON')}
-def port_country(pol, sup=None):
-    """Country of a shipment's origin: PPC In_Transit POL (port of loading) first, else a country word in the supplier name; '' = not known."""
-    u=' '.join(str(pol or '').upper().split())
-    for c_,ps_ in PORT_COUNTRY.items():
-        if any(p_ in u for p_ in ps_): return c_
-    n_=' '.join(str(sup or '').upper().split())
-    return 'VN' if 'VIETNAM' in n_ else ('CN' if 'CHINA' in n_ else '')
-def holidays_on(c_, d_, pre, post):
-    """Holidays of country c_ whose window [from - pre, to + post] contains day d_ (one entry per holiday)."""
-    if d_ is None or not c_: return []
-    d_=pd.Timestamp(d_).normalize()
-    return [h_ for h_ in HOLIDAYS if h_['c']==c_ and h_['fr']-pd.Timedelta(days=pre)<=d_<=h_['to']+pd.Timedelta(days=post)]
 SUBS_X=[]          # substitutes of this run, one per substitute code ('A or B' split), resolved to material codes
 SUBS=[]            # substitutes from the Settings sheet: dict(mrp, sub, factor, lines(set or None), fr, to, order) - text as typed
 def _date(x):
@@ -67,7 +37,7 @@ def read_settings(paths):
         if not sn_: continue
         rows=[list(r)+[None]*8 for r in w[sn_].iter_rows(values_only=True)]
         key={a.lower():b for a,b,_ in SETTING_ROWS}
-        unl=set(); words=[]; rank={}; rmat={}; lhdr=None; cs_=[]; subs=[]; sec=None; vhdr=None; lo={}; ltg={}; bsp={}; ct_=[]; lto={}; ssl={}; hol_=[]
+        unl=set(); words=[]; rank={}; rmat={}; lhdr=None; cs_=[]; subs=[]; sec=None; vhdr=None; lo={}; ltg={}; bsp={}; ct_=[]; lto={}; ssl={}
         for r in rows:
             a=str(r[0] or '').strip(); al=a.lower()
             if al.startswith('line ranking'): lhdr=None
@@ -94,10 +64,7 @@ def read_settings(paths):
                     v_=r[5] if len(r)>5 else None
                     if a and not al.startswith('code') and isinstance(v_,(int,float)) and not isinstance(v_,bool) and v_>0: lto[a.upper()]=int(round(float(v_)))
                     continue
-                if sec=='h':                  # HOLIDAYS: country (CN / VN / US) | holiday | from | to
-                    f_,t_=_date(r[2]),_date(r[3]) or _date(r[2])
-                    if a and not al.startswith('country') and f_ is not None: hol_.append(dict(c=a.upper()[:2],name=str(r[1] or '').strip() or a,fr=f_,to=max(f_,t_)))
-                    continue
+                if sec=='h': continue         # old 'holidays' section (Review holiday risk deleted 30-Nov-2026): rows ignored, never read as safety stock
                 if sec=='ss':                 # SAFETY STOCK service level %: class | X | Y | Z  (PM row: one value in X)
                     c_=a.upper().split()[0] if a else ''
                     if c_ in ('A','B','C'):
@@ -145,11 +112,10 @@ def read_settings(paths):
                                 subs.append(dict(mrp=a,sub=str(r[2] or a),factor=1.0,lines={_line_key(vhdr[j])},fr=None,to=None,order=r[j]))
         if unl or words: g['UNLIMITED_CODES']=unl; g['UNLIMITED_WORDS']=tuple(words)     # empty Settings section = keep the script list (523 / 338, user rule)
         g['LINE_RANK']=rank; g['LINE_RANK_MAT']=rmat
-        LINE_TARGET.clear(); LINE_TARGET.update(ltg); BATCH_SUP.clear(); BATCH_SUP.update(bsp); LT_OVERRIDE.clear(); LT_OVERRIDE.update(lto); SS_SL.update(ssl); HOLIDAYS[:]=hol_
+        LINE_TARGET.clear(); LINE_TARGET.update(ltg); BATCH_SUP.clear(); BATCH_SUP.update(bsp); LT_OVERRIDE.clear(); LT_OVERRIDE.update(lto); SS_SL.update(ssl)
         # no CUSTOMER DAILY TARGET section: each customer takes its LINE's daily target from Settings (e.g. USA Line 1 = 4,000)
         CUST_TARGET[:]=ct_ or [(c_,l_,((ltg.get(_line_key(l_)) or (None,None))[1] or t_),o_) for c_,l_,t_,o_ in CUST_TARGET_DEFAULT]
         g['SET_CUSTSUP']=[x for x in cs_ if x.get('Customer')]; g['SUBS']=subs; LINK_OVERRIDE.clear(); LINK_OVERRIDE.update(lo); src=pth; break
-    if not HOLIDAYS: HOLIDAYS[:]=[dict(c=c_,name=n_,fr=pd.Timestamp(f_),to=pd.Timestamp(t_)) for c_,n_,f_,t_ in HOLIDAY_DEFAULT]   # no Settings rows = script list
     return src
 
 def resolve_substitutes(mis_path):
@@ -244,10 +210,6 @@ def make_settings_sheet(path, src=None):
             'Safety stock = z(service level) x SQRT(lead time x daily-usage std^2 + Usage/Day^2 x lead-time std^2); reorder point = Usage/Day x lead time + safety stock. '
             'Lead-time std = your WSA ETD -> plant history (2+ deliveries, std 1 day or more - column I of TRANSIT LEAD TIME), else the % in ADVANCED SETTINGS (blank column I = that %). PM = packaging / consumables (one value, column B).')
     r=table(r,['Class','X (stable)','Y (variable)','Z (erratic)'],[[c_]+[SS_SL.get(c_+x_) for x_ in 'XYZ'] for c_ in 'ABC']+[['PM',SS_SL.get('PM'),None,None]],[1,2,3],0)+1
-    r=title(r,'HOLIDAYS (China / Vietnam / US public holidays - 5_Web Review tab holiday risk)',
-            'Official days off. Country = CN / VN / US (origin = PPC In_Transit port of loading). Shown as risk only, in no calculation. Widen From / To for a longer factory '
-            'closure (e.g. Chinese New Year). Copy this table into your MRP.xlsx Settings to keep it; every row you type replaces the script list.')
-    r=table(r,['Country','Holiday','From','To'],[[h_['c'],h_['name'],h_['fr'],h_['to']] for h_ in sorted(HOLIDAYS,key=lambda h_:(h_['c'],h_['fr']))],[0,1,2,3],3,(2,3))+1
     r=title(r,'UNLIMITED MATERIALS','Never short - one material code, or a word from the description, per row')
     r=table(r,['Code or description word'],[[v] for v in sorted(UNLIMITED_CODES)+list(UNLIMITED_WORDS)],[0],3)+1
     r=title(r,'ALLOWED VENDORS (by customer)','A customer may use ONLY the vendors listed for a material (several rows = several vendors, top row preferred). '

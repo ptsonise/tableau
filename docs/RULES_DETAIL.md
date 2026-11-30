@@ -409,34 +409,11 @@ sheet unit, e.g. 'DRUM(270KG/DRUM)' -> KG; deliveries by Shipper; used by `_wsa_
 not known = main supplier used) and 'UNIT ? - no conversion, left out of the numbers' (High). Proof 26-Nov-2026: count 62.52 DR x 270 + 24 DR x 250 =
 22,880 KG; stock rolled forward 18,036 KG (was 68.58 DR); in transit 1,820 DR = 491,400 KG; labels SAP 7 / 65 BOX = 7,000 / 65,000 PC; check_align PASS.
 
-## 5_Web Reports (user 29-Nov-2026: "I want 5_Web also has 1_MRP 2_WSA 3_Inbound and 4_Status inside. Learn the economics app design to apply same" + 2 app screenshots: home feed, Menu)
-- **Data** = `web_reports(files)` (src/09), called in step 2 of `src/15` right before `write_material_daily_update(..., reports=)`, on the FINISHED files (after
-  `finalize_sheet_names`): 1_MRP, 2_WSA (only this run's aligned file = `SRC` named 2_WSA_*), 3_Inbound, 4_Status. Every VISIBLE sheet (hidden sheets are
-  left out, as in Excel). One JSON per file, gzip + base64 in `<script type="application/octet-stream" id="rzN">`; the page unpacks it (`DecompressionStream`)
-  only when the report is opened (page 0.54 -> 1.37 MB on 29-Nov-2026 data; 0.8 MB of it packed sheets).
-- **Values** = as stored in the file (`_xl_read`: read-only, data_only; text as Excel shows it from the number format, `_xl_cell_text`). A formula with NO stored
-  value (1_MRP ALERT (formulas) / Calc / Plan / Arrival lines, 3_Inbound Summary / Inbound / By Week, 2_WSA Status column) = the value Excel (Windows,
-  pywin32) or LibreOffice calculates on a COPY (`_xl_recalc_start` = one process per file in parallel, started before the files are read; `_xl_recalc_done`
-  waits at most `WEB_RECALC_TIMEOUT` = 180 s, DEFAULT; `_xl_fill` fills only the empty cells). Neither installed / timed out = the cell shows 'ƒx' + a line
-  'N formula cells show ƒx: open the file in Excel'. Proven 29-Nov-2026: LibreOffice = every stored value of 1_MRP + 3_Inbound (0 of 285k cells differ);
-  2_WSA differs only on the Dashboard TODAY() dates, which keep their stored value. Outputs are never opened for writing. ~24 s of the run (LibreOffice here).
-- **Excel-style sheet viewer** (user 29-Nov-2026: "The 4 report from web page is difficult to view in iphone ... view better like excel on iphone"; REPLACES the
-  news-table layout of the same day): a report opens full screen like the Excel iPhone app - top bar (back, report picker = native select, search, eye =
-  show hidden rows / columns, zoom - / +, zoom kept per browser), formula bar (tap a cell: address 'D12' + full text, green cell border; tap the bar to
-  expand long text), grid with column letters + row numbers + grid lines, sheet tabs at the bottom. Layout = the FILE's own (`_xl_layout`): column widths
-  (characters x 7.5 + 5 px - 7.5 not 7 because phones have no narrow Calibri), custom row heights, merged cells across a row (colspan), frozen pane;
-  cell text / fill / font colour / bold / size / serif / wrap / alignment (`_xl_read`, palette `P` = [fill, font colour, bold, size, serif, wrap, align, number]).
-  Every row to the last filled one (empty rows too), hidden rows / columns hidden like Excel. A number wider than its column = '###' like Excel (never a
-  cut number; the value stays in the formula bar). Frozen pane on a SMALL screen (presentation only, the file is not changed): all frozen columns when they
-  fit in 45 % of the width, else only the KEY column (header Item name > name > material > descr > date, else the last frozen one) capped at 45 %; no pane =
-  column A + the header row (most text cells in the first 12 rows); rows: on a phone only the last frozen row (the header) stays on top, on a wide screen all
-  frozen rows that fit in 40 % of the height. Rows load 200 at a time while scrolling. Text does NOT spill into empty neighbour cells (tried 29-Nov-2026:
-  Chromium hid the text / broke frozen cells). Checked 29-Nov-2026 on iPhone 13 size + 1400 px desktop: ALERT (Item name pinned), 2_WSA Sealant (date
-  pinned, header row 7), 3_Inbound 05 Inbound (navy header, search 'busbar' = 11 rows), 4_Status Weekly (44 rows, 114 with hidden), 21 AlertPlan 12,890 rows.
-- **Navigation** (Economist app): masthead ☰ = Menu screen (round back button, bold 'Menu', blue 'Today' pill, rounded search 'Search a report, sheet or
-  material', sections with a black rule + bold heading: Reports (icon tiles + chevrons), Material Daily Update (the existing tabs), Materials (search
-  hits -> material page), one list of sheets per report); bottom bar 6th item 'Reports' = feed of article cards (coloured picture block with the file
-  number, red kicker, serif headline, sheet list, meta line); a tapped report / sheet opens the Excel-style viewer above. Existing tabs, data block and Review unchanged (proven: rows / Review identical).
+## 5_Web Reports - DELETED (user 30-Nov-2026: "Delete script build tab report inside 5.web")
+Built 29-Nov-2026, deleted 30-Nov-2026: `web_reports`, `_xl_recalc_start` / `_xl_recalc_done` (Excel / LibreOffice on a copy), `_xl_read` / `_xl_layout` /
+`_xl_styles` / `_xl_cell_text` / `_xl_fill` / `_xl_sheets`, `WEB_RPT_KINDS` / `WEB_RPT_TITLE`, `WEB_RECALC_TIMEOUT`, the packed `rzN` sheet data, the
+'Reports' tab + bottom-bar item + feed cards, the Excel-style viewer and the Reports / sheet lists of the ☰ menu. Do NOT rebuild. The ☰ menu stays
+(views + material search, 'Search a view or material'); 1_MRP / 2_WSA / 3_Inbound / 4_Status are opened as files. Old code: `git log -p`.
 
 ## 5_Web back-to-top button (user 29-Nov-2026: "I want a button to scroll up to the top")
 Round red '↑' (`#top`, src/09 page template), right side above the bottom icon bar, z-index above the material page. Shows after ~0.8 screen of scrolling of the page or of the open material page (`#ov`, own scroll); tap = smooth scroll of that view to the top. Every tab. Presentation only.
@@ -456,20 +433,10 @@ columns, RM Issues). Rule-based, offline. Separate file because 4_Status = exact
 - **Supply chain**: 1 class 0 with nothing in PPC In_Transit (+ PO / PR ETA from `ata_show`); 2 class 0 whose next arrival is after the first
   stock-zero day (days late); 3 overdue (`ovd`) + Pending GRN (`pending_grn_qty`).
 - Scope (user 28-Nov-2026): S&OP + Supply chain = raw materials only (`_heat_grp`==0 = the 4_Status RM group; RM Issues are RM already); Production = all materials (RM, PM, CS).
-- **Supply plan & logistics risk** (user 29-Nov-2026: "most material imported from China and Vietnam. 8_Review should call out risk in terms of supply plan
-  and logistic"): `_review_risks` (src/09), above the 3 x 3 questions (they stay EXACTLY 3 each). Raw materials only, at-risk (class 0/1) first, every material
-  listed. Supply plan: 1 stock-out inside the transit lead time (order today arrives too late; on the way = `ata_show`); 2 supplier has not shipped
-  (ETD_LATE = ETD alert sheet: ETD passed / arrives after the stock-out); 3 single source on the water (at-risk material, all PPC In_Transit from one supplier).
-  Logistics (the counted PPC In_Transit lines = 1_MRP filter `it_ok`): 1 not sailed (STATUS 'At origin' or ETD passed, no ATD); 2 vessel delayed
-  (PPC 'Delay' > 0 = Revised ETA Port after ETA as per booking; longest line: vessel, POL -> POD, both ETAs, arrival at plant); 3 held, or at / past the US port
-  with 'ES Status' not approved. Subtitle = lines by POL. Dates via `_any_date` (PPC saves Excel serials). Facts as read, no new number.
-- **Holiday risk** (user 29-Nov-2026: "China holiday, Vietnam holiday and US holiday might impact the ETD / ETA"): `_review_holidays` (src/09). Holidays =
-  Settings 'HOLIDAYS' (country CN / VN / US | holiday | from | to; any row replaces the script list `HOLIDAY_DEFAULT`, src/11: CN 2027 = State Council
-  notice Nov-2026, Spring Festival 5-13 Feb; VN Tet 4-10 Feb 2027; US federal observed). Origin = POL -> country (`port_country`, `PORT_COUNTRY`; else
-  'VIETNAM' / 'CHINA' in the supplier name); a WSA row (no POL) takes the countries of the PPC supplier its shipper's first word matches. Window CN / VN =
-  from - `HOL_PRE_DAYS` .. to + `HOL_POST_DAYS`; US = from .. to + `US_HOL_POST_DAYS` (`holidays_on`). 1 planned ETD (PPC line not sailed, or WSA row
-  with a future ETD not on PPC) in an origin window; 2 latest ETD = first stock-zero - lead time in an origin window (ship before window start; origin
-  unknown = CN + VN checked); 3 port ETA (Revised ETA Port) or arrival at plant on / after a US holiday. Flags only: no ETD / ETA / projection is moved.
+- **Supply plan / Logistics / Holiday risk call-outs - DELETED** (user 30-Nov-2026: "Delete holiday risk, supply plan risk and logistic risk from
+  review in 5.web"): `_review_risks`, `_review_holidays`, `_rv_qd`, `port_country` / `PORT_COUNTRY`, `holidays_on`, `HOLIDAYS` / `HOLIDAY_DEFAULT`, the
+  1_MRP Settings 'HOLIDAYS' table and the `HOL_PRE_DAYS` / `HOL_POST_DAYS` / `US_HOL_POST_DAYS` rows are gone. The Review tab = the 3 x 3 questions only.
+  An old 'HOLIDAYS' section in MRP.xlsx Settings is skipped (never read as another section). Do not rebuild. Old code: `git log -p`.
 - **Material page 'Review' pill** (user 29-Nov-2026: "review tab next to Weeks tab when I go inside; just about the material that I click"): 4th pill after
   Overview / Arrival / Weeks. Every Review line is built with `_rv_it(row, text)` (a str that keeps its ALERT row(s); text unchanged, so the Review tab is
   byte-identical); `review_panel_html` returns (tab HTML, {id(row): lines}) and each material gets the question / risk heading + its own line. Status
@@ -482,8 +449,7 @@ columns, RM Issues). Rule-based, offline. Separate file because 4_Status = exact
 - **News style** (user 29-Nov-2026: "rewrite the Review text in a journalistic style; I use it in the weekly S&OP meeting, leadership must understand fast"): every card = red status chip + **headline that states the finding** (count + earliest date / largest value already in the lines: 'Plan not safe to commit: 4 raw materials run dry by 22-Dec - first on 25-Nov'; `_pl` = singular / plural + verb) + the manager's question in small grey ('Asked ...'; still EXACTLY 3 per manager) + one 'why it matters' sentence + red 'Decision needed' box (only when there is something to decide). Top of the tab: red kicker 'S&OP brief · stock as of <base date>' + top story (first red manager headline, tap = jump) + one-line count lede; 'At a glance' = 'Headlines' (headline text). Detail lines unchanged (material page unchanged). No new number.
 - **Arrival quantity AND days** (user 29-Nov-2026: "Arrival qty in all Review need to show both quantity and inv day converted"): every arrival
   quantity in the Review tab (+ material page Review pill) = '93,480 PC = 16.7 days' (`qty_days`, src/14 = the `ata_days` division qty / Usage/Day;
-  `ata_show(.., qty=True, uom=)` for the arrival list, `_rv_qd` for line totals: Logistics lines, WSA delivery rows, late vessels, holiday shipments,
-  overdue). User 29-Nov-2026 "Yes, and same for calendar and week tab in 5_Web": the SAME format in every output - `ata_show` (1_MRP ALERT /
+  `ata_show(.., qty=True, uom=)` for the arrival list, `qty_days` for the overdue lines). User 29-Nov-2026 "Yes, and same for calendar and week tab in 5_Web": the SAME format in every output - `ata_show` (1_MRP ALERT /
   Action List / Material Status, 4_Status 'Arrival at plant' + 'next:' line, 5_Web Summary, 6_Email), 4_Status 'ETA - PO' / 'ETA - PR'
   (`_eta_cols_days`, unit from the sheet's UOM column) and the 5_Web Calendar / Weeks arrival + PO / PR ETA lines (JS `qd` = `qty_days`). Not changed: 'Not counted (no customer demand yet)' in transit (show it, don't
   count it = quantity only) and the substitute's own arrivals inside the `subcov` text. No Usage/Day = quantity only.
@@ -637,6 +603,7 @@ user 21-Nov-2026: "delete rows" -> removed from MRP.xlsx Settings (cleaned copy 
 - **5_WEB = NEWS-APP LOOK + REVIEW TAB** (user 29-Nov-2026: "Move 8_Review to a new tab inside 5_Web. I want 5_Web designed the same as the app economist.com" + screenshot): white page, serif headlines (Source Serif 4, Georgia fallback) + Inter UI text, red accent #E3120B; sticky masthead = page title 'Material Daily Update' in red serif + base-date pill with red dot (own title, no Economist name / logo); top section tabs All / Runs out / Low cover / Summary / Calendar / Weeks / Review with a red underline on the active one; bottom bar with icons Today / Summary / Calendar / Weeks / Review (active = grey box, red); material cards = flat articles (red kicker = status, grey when not 'Stock-out in lead time'; serif title; thin rule between); detail = article head (kicker, serif headline, 'Stock zero' standfirst, the two days-of-cover numbers) + underlined Overview / Arrival / Weeks tabs. Week colours (red <7, light red 7-21, grey 21+) unchanged = USER. Replaces the Poppins / gradient-pill header bullets below for 5_Web. Review tab = `review_panel_html` (same questions / answers / bullets as the old 8_Review: proven identical 29-Nov-2026). Presentation only; the page data block is unchanged.
 - **ONLY ONE WEB PAGE: 5_Web** (user 23-Nov-2026 "Keep material daily update web page only and delete all script build other web page"): `write_html_dashboard` (Material_Shortage), `write_shortage_board` (Shortage_Board), `write_wsa_html` (2_WSA_<date>.html), the shared `_WEB_CSS` / `_WEB_JS` / `_WEB_TOP` / `_WEB_SRCH`, `DASH_HTML_WEEKS`, `WSA_HTML_WEEKS` and their check_rules entries are DELETED - do not rebuild them. `wsa_html_sheets` became `wsa_open_deliveries` (only the open WSA deliveries for the Details table, filled into `WSA_DLV` in step 2; `wsa_alert_match` still maps sheet -> ALERT row). The writer deletes older Material_Shortage / Material_Dashboard / Shortage_Board / 2_WSA_<date>.html files (exact names, `.html` only - never the 2_WSA .xlsx). Every rule above that names those pages now applies to 5_Web only (list rule `in_lead_time`, week strip, panel, Details, names, colours). Colour rule check in `check_rules.py` now reads the 5_Web code.
 
+- **NO REPORTS INSIDE 5_Web** (user 30-Nov-2026 "Delete script build tab report inside 5.web"): the 'Reports' tab, the Excel-style viewer and the packed 1_MRP / 2_WSA / 3_Inbound / 4_Status sheets are deleted (see '5_Web Reports - DELETED'). Do not rebuild.
 - **NO HIDDEN SHEETS BUILT** (user 23-Nov-2026 "Delete script for all sheet that hidden in output"): 4_Status has exactly 2 sheets (BOM Material Dashboard - Weekly + RM Issues). The script that built the 3 hidden ones - 'BOM Material Dashboard - Daily' (`_bom_daily_sheet`, `DAILY_NAME`, `HEAT_ROWS`, its Definitions row), 'RM Material Dashboard' + 'RM Material Dashboard - MIS' (`_dark_rm_dashboard`, `DASH_MIS`, `_wdt_close`, `_WDT_CACHE`, the `use_v` / `cache` parts of `_wsa_dashboard_to`) - is DELETED; do not rebuild it. 1_MRP / Inbound have no hidden sheets. 2_WSA.xlsx keeps the 46 hidden sheets of the PLANNER's own file (carried over, not built by the script; your file is never changed). Not touched: sheets built in 4_Status and deleted again before saving (Materials Status, ALERT, Shortage Watch - they feed the Weekly dashboard).
 
 - **5_Web 'Calendar' tab** (user 23-Nov-2026 "Create a web page calendars show stock zero"; built inside the ONE web page, not a new page): bottom-bar tab Calendar = one grid of the NEXT 4 WEEKS (`CAL_DAYS`=28, user 23-Nov-2026 'next 4 weeks only') from TODAY (user 23-Nov-2026 '4 weeks start from today'; `M.to` = today - base date, so late lines on the base date are not shown); a red day = at least one listed material at stock zero, NO counts (user 'I want material not counting'): the material names are listed by day under the grid, with the PPC arrivals of that day (green triangle on the day, '+qty UOM' per material; user 23-Nov-2026 'add arrivals by day') ( `zd` = days where `bom_day_cover` < 1, never-below-0 rule, same as `runs`); tap a day = only that day; tap a name = match screen; search box filters. Each material's Overview has its own 'Stock-zero calendar'. Presentation only (`calHtml`, `calDraw`).
