@@ -6,10 +6,10 @@
 WHAT IT DOES
   Reads your daily WSA file, your MRP.xlsx, and the MIS RM Dashboard.
   Writes two files:
-    - 1_MRP_<today>.xlsx   (ALERT, Material Status, Stock Check, MRP Daily, MRP by Line,
+    - 1_MRP_<today>.xlsx   (ALERT, ETD alert, Action List, Stock Check, MRP Daily, MRP by Line,
                                 MRP Weekly, In Transit Status, Substitute Advice, Check, Settings, ...)
     - 3_Inbound_<today>.xlsx     (deliveries, to-chase, changes, ETD alert; no ALERT sheets - the ALERT is on 1_MRP)
-    - 4_Status_<today>.xlsx  (sheet 1 Direct Material = the 'Material Status' sheet; sheet 2 Other Materials = PPC Count materials not in the BOM)
+    - 4_Status_<today>.xlsx  (BOM Material Dashboard - Weekly, RM Issues, Material Status = every material, moved from 1_MRP 30-Nov-2026)
     - 6_Email_<today>.eml / .html   (the daily email to top management: double-click the .eml = an Outlook draft with the
                                          4_Status file attached; add the To line, check and Send)
 
@@ -87,14 +87,14 @@ def is_output_file(n): return n.startswith(tuple(v+'_' for v in OUT_NAME.values(
 # order: the tab order and the number in front follow it ('01 ALERT' = sheet 1 of that file). The files are built with the long names (formulas,
 # readers); once a file is finished `rename_sheets` renames it (formulas, print areas, links follow). 2_WSA keeps the planner's own sheet names.
 OUT_SHEETS={
- 'mrp':[('ALERT','ALERT'),('Material Status','Status'),('ETD alert','ETD'),('Action List','Actions'),('ALERT (formulas)','AlertFormulas'),('Stock Check','StockCheck'),
+ 'mrp':[('ALERT','ALERT'),('ETD alert','ETD'),('Action List','Actions'),('ALERT (formulas)','AlertFormulas'),('Stock Check','StockCheck'),
         ('In Transit Status','Transit'),('Substitute Advice','Substitutes'),('MRP Daily','Daily'),('MRP Weekly','Weekly'),('MRP by Line','ByLine'),('Check','Check'),
         ('No Demand','NoDemand'),('Settings','Settings'),('Movement Log','Moves'),('Module Plan','ModulePlan'),('BOM','BOM'),('Stock Count','Count'),
         ('Stock Data','StockData'),('ALERT Calc','AlertCalc'),('ALERT Plan lines','AlertPlan'),('ALERT Arrival lines','AlertArrivals'),('How it works','HowItWorks'),
         ('MIS Layout','MISLayout'),('Definitions','Definitions')],
  'inb':[('ETD alert','ETD'),('Summary','Summary'),('Below zero','BelowZero'),('To chase','Chase'),('Inbound','Inbound'),('PPC In Transit','PPCTransit'),
         ('Other materials','Other'),('By Week','ByWeek'),('Changes','Changes'),('Read me','ReadMe')],
- 'dms':[('BOM Material Dashboard - Weekly','Weekly'),('RM Issues','Issues')]}
+ 'dms':[('BOM Material Dashboard - Weekly','Weekly'),('RM Issues','Issues'),('Material Status','Status')]}
 def sheet_new(key,old):
     return next((f'{i_+1:02d} {s_}' for i_,(o_,s_) in enumerate(OUT_SHEETS[key]) if o_==old),old)
 def rename_sheets(path,key,out=None,back=False):
@@ -151,13 +151,45 @@ def old_names_copy(path):
         return _OLDCOPY[ck]
     except Exception as e_: print(f'NOTE: sheet names of {os.path.basename(path)} not restored ({type(e_).__name__}: {e_})'); return path
 def finalize_sheet_names(*files):
-    """Last step of a run, once the files are final (before the email attaches 4_Status): number the sheets. files = (key, path)."""
+    """Last step of a run, once the files are final (before the email attaches 4_Status): number the sheets + Calibri 9. files = (key, path)."""
     for key,p_ in files:
         if not os.path.exists(p_): continue
         try:
             ch_,un_=rename_sheets(p_,key)
             if un_: print(f'NOTE: {os.path.basename(p_)}: sheets not in OUT_SHEETS (left as they are, at the end): '+', '.join(un_))
         except Exception as e_: print(f'NOTE: sheet numbers not set on {os.path.basename(p_)} ({type(e_).__name__}: {e_}) - close it in Excel and run again')
+        xlsx_font(p_)
+OUT_FONT=('Calibri',9)     # user 30-Nov-2026: "All excel output, font calibri size 9" (every cell of 1_MRP, 2_WSA, 3_Inbound, 4_Status)
+def xlsx_font(path):
+    """Every font of a finished .xlsx output = OUT_FONT (bold / italic / colour kept): the font table in xl/styles.xml and the rich-text runs
+       of xl/sharedStrings.xml are edited in the zip, so formulas and cached values stay. Conditional-format fonts (dxf) are not touched.
+       Nothing is written when every font is already OUT_FONT. Returns True when the file changed."""
+    import zipfile
+    nm_,sz_=OUT_FONT
+    def fix(x_):                                               # one <font>..</font> / <rPr>..</rPr> body
+        tag_='rFont' if x_.startswith('<rPr') else 'name'
+        x_=re.sub(r'<(?:sz|name|rFont|scheme)\b[^>]*/>','',x_)
+        i_=x_.rindex('</'); return x_[:i_]+f'<sz val="{sz_}"/><{tag_} val="{nm_}"/>'+x_[i_:]
+    def fix_all(t_,rx_):
+        return re.sub('(?s)'+rx_,lambda m_: fix(m_.group(0) if not m_.group(0).endswith('/>') else m_.group(0)[:-2]+'>'+'</'+m_.group(1)+'>'),t_)
+    with zipfile.ZipFile(path) as zi:
+        parts={n_:zi.read(n_) for n_ in zi.namelist()}; infos=zi.infolist()
+    new_={}
+    st_=parts.get('xl/styles.xml')
+    if st_ is not None:
+        t_=st_.decode('utf-8'); m_=re.search(r'<fonts\b[^>]*>.*?</fonts>',t_,re.S)
+        if m_:
+            f_=fix_all(m_.group(0),r'<(font)\b[^>]*?(?:/>|>.*?</font>)')
+            if f_!=m_.group(0): new_['xl/styles.xml']=(t_[:m_.start()]+f_+t_[m_.end():]).encode('utf-8')
+    ss_=parts.get('xl/sharedStrings.xml')
+    if ss_ is not None and b'<rPr' in ss_:
+        t_=ss_.decode('utf-8'); f_=fix_all(t_,r'<(rPr)\b[^>]*?(?:/>|>.*?</rPr>)')
+        if f_!=t_: new_['xl/sharedStrings.xml']=f_.encode('utf-8')
+    if not new_: return False
+    tmp_=path+'.font.tmp'
+    with zipfile.ZipFile(tmp_,'w',zipfile.ZIP_DEFLATED) as zo:
+        for i_ in infos: zo.writestr(i_,new_.get(i_.filename,parts[i_.filename]),compress_type=zipfile.ZIP_DEFLATED)
+    os.replace(tmp_,path); return True
 # ---------- SAFE OUTPUT SAVE (user 29-Nov-2026): "write to a temp file, rename only after a successful save; delete the old outputs only after
 #            all new files are verified; keep the last good set in a backup folder; a file open in Excel = clear message, no changes".
 #            Every output is written into STAGE_DIR next to the outputs (same disk: the final move is a rename). Only when the WHOLE run worked
@@ -260,6 +292,10 @@ def commit_outputs(required=()):
     st_=STAGE['dir']
     if not (st_ and STAGE['own']): return True
     new_=sorted(n_ for n_ in os.listdir(st_) if output_kind(n_))
+    for n_ in new_:                                            # every Excel output in Calibri 9 (user 30-Nov-2026); 2_WSA gets it here
+        if n_.lower().endswith('.xlsx'):
+            try: xlsx_font(os.path.join(st_,n_))
+            except Exception as e_: print(f'WARNING: {n_} not set to {OUT_FONT[0]} {OUT_FONT[1]} ({type(e_).__name__}: {e_})')
     have_={output_kind(n_) for n_ in new_}
     bad_=[f'{n_}: {w_}' for n_ in new_ for w_ in [verify_output(os.path.join(st_,n_))] if w_]+[f'{OUT_NAME[k_]}: not made' for k_ in required if k_ not in have_]
     if bad_:
