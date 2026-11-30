@@ -55,7 +55,6 @@ SNIPPETS = [
     ("(e_+pd.Timedelta(days=5))",                       'USER', 'PPC line without ATA: Revised ETA Port + 5 days'),
     ("PPC_IT_NEED=('ETD','ETA','BL#','AtA')",           'USER', 'PPC In_Transit line counts only with ETD + ETA + BL# (HBL / MBL) + Final AtA (21-Nov-2026)'),
     ("below<=(lead or LEAD_TIME_RM)+14",               'USER', 'status WATCH: below-target day within lead time + 14'),
-    ("LEAD_TIME_RM)*2/3]",                              'USER', 'line CRITICAL: runs under 2/3 of its longest lead time'),
     ("sc[best]-sc[fc]<2.0",                             'USER', 'shipment tracing: Final RM Code replaced only when another code is 2+ points better'),
     ("abs(dd_)>=3)",                                    'USER', 'Inbound AQ: PPC date 3+ days off the WSA date'),
     ("if empty>(500 if raw else 2000): break",          'USER', 'PPC In_Transit reading stops after 500 empty rows'),

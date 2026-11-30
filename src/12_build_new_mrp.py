@@ -12,7 +12,7 @@ def is_unlimited(b):
 
 
 def build_new_mrp(DS, BW, mis_path, out_path, prev_path=None, TD=None, old_mrp=None):
-    """1_MRP_<date>.xlsx: ALERT, Material Status, MRP Daily, MRP by Line, MRP Weekly, Check, No Demand, Settings (see the sheet list printed at the end)
+    """1_MRP_<date>.xlsx: ALERT, MRP Daily, MRP by Line, MRP Weekly, Check, No Demand, Settings (see the sheet list printed at the end)
        (+ hidden: Line Run Days, Module Plan, BOM, Stock Count, How it works, Movement Log, MIS Layout).
        Target: every material covered for its own target days (Settings: A / B / C / packaging, + Z extra); TD = default for anything unclassified."""
     load_rmi_prev([out_path,prev_path])                 # your RM Issues entries (Owner / Status / Date Closed / Action) before anything is overwritten
@@ -890,13 +890,11 @@ def build_new_mrp(DS, BW, mis_path, out_path, prev_path=None, TD=None, old_mrp=N
     except Exception as ex_: import traceback; traceback.print_exc(); print(f'NOTE: RM Issues not added ({type(ex_).__name__}: {ex_})')
     try: add_stock_check_sheet(out_path,AL_ORDER,d0,mlog)               # SAP stock vs physical count vs estimate today (after Inventory)
     except Exception as ex_: print(f'NOTE: Stock Check sheet not added ({type(ex_).__name__}: {ex_})')
-    try: add_stock_mgmt_dashboard(out_path,A,AL_ORDER,mlog,ships,d0,nd,MIS_PATH_[0])     # Material Status (every material; brought back Nov 2026)
+    try: add_stock_mgmt_dashboard(out_path,AL_ORDER,mlog,ships,d0,MIS_PATH_[0])     # Material Status (every material); copied into 4_Status, then out of 1_MRP (user 30-Nov-2026)
     except Exception as ex_: import traceback; traceback.print_exc(); print(f'NOTE: Material Status dashboard not added ({type(ex_).__name__}: {ex_})')
     try:                                                         # ALERT = first tab: under the lead time / stock zero inside the lead time (same rows in the Inbound file)
         write_alert_sheet(post_wb(out_path),ALERT_ROWS,d0,'this is the 1_MRP copy')
         write_alert_formulas(post_wb(out_path),ALERT_ROWS,d0)       # the same sheet with Excel formulas (check the work)
-        wb__=post_wb(out_path)
-        if 'Material Status' in wb__.sheetnames: wb__.move_sheet('Material Status',offset=1-wb__.sheetnames.index('Material Status'))   # right after the ALERT
         _c=Counter(r_['cls'] for r_ in ALERT_ROWS)
         print(f"ALERT sheet (first tab of 1_MRP and of the Inbound file; Risk Charts merged in): {_c.get(0,0)} out of stock inside the transit lead time, {_c.get(1,0)} out of stock later, "
               f"{_c.get(2,0)} under lead time (in transit covers), {_c.get(3,0)} under lead time later (within {HZW()}), {_c.get(4,0)} OK, {_c.get(5,0)} no demand - all {len(ALERT_ROWS)} materials listed",flush=True)
@@ -913,10 +911,11 @@ def build_new_mrp(DS, BW, mis_path, out_path, prev_path=None, TD=None, old_mrp=N
     except Exception as ex_: print(f'NOTE: active sheet not set ({type(ex_).__name__}: {ex_})')
     try: make_daily_material_status(out_path,post_wb(out_path),AL_ORDER,bom,cnt_hdr,cnt_rows,d0,MIS_PATH_[0],ships)     # 4_Status_<date>.xlsx: Materials Status (BOM + other materials) + ALERT
     except Exception as ex_: import traceback; traceback.print_exc(); print(f'NOTE: Daily Material Status workbook not written ({type(ex_).__name__}: {ex_})')
-    try:                                                           # RM Issues now lives in 4_Status (user, 19-Nov-2026) - out of 1_MRP
+    try:                                                           # RM Issues (user, 19-Nov-2026) and Material Status (user 30-Nov-2026) live in 4_Status - out of 1_MRP
         wb_=post_wb(out_path)
-        if 'RM Issues' in wb_.sheetnames: del wb_['RM Issues']
-    except Exception as ex_: print(f'NOTE: RM Issues not removed from 1_MRP ({type(ex_).__name__}: {ex_})')
+        for n_ in ('RM Issues','Material Status'):
+            if n_ in wb_.sheetnames: del wb_[n_]
+    except Exception as ex_: print(f'NOTE: RM Issues / Material Status not removed from 1_MRP ({type(ex_).__name__}: {ex_})')
     try:                                                           # user 21-Nov-2026: "Daily mrp, delete all dashboard sheet" - built for 4_Status only, then out of 1_MRP
         wb_=post_wb(out_path)
         for n_ in (HEAT_NAME,):
@@ -924,7 +923,7 @@ def build_new_mrp(DS, BW, mis_path, out_path, prev_path=None, TD=None, old_mrp=N
     except Exception as ex_: print(f'NOTE: dashboard sheets not removed from 1_MRP ({type(ex_).__name__}: {ex_})')
     try: write_etd_late_sheet(post_wb(out_path),ETD_LATE,'This is the 1_MRP copy (the same rows as the Inbound file).')   # ETD passed, not in transit (user, Nov 2026)
     except Exception as ex_: import traceback; traceback.print_exc(); print(f'NOTE: ETD late sheet not added to 1_MRP ({type(ex_).__name__}: {ex_})')
-    try: web_style_mrp(out_path,{'ALERT':(ALERT_HR,ALERT_HR-1,()),'Material Status':(2,1,()),'ETD alert':(4,None,(1,2,3)),'Action List':(4,None,(1,2)),ALERT_FX:(2,1,())})   # sheets 1-5 = 5_Web Summary look (user 27-Nov-2026)
+    try: web_style_mrp(out_path,{'ALERT':(ALERT_HR,ALERT_HR-1,()),'ETD alert':(4,None,(1,2,3)),'Action List':(4,None,(1,2)),ALERT_FX:(2,1,())})   # sheets 1-4 = 5_Web Summary look (user 27-Nov-2026)
     except Exception as ex_: import traceback; traceback.print_exc(); print(f'NOTE: web look not applied to sheets 1-5 ({type(ex_).__name__}: {ex_})')
     try: post_flush(out_path)                                      # ONE save for all finishing steps
     except Exception as ex_: stop_run('saving the finished 1_MRP (ALERT, Material Status and the finishing steps)',ex_,file=out_path,why='close it in Excel')

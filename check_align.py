@@ -3,7 +3,7 @@ to apply to every area with the same calc, e.g. Arrival at plant (Final AtA) in 
 
 Run after `python update_inbound.py`, in the folder with the outputs (or give the folder):  python check_align.py [folder]
 For every material it reads the same field from every output that shows it and reports any difference -> PASS / FAIL.
-  1_MRP: ALERT, Material Status, Action List | 3_Inbound: PPC In Transit | 4_Status: BOM Material Dashboard - Weekly | 5_Web | 6_Email
+  1_MRP: ALERT, Action List | 3_Inbound: PPC In Transit | 4_Status: BOM Material Dashboard - Weekly, Material Status | 5_Web | 6_Email
 Allowed (presentation only, not a difference): whole numbers on Material Status / Action List, line separators (new line / | / · / ;),
 Action List row of a material on 2+ WSA sheets (= the whole material, the others = one row per sheet).
 Stock Check is not compared: one row per supplier and its own 'Usage / day (next 7 days, roll-forward only)'.
@@ -71,7 +71,7 @@ def main(folder):
     miss = [n for n, p in (('1_MRP', M), ('4_Status', S), ('5_Web', W), ('6_Email', E), ('3_Inbound', I)) if not p]
     if miss: print('FAIL: outputs not found in', folder, '-', ', '.join(miss)); return 1
     AL = by_code(rows_of(M, 'ALERT', 'Code'), 'Code')
-    ST = by_code(rows_of(M, 'Status', 'Item code'), 'Item code')
+    ST = by_code(rows_of(S, 'Status', 'Item code'), 'Item code')       # Material Status = 4_Status since 30-Nov-2026
     AC = by_code(rows_of(M, 'Actions', 'Component'), 'Component')
     t = open(W, encoding='utf-8').read(); i = t.find('const D=') + 8
     WEB = collections.defaultdict(list)
@@ -109,21 +109,21 @@ def main(folder):
         if CODE.match(c) and isinstance(q, (int, float)) and isinstance(r.get('Counted on'), (dt.datetime, dt.date)): IN[c] += q
     multi = {c for c, rs in AL.items() if len(rs) > 1}          # one ALERT row per WSA sheet (back glass 333)
     PER = 'Stock zero from → to (⚠ = starts inside the transit lead time)'
-    F = {'Estimated stock today': [('1_MRP ALERT', AL, 'Estimated stock today', num), ('1_MRP Material Status', ST, 'Stock', num), ('1_MRP Action List', AC, 'Stock', num), ('4_Status', WK, 'Estimated stock today', num), ('5_Web', WEB, 'st', num)],
-         'SAP stock (MB52)': [('1_MRP ALERT', AL, 'SAP stock (MB52)', num), ('1_MRP Material Status', ST, 'SAP stock (MB52)', num), ('4_Status', WK, 'SAP stock (MB52)', num)],
-         'Physical count': [('1_MRP ALERT', AL, 'Physical count', num), ('1_MRP Material Status', ST, 'Physical count', num), ('4_Status', WK, 'Physical count', num)],
-         'Usage/Day': [('1_MRP ALERT', AL, 'Usage/Day (module plan)', num), ('1_MRP Material Status', ST, 'Usage/Day', num), ('1_MRP Action List', AC, 'Usage/Day (module plan)', num), ('4_Status', WK, 'Usage/Day (module plan)', num), ('5_Web', WEB, 'nd', num)],
-         'Days of cover (stock only)': [('1_MRP ALERT', AL, 'Days of cover (stock only)', num), ('1_MRP Material Status', ST, 'Days of cover (stock only)', num), ('4_Status', WK, 'Days of cover (stock only)', num), ('5_Web', WEB, 'dy', num), ('6_Email', EM, 'Cover today', num)],
-         'Days of cover (+ all in transit)': [('1_MRP ALERT', AL, 'Days of cover (+ all in transit)', num), ('1_MRP Material Status', ST, 'Days of cover (+ all in transit)', num), ('5_Web', WEB, 'di', num)],
+    F = {'Estimated stock today': [('1_MRP ALERT', AL, 'Estimated stock today', num), ('4_Status Material Status', ST, 'Stock', num), ('1_MRP Action List', AC, 'Stock', num), ('4_Status', WK, 'Estimated stock today', num), ('5_Web', WEB, 'st', num)],
+         'SAP stock (MB52)': [('1_MRP ALERT', AL, 'SAP stock (MB52)', num), ('4_Status Material Status', ST, 'SAP stock (MB52)', num), ('4_Status', WK, 'SAP stock (MB52)', num)],
+         'Physical count': [('1_MRP ALERT', AL, 'Physical count', num), ('4_Status Material Status', ST, 'Physical count', num), ('4_Status', WK, 'Physical count', num)],
+         'Usage/Day': [('1_MRP ALERT', AL, 'Usage/Day (module plan)', num), ('4_Status Material Status', ST, 'Usage/Day', num), ('1_MRP Action List', AC, 'Usage/Day (module plan)', num), ('4_Status', WK, 'Usage/Day (module plan)', num), ('5_Web', WEB, 'nd', num)],
+         'Days of cover (stock only)': [('1_MRP ALERT', AL, 'Days of cover (stock only)', num), ('4_Status Material Status', ST, 'Days of cover (stock only)', num), ('4_Status', WK, 'Days of cover (stock only)', num), ('5_Web', WEB, 'dy', num), ('6_Email', EM, 'Cover today', num)],
+         'Days of cover (+ all in transit)': [('1_MRP ALERT', AL, 'Days of cover (+ all in transit)', num), ('4_Status Material Status', ST, 'Days of cover (+ all in transit)', num), ('5_Web', WEB, 'di', num)],
          'Transit lead time': [('1_MRP ALERT', AL, 'Transit lead time (days)', num), ('1_MRP Action List', AC, 'Material lead time (days)', num), ('5_Web', WEB, 'lt', num)],
-         'First stock-zero day': [('1_MRP ALERT', AL, 'First stock-zero day', day), ('1_MRP Material Status', ST, 'Short from', day), ('4_Status', WK, 'First stock-zero day', day)],
+         'First stock-zero day': [('1_MRP ALERT', AL, 'First stock-zero day', day), ('4_Status Material Status', ST, 'Short from', day), ('4_Status', WK, 'First stock-zero day', day)],
          'Stock zero from → to': [('1_MRP ALERT', AL, PER, txt), ('4_Status', WK, PER, txt), ('5_Web', WEB, 'per', txt), ('6_Email', EM, PER, txt)],
          'Weekly detail row: Stock zero from → to': [('1_MRP ALERT', AL, PER, txt), ('4_Status', WK, 'Detail zero', lambda v: None if v == 'no stock-zero day' else txt(v))],
          'Weekly detail row: next arrival': [('5_Web', WEB, 'nxt', txt), ('4_Status', WK, 'Detail next', txt)],
          'Arrival at plant (Final AtA)': [('1_MRP ALERT', AL, 'Arrival at plant (Final AtA)', txt), ('1_MRP Action List', AC, 'Arrival at plant (Final AtA)', txt), ('4_Status', WK, 'Arrival at plant (Final AtA)', txt), ('5_Web', WEB, 'ata', txt), ('6_Email', EM, 'Arrival at plant (Final AtA)', txt)],
          'Next arrival date': [('1_MRP ALERT', AL, 'Next arrival', lambda v: (re.match(r'(\d{2}-\w{3})', str(v)).group(1) if re.match(r'\d{2}-\w{3}', str(v or '')) else None)),
-                               ('1_MRP Material Status', ST, 'Next arrival', lambda v: v.strftime('%d-%b') if isinstance(v, (dt.datetime, dt.date)) else None)],
-         'In transit': [('1_MRP ALERT', AL, 'In transit', num), ('1_MRP Material Status', ST, 'In transit', num)]}
+                               ('4_Status Material Status', ST, 'Next arrival', lambda v: v.strftime('%d-%b') if isinstance(v, (dt.datetime, dt.date)) else None)],
+         'In transit': [('1_MRP ALERT', AL, 'In transit', num), ('4_Status Material Status', ST, 'In transit', num)]}
     bad = 0
     for f, srcs in F.items():
         rows_bad = []

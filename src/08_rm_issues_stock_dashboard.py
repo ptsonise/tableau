@@ -254,7 +254,7 @@ DEFINITIONS=[
 
  ('ALERT','Estimated stock today / SAP stock (MB52) / Physical count','Stock of each ALERT row','Estimated stock today = the Stock Check rule: physical count rolled forward to today (count − usage since the count + goods received), not counted: SAP stock (MB52); JW stock at the OEM left out · SAP stock (MB52) / Physical count = the Stock Check columns (count as counted; substitute member = its own code only; back glass 333 per WSA sheet = the suppliers whose stock is on that sheet)'),
  ('ALERT (Material Status columns)','In transit / Next arrival / Overdue in transit','Supply of each ALERT row','Stock = Estimated stock today, JW stock at the OEM left out · In transit = all pending shipments (PPC In_Transit; back glass 333 per WSA sheet: its PPC arrivals) · Next arrival = first arrival from today · Overdue = PPC pending qty whose arrival date has passed (333 per WSA sheet: in today\'s arrivals)'),
- ('Material Status','Rows','Which materials','EVERY material: raw materials, packaging and consumables, also the ones with no demand (brought back Nov 2026). Columns: UOM (after Category; 4_Status Materials Status other-material rows = PPC Count Base Unit of Measure; that file also has Item Category = PPC Count Item and Consumable Unit = PPC PM_CS_Usage), Stock, SAP stock (MB52), Physical count (= the Stock Check columns), In transit, Next arrival, Overdue in transit, Usage/Day, Short from, Inv. Days, Shortage risk, Days of cover (+ all in transit) (no INVENTORY / QUALITY columns since Nov 2026)'),
+ ('Material Status (4_Status)','Rows','Which materials','EVERY material: raw materials, packaging and consumables, also the ones with no demand (brought back Nov 2026). Columns: UOM (after Category; 4_Status Materials Status other-material rows = PPC Count Base Unit of Measure; that file also has Item Category = PPC Count Item and Consumable Unit = PPC PM_CS_Usage), Stock, SAP stock (MB52), Physical count (= the Stock Check columns), In transit, Next arrival, Overdue in transit, Usage/Day, Short from, Inv. Days, Shortage risk, Days of cover (+ all in transit) (no INVENTORY / QUALITY columns since Nov 2026)'),
  ('ETD alert','Alert','WSA deliveries not on PPC In_Transit',f'Your WSA delivery rows (not cancelled) with an ETD whose BL# is not on PPC In_Transit (= not shipped as far as PPC In_Transit knows) · ARRIVES AFTER STOCK-OUT = expected arrival after the material\'s first stock-zero day (ALERT) · ETD PASSED · SHIPS WITHIN {ETD_SOON} DAYS · ON PLAN; the same rows as the Inbound file'),
  ('ETD alert','ETD vs today / Expected arrival / Delay','How late, when it can arrive','Late N d = base date − ETD; In N d = days until the ETD · expected arrival = your WSA plant date; ETD passed = base date + planned transit (WSA plant date − ETD), i.e. if it ships today · delay = expected arrival − WSA plant date · these rows are in no projection (the outputs use PPC In_Transit)'),
  ('Stock Check','SAP stock / Physical count / Count date','Both stock sources side by side','SAP = PPC sheet MB52 (else your MB52.xlsx) Unrestricted + Quality Inspection (MIS MB52 only for plant name, final code, key, company, categories) · count = PPC Count sheet; count date = the date column that holds the count'),
@@ -325,12 +325,12 @@ def _web_hue(rgb):
     if hh<255: return 'b'
     return 'p'
 def web_style_mrp(path, specs):
-    """1_MRP sheets 1-5 (ALERT, Material Status, ETD alert, Action List, ALERT (formulas)) in the 5_Web look (user 27-Nov-2026 "design sheet 1
+    """1_MRP sheets 1-4 (ALERT, ETD alert, Action List, ALERT (formulas)) in the 5_Web look (user 27-Nov-2026 "design sheet 1
        to sheet 5 of 1_MRP like 5_Web summary tab style"; news-app look like the new 5_Web, user 29-Nov-2026 "Make the 1_MRP sheets match the new
        5_Web look"): white page, no grid, red tab; title = Georgia serif in the 5_Web red; group band = white with the group name as a red
        label over a black rule (= the 5_Web section rule / red kicker); header = muted grey bold over a black underline; Item name in Georgia
        bold (= the card title); light grey row lines; status chips = light red / grey; purple / blue text families as before.
-       Also 4_Status (user 29-Nov-2026 '4_Status too'): RM Issues through `web_news_sheet`. specs = {sheet: (header row, band row or None, title rows)}.
+       Also 4_Status (user 29-Nov-2026 '4_Status too'): RM Issues + Material Status (moved from 1_MRP 30-Nov-2026) through `web_news_sheet`. specs = {sheet: (header row, band row or None, title rows)}.
        Presentation only: values, formulas, rows, columns, number formats, merges, filters and print setup are not changed."""
     wb=post_wb(path)
     for name,(hr,band,titles) in specs.items():
@@ -392,7 +392,7 @@ def web_news_sheet(ws, hr, band, titles):
             elif fam_f=='n' and not chip: col=WMUT
             x.font=Font(name=fn_,size=sz,bold=bold,color=col); x.fill=PatternFill('solid',fgColor=fill); x.border=Border(bottom=line)
             x.alignment=Alignment(horizontal=x.alignment.horizontal,vertical='center',wrap_text=x.alignment.wrap_text)
-    for r_ in range(end+1,ws.max_row+1):                      # boxes / notes under the table (Material Status): same fonts + web colours
+    for r_ in range(end+1,ws.max_row+1):                      # notes under the table: same fonts + web colours
         for c in nc:
             x=ws.cell(r_,c)
             if x.value is None and not x.fill.fill_type: continue
@@ -493,11 +493,12 @@ def unify_workbook_style(path):
 # ===================== RISK CHARTS: treemap (where the shortage is) + heatmap (when it runs short) - drawn with cells =====================
 
 # ===================== STOCK MANAGEMENT dashboard (Store > Warehouse > Inventory > Production > Quality > Aging) =====================
-def add_stock_mgmt_dashboard(path, A, AL_ORDER, mlog, ships, d0, nd, mis_path):
+def add_stock_mgmt_dashboard(path, AL_ORDER, mlog, ships, d0, mis_path):
     """One row per raw material, grouped like a stock management system:
        STORE opening stock (previous MRP run) · WAREHOUSE stock in (PPC arrivals since then) / stock out (implied) / closing ·
        INVENTORY reorder level · PRODUCTION Usage/Day · QUALITY status + on hold (MB52 blocked + QI) ·
-       AGING last arrival / days of supply / movement class / recommended action / stock value. Summary boxes + shortage watch below.
+       AGING last arrival / days of supply / movement class / recommended action / stock value. Nothing under the table (summary boxes,
+       cards and notes deleted, user 30-Nov-2026). Built in 1_MRP (feeds 4_Status), shown ONLY in 4_Status (moved, user 30-Nov-2026).
        Brought back Nov 2026 (user: "bring back stock management and include all materials not just raw materials") after it was merged
        into the ALERT: rows = EVERY material (RM + packaging + consumables, also no demand), same columns and rules as before; the ALERT
        keeps its Material Status columns."""
@@ -514,16 +515,13 @@ def add_stock_mgmt_dashboard(path, A, AL_ORDER, mlog, ships, d0, nd, mis_path):
     for j,w_ in enumerate(widths,1): ws.column_dimensions[L(j)].width=w_
     # ---------- data ----------
     base=[x for x in AL_ORDER if not x.get('sup_row')]                 # EVERY material: RM, packaging, consumables (user, Nov 2026: 'include all materials')
-    price={}; qi={}; blk={}
+    qi={}; blk={}
     mis=wb_ro(mis_path) if mis_path else None
     if mis:
-        for r in list(mis['In Transit'].iter_rows(values_only=True))[1:]:
-            if r and len(r)>39 and isinstance(r[8],(int,float)) and r[8]>0: price.setdefault(str(r[39] or '').strip(),[]).append(r[8])
         for r in list(mis['MB52'].iter_rows(values_only=True))[1:]:
             if r and len(r)>14 and r[2]:
                 c=str(r[2]).strip(); m=(BOM_ALIAS[0] or {}).get(c,c)
                 qi[m]=qi.get(m,0)+(r[12] if isinstance(r[12],(int,float)) else 0); blk[m]=blk.get(m,0)+(r[9] if isinstance(r[9],(int,float)) else 0)
-    price={k:sum(v)/len(v) for k,v in price.items()}
     load_mis_cat(mis_path)                                       # category: item_category() (the ALERT uses the same)
     prev={}
     for e in sorted(mlog or [],key=lambda e:e['date']):
@@ -548,8 +546,7 @@ def add_stock_mgmt_dashboard(path, A, AL_ORDER, mlog, ships, d0, nd, mis_path):
         nxt_=min((s_['raw'] for s_ in sh_ if s_.get('raw') is not None and s_['raw']>=d0),default=None)
         ovd_=sum(s_['qty'] for s_ in sh_ if s_.get('raw') is not None and s_['raw']<d0)
         rows.append(dict(i=i,code=m,it=float(x.get('tr_tot') or 0),nxt=nxt_,ovd=ovd_,name=str(b.get('common') or m),cat=item_category(m),uom=b.get('uom'),
-                         op=opening,sin=sin,sout=sout,close=close,rop=rop,need=need,status=status,hold=hold,last=last,dos=dos,mv=mv,val=val,k=k_,lt=lt,
-                         alt=strip_code(str(AL_VAL.get((m,'Alternative BOM (yours): code - stock - customers')) or '').split('\n')[0]) or ''))
+                         op=opening,sin=sin,sout=sout,close=close,rop=rop,need=need,status=status,hold=hold,last=last,dos=dos,mv=mv,val=val,k=k_,lt=lt))
     # ---------- ALIGN WITH THE ALERT SHEET (user, Nov 2026: 'stock management sheet and alert sheet are not aligned') ----------
     # ONE source of truth: when a material is on the ALERT sheet, its numbers, class and short-from date come from the ALERT row, so the two
     # sheets can never disagree (before: Under-21-days used another rule, back glass 333 was one row here and one row per WSA sheet there).
@@ -561,7 +558,7 @@ def add_stock_mgmt_dashboard(path, A, AL_ORDER, mlog, ships, d0, nd, mis_path):
                     ovd=(ar.get('ovd') if ar.get('ovd') is not None else (x_['ovd'] if x_ else 0.0)),ovd_txt=("in today's arrivals" if (ar.get('where') and ar.get('ovd') is None) else None),
                     name=nm,cat=item_category(ar['code']),uom=ar.get('uom'),op=stock_show(ar),sin=0.0,sout=0.0,close=stock_show(ar),
                     rop=float(ar['rop']),need=need_,status=ar['status'],hold=float(ar.get('hold') or 0.0),last=(x_['last'] if x_ else None),
-                    dos=(float(ar['days']) if ar['days'] is not None else None),mv=CLS_[ar['cls']],val=(float(ar['days_it']) if ar['days_it'] is not None else None),k=k_,lt=int(ar['lt'] or 0),alt=(x_['alt'] if x_ else ''),ar=ar)
+                    dos=(float(ar['days']) if ar['days'] is not None else None),mv=CLS_[ar['cls']],val=(float(ar['days_it']) if ar['days_it'] is not None else None),k=k_,lt=int(ar['lt'] or 0),ar=ar)
     AR={}
     for ar in ALERT_ROWS: AR.setdefault(ar['code'],[]).append(ar)
     new_rows=[]
@@ -638,49 +635,6 @@ def add_stock_mgmt_dashboard(path, A, AL_ORDER, mlog, ships, d0, nd, mis_path):
             ws.merge_cells(start_row=r,start_column=3,end_row=r,end_column=4)
             if s['first'] is not None: ws.cell(r,16).font=F(size=9,italic=True,bold=True,color='C0392B')
             ws.row_dimensions[r].height=17; r+=1
-    # ---------- summary boxes ----------
-    r+=1; top=r
-    def box(c1,c2,title,col,lines):
-        ws.merge_cells(start_row=top,start_column=c1,end_row=top,end_column=c2)
-        t=ws.cell(top,c1,title); t.font=F(size=11,bold=True,color='FFFFFF'); t.alignment=Alignment(vertical='center',indent=1)
-        for j in range(c1,c2+1): fill(ws.cell(top,j),col)
-        for i_,(a,v,fm,vc) in enumerate(lines,1):
-            ws.merge_cells(start_row=top+i_,start_column=c1,end_row=top+i_,end_column=c2-1)
-            x_=ws.cell(top+i_,c1,'•  '+a); x_.font=F(size=10,color=(vc if vc and fm is None and v is None else INK))
-            y_=ws.cell(top+i_,c2,v); y_.font=F(size=11,bold=True,color=vc or NAVY); y_.alignment=Alignment(horizontal='right')
-            if fm: y_.number_format=fm
-            for j in range(c1,c2+1): fill(ws.cell(top+i_,j),'F7F9FB'); ws.cell(top+i_,j).border=Border(bottom=Side(style='thin',color='ECEFF3'))
-    LRr=line_run_days([x for x in A if is_rm(x['b']['mat'])],d0,nd,ALLOC_STOP_)
-    stop14=[l for l in LRr if l['t'][0]<LINE_LT.get(l.get('key'),LEAD_TIME_RM)*2/3]; first_stop=min(LRr,key=lambda l:l['t'][0]) if LRr else None   # line CRITICAL = under 2/3 of its longest material lead time
-    shorts=[x for x in rows if x['k'] is not None]; f0=min(shorts,key=lambda x:x['k']) if shorts else None
-    box(1,4,'⚠️  KEY RISK HIGHLIGHTS',NAVY,[('Short inside transit lead time (ALERT)',sum(1 for x in rows if x['mv']=='ALERT'),'0','C0392B'),('Short later (order in time)',sum(1 for x in rows if x['mv']=='Short later'),'0','B9770E'),('Under lead time (+ later)',sum(1 for x in rows if x['mv'] in ('Under lead time','Under lead time later')),'0','9A7D0A'),
-        ('Earliest shortage: '+(f"{f0['name'][:16]} {(d0+pd.Timedelta(days=f0['k'])):%d-%b}" if f0 else 'none'),None,None,'C0392B' if f0 else '1E8449'),
-        ('Lines CRITICAL (< 2/3 lead time)',len(stop14),'0','C0392B' if stop14 else '1E8449'),
-        ('First line stop: '+(f"{first_stop['name']} {(d0+pd.Timedelta(days=first_stop['t'][0])):%d-%b}" if first_stop and first_stop['t'][0]<nd else 'none'),None,None,'C0392B' if (first_stop and first_stop['t'][0]<nd) else '1E8449')])
-    b_=[0]*6                                                      # shortage timeline from the SAME rows as the table / ALERT sheet
-    for x in rows:
-        k=x['k']; b_[5 if k is None else (0 if k<=7 else (1 if k<=14 else (2 if k<=30 else (3 if k<=60 else 4))))]+=1
-    tl=list(zip(['≤ 7 DAYS','8 – 14 DAYS','15 – 30 DAYS','31 – 60 DAYS','> 60 DAYS','NO SHORTAGE'],b_))
-    box(6,9,'⏱  SHORTAGE TIMELINE (first short day)',NAVY,[(lab.title().replace('Days','days'),v,'0',('C0392B' if i_<2 else ('B9770E' if i_<4 else '9A7D0A'))) for i_,(lab,v) in enumerate(tl[:5])])
-    al=[x for x in rows if x['k'] is not None and x['k']<x['lt']]
-    box(11,19,'⚠️  SHORTAGE WATCH (short inside transit lead time)','C0392B',
-        [(f"{x['name'][:26]} – short {(d0+pd.Timedelta(days=x['k'])):%d-%b}"+(f" · alt {x['alt'].split(':')[0][:24]}" if x['alt'] else ''),None,None,'C0392B') for x in al[:5]] or [('No material short inside its transit lead time',None,None,'1E8449')])
-    # five cards
-    top2=top+7
-    cards=[('🏪 STORE','Short within 7 days',tl[0][1],'0',STORE),('🏭 WAREHOUSE','Lines stopping ≤ 14 days',len(stop14),'0',WH),
-           ('⚙️ PRODUCTION','Materials short in the plan',len(shorts),'0',PROD)]      # no INVENTORY / QUALITY card (user, Nov 2026)
-    spans=[(1,5),(6,10),(11,19)]                                  # 11..19 -> 11..16 after the 3 columns below are deleted
-    for (t,lab,v,fm,(dark,light)),(c1,c2) in zip(cards,spans):
-        for rr in range(top2,top2+4):
-            ws.merge_cells(start_row=rr,start_column=c1,end_row=rr,end_column=c2)
-            for j in range(c1,c2+1): fill(ws.cell(rr,j),dark if rr==top2 else light)
-        a=ws.cell(top2,c1,t); a.font=F(size=12,bold=True,color='FFFFFF'); a.alignment=Alignment(horizontal='center',vertical='center')
-        b_=ws.cell(top2+1,c1,lab); b_.font=F(size=10,color=dark); b_.alignment=Alignment(horizontal='center')
-        n_=ws.cell(top2+2,c1,v); n_.font=F(size=24,bold=True,color=dark); n_.alignment=Alignment(horizontal='center',vertical='center'); n_.number_format=fm
-        ws.row_dimensions[top2+2].height=34
-    ws.cell(top2+5,1,'Every material (raw materials, packaging, consumables) in the risk order of the MRP · In transit = PPC pending · Overdue = PPC arrival date passed, not received · '
-                     'Shortage risk: ALERT = short inside the transit lead time · Short later · Under lead time (no shortage in plan) · Days of cover (+ all in transit) = (stock + PPC in transit) ÷ Usage/Day.').font=F(size=8,italic=True,color=MUTED)
-    ws.cell(top2+6,1,'Stock = the stock the MRP uses (physical count rolled forward to today, else SAP) = ALERT Estimated stock today · SAP stock (MB52) / Physical count = the Stock Check columns (count as counted; no counting = not counted; back glass 333 per WSA sheet = the suppliers of that sheet) · Why Stock differs: a counted material = Count − plan usage per day × days since the count + goods received since the count (never below 0); an uncounted one = SAP · count dates, usage and receipts per material: Stock Check sheet.').font=F(size=8,italic=True,color=MUTED)
     _del_cols(ws,[12,14,15])                                      # no INVENTORY (Reorder level) / QUALITY (Status, On hold) (user, Nov 2026: "delete quality and inventory")
     _add_uom_col(ws,uoms)                                        # UOM after Category (user, Nov 2026); supplier sub-rows included
     wb.move_sheet('Material Status',offset=-wb.sheetnames.index('Material Status'))

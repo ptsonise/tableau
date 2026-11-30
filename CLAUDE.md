@@ -78,11 +78,15 @@ back through `old_names_copy`. New sheet = add it to the table. 2_WSA keeps the 
 - **Days-of-cover names**: 'Days of cover (stock only)', '(+ next arrival only)', '(+ all in transit)'.
 
 ## Output layout rules (detail: RULES_DETAIL 'ALERT', 'Dashboards', '2_WSA', 'Daily email')
-- **1_MRP**: ALERT first tab, then Material Status; ALERT (formulas) / Calc / line sheets; ETD alert; NO dashboard sheets;
+- **1_MRP**: ALERT first tab (Material Status moved to 4_Status, user 30-Nov-2026); ALERT (formulas) / Calc / line sheets; ETD alert; NO dashboard sheets;
   no hidden sheets. ALERT = band row 1, header row 2, data from row 3 (`ALERT_HR`=2; NO summary boxes, class cards or note, user 27-Nov-2026). No 'Action' column on any sheet. No INVENTORY / QUALITY on ALERT / Material Status.
-- **1_MRP sheets 1-5** (ALERT, Material Status, ETD alert, Action List, ALERT (formulas)) = 5_Web look (`web_style_mrp`, user 27-Nov-2026; news-app look 29-Nov-2026: red tab, Georgia red title, red group labels over a black rule, Georgia item names); presentation only.
+- **1_MRP sheets 1-4** (ALERT, ETD alert, Action List, ALERT (formulas)) = 5_Web look (`web_style_mrp`, user 27-Nov-2026; news-app look 29-Nov-2026: red tab, Georgia red title, red group labels over a black rule, Georgia item names); presentation only.
 - **Inbound**: no ALERT sheets (only 'ETD alert').
-- **4_Status** = exactly 2 sheets, both in the 5_Web news-app look (user 29-Nov-2026 '4_Status too': red tab, red group labels over a black rule, Georgia names; RM Issues via `web_news_sheet`, yellow input columns kept): 'BOM Material Dashboard - Weekly' (columns = `DMS_WEEKLY_KEEP`, 5_Web look (user 27-Nov-2026),
+- **Excel font** (user 30-Nov-2026): EVERY cell of every .xlsx output (1_MRP, 2_WSA, 3_Inbound, 4_Status) = Calibri 9 (`OUT_FONT`, `xlsx_font`: zip edit of the
+  font table at the end, so bold / italic / colours and cached values stay; overrides the Georgia / Segoe names of the web look in Excel).
+- **4_Status** = exactly 3 sheets (Weekly, RM Issues, Material Status), all in the 5_Web news-app look (user 29-Nov-2026 '4_Status too': red tab, red group labels over a black rule, Georgia names; RM Issues + Material Status via `web_news_sheet`, yellow input columns kept).
+  **Material Status** (user 30-Nov-2026): moved from 1_MRP (built there, copied in `make_daily_material_status`, then deleted from 1_MRP); table only, NO summary boxes / cards / notes under it (deleted, do not rebuild).
+  Sheet 1: 'BOM Material Dashboard - Weekly' (columns = `DMS_WEEKLY_KEEP`, 5_Web look (user 27-Nov-2026),
   TWO rows per material (user 27-Nov-2026, 5_Web Summary layout C; the only sheet allowed two rows; + supplier sub-rows): row 1 = Item name, UOM, Estimated stock today,
   Days of cover, week chips; row 2 = merged detail line 'Stock zero from → to' (red) + 'next: <the Arrival at plant column text>' (grey, = `ata_show`: days of cover, next 4 dates + '+N more'; same text on 5_Web Summary); all other columns stay as ONE collapsed
   outline group; filter Days of cover < 22 on hidden key column (detail row hides with its material), print rows-fit A4 = `_dms_two_rows`) + 'RM Issues'.
@@ -128,7 +132,7 @@ A number not listed = DEFAULT; add it here + `check_rules.py` when touched. Chan
 | `IT_STATUS_ONLY` / `UNLIMITED_CODES` | False / PMPKM338, 523 | USER |
 | PPC line without ATA (no Final AtA column) | Revised ETA Port + 5 | USER |
 | PPC In_Transit line needs | ETD + ETA + BL# + Final AtA | USER |
-| Status WATCH / line CRITICAL | lead time + 14 / under 2/3 of lead time | USER |
+| Status WATCH | lead time + 14 | USER |
 | Tracing / Inbound AQ / In_Transit read stop | 2+ points / 3+ days / 500 empty rows | USER |
 
 ## How to work on this repo

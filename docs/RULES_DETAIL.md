@@ -205,7 +205,12 @@ the other output, say why and ask. Shared logic (one source, check both when cha
   per-day projection lines + console NOTE); 'Check vs ALERT' compares each column with the ALERT's own letters; no cached values
   (fullCalcOnLoad); use the `_xlfn.MINIFS` prefix; the line sheets get no per-cell font (speed).
 - **Stock Management ('Material Status' sheet)**: `add_stock_mgmt_dashboard`, rows = EVERY material in AL_ORDER (RM + PM + CS, also No
-  demand), right after the ALERT; column F 'UOM' (`_add_uom_col`). The Action List stays in 1_MRP (built in memory, other sheets use it).
+  demand); column F 'UOM' (`_add_uom_col`). The Action List stays in 1_MRP (built in memory, other sheets use it).
+  MOVED to 4_Status (user 30-Nov-2026: "Move Material Status sheet from 1_MRP to 4_Status then delete line 65 to 78"): still built in 1_MRP
+  (feeds `_heat_ms_fill` + the hidden 4_Status 'Materials Status'), copied as the last 4_Status sheet ('03 Status', `web_news_sheet`), then
+  deleted from 1_MRP (1_MRP numbers shift: 02 ETD, 03 Actions ...). Rows 65-78 = KEY RISK HIGHLIGHTS / SHORTAGE TIMELINE / SHORTAGE WATCH
+  boxes, STORE / WAREHOUSE / PRODUCTION cards and the 2 note lines under the table: deleted (with the 'line CRITICAL' count and the unused
+  unit-price read). check_align reads Material Status from 4_Status.
   All 1_MRP sheets are visible. Self-check skips Check / Stock Data / No Demand / Substitute Advice (not in shortage order).
 - **Action List = RM Issues look** (title 20 pt navy, header row 4 light grey, Calibri 10; 'Priority' column = RM Issues rule: High = zero
   inside lead time, Medium = short later, Low = under 21 d, OK, No demand; no stock-source columns - they are on Stock Data).
@@ -484,7 +489,7 @@ After agreeing a change: update the code, this table and `check_rules.py` in the
 | `IT_STATUS_ONLY` / `UNLIMITED_CODES` | False / PMPKM338, 523 | USER 21-Nov | |
 | PPC line without ATA | Revised ETA Port + 5 days | USER 21-Nov | since the ETD+ETA+BL#+AtA rule: only when the sheet has NO Final AtA column |
 | PPC In_Transit line counts only with | ETD + ETA + BL# + Final AtA | USER 21-Nov | `PPC_IT_NEED`; STATUS text still not used |
-| Status WATCH / line CRITICAL | lead time + 14 / under 2/3 of lead time | USER 21-Nov | |
+| Status WATCH | lead time + 14 | USER 21-Nov | line CRITICAL (2/3 of lead time) retired 30-Nov-2026 with the Material Status boxes |
 | Tracing / Inbound AQ / In_Transit read stop | 2+ points better / 3+ days off / 500 empty rows | USER 21-Nov | |
 
 ### Safety stock / reorder point (`ss_rop`, user 28-Nov-2026)
