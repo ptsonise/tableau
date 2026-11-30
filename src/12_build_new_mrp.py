@@ -101,7 +101,7 @@ def build_new_mrp(DS, BW, mis_path, out_path, prev_path=None, TD=None, old_mrp=N
         n_=sum(1 for e_ in STOCK_EST.values() if e_.get('days') and e_.get('count') is not None)
         n2_=sum(1 for e_ in STOCK_EST.values() if e_.get('days') and e_.get('count') is None)
         if n_ or n2_: print(f"Stock rolled forward to today: {n_} physical counts (count date older than today), {n2_} SAP stocks (old MIS file)")
-    except Exception as ex_: stop_run('rolling the physical counts forward to today (count - usage + PPC GRN)',ex_,file=PPC_SRC[0],sheet='Count / In_Transit')
+    except Exception as ex_: stop_run('rolling the physical counts forward to today (count - usage + PPC GRN)',ex_,file=PPC_SRC[0],sheet='Count / MIS In Transit')
     segment(DS,mis_path)                                          # ABC / XYZ class and target days per material
     # ---------- per-material analysis ----------
     mis=wb_ro(mis_path)

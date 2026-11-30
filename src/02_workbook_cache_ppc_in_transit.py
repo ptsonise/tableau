@@ -251,7 +251,7 @@ class _CachedWB:
             rows=_rows_cache_get(self._path,name)
             if rows is None:
                 rows=[tuple(r) for r in self._wb[name].iter_rows(values_only=True)]; _rows_cache_put(self._path,name,rows)
-            if name=='In Transit' and rows and _is_mis_file(self._path): rows=ppc_it_rows(rows)   # IN TRANSIT = PPC In_Transit ONLY (user, 21-Nov-2026)
+            if name=='In Transit' and rows and _is_mis_file(self._path): rows=ppc_it_rows(rows)   # IN TRANSIT = MIS 'In Transit' (user 30-Nov-2026; was PPC In_Transit)
             if name=='In Transit' and rows: rows=normalize_in_transit(rows,self)     # fixed column layout + checked material code
             if name=='MB52' and rows and USER_MB52[0] and _is_mis_file(self._path): rows=user_mb52_rows(rows,self)   # stock from YOUR MB52
             if name in UNIT_SHEETS and rows:                 # quantities in YOUR BOM unit (user 26-Nov-2026)
@@ -361,11 +361,11 @@ def _gr_double_index():
         except Exception as ex_: stop_run('reading the PPC Count for the double-count check',ex_,file=PPC_SRC[0],sheet='Count')
     _GR_IDX[0]=(idx,cnt,mb_); return _GR_IDX[0]
 def gr_in_stock(invoice, codes, qty, used):
-    """Option A (user 29-Nov-2026): the part of a pending PPC In_Transit line that SAP already posted (PPC GR: same invoice + material,
+    """Option A (user 29-Nov-2026): the part of a pending in-transit line (MIS In Transit since 30-Nov-2026) that SAP already posted (PPC GR: same invoice + material,
        Posting Date on / before the MB52 date) is IN the MB52 stock -> counted twice -> taken off in transit. Only the posted qty leaves
        (a partial GR keeps the rest); one GR qty is used once over the lines of that invoice + material (`used` = per reader, sheet order).
        ONLY for a material whose stock is MB52: a counted material (its PPC code in the PPC Count) gets its receipts from
-       PPC In_Transit 'GR. Date' only -> nothing taken. ONE rule for 1_MRP (`ppc_it_rows`) and 2_WSA (`read_ppc_in_transit`).
+       the in-transit 'GR. Date' only -> nothing taken. ONE rule for 1_MRP (`ppc_it_rows`) and 2_WSA (`read_ppc_in_transit`).
        Returns (qty to take off, NOTE text) or (0, None)."""
     if not PPC_SRC[0] or not _inv_key(invoice) or not qty or qty<=0: return 0.0,None
     idx,cnt,mb_=_gr_double_index()
@@ -380,36 +380,32 @@ def gr_in_stock(invoice, codes, qty, used):
     return 0.0,None
 def gr_double_note():
     """One NOTE (run summary) with the quantities taken off by `gr_in_stock`."""
-    if GR_DOUBLE[0]: print(f"NOTE: {len(GR_DOUBLE[0])} PPC In_Transit line(s) reduced - SAP GR already posted, so the MB52 stock holds that part (user 29-Nov-2026 '5 A'): "
+    if GR_DOUBLE[0]: print(f"NOTE: {len(GR_DOUBLE[0])} MIS In Transit line(s) reduced - SAP GR already posted, so the MB52 stock holds that part (user 29-Nov-2026 '5 A'): "
                            +'; '.join(GR_DOUBLE[0][:10])+(' ...' if len(GR_DOUBLE[0])>10 else ''),flush=True)
+def it_src():
+    """The file with the in-transit sheet = your MIS RM Dashboard (sheet 'In Transit'; user 30-Nov-2026 "from now on, get data from
+       sheet In Transit of MIS" - was PPC In_Transit since 21-Nov-2026). ONE source for 1_MRP (`ppc_it_rows`) and 2_WSA (`ppc_arrivals`)."""
+    return MIS_PATH_[0] or globals().get('MIS')
 def ppc_it_rows(mis_rows):
-    """User, 21-Nov-2026: "Script find in transit from PPC only. Ignore mis in transit". Every reader of the MIS 'In Transit' sheet
-       (1_MRP projection, ALERT, dashboards, email, Check, In Transit Status, glass split by BL#) gets the rows of your PPC
-       'In_Transit' sheet instead - the same columns as MIS. Same rules as WSA column T (`read_ppc_in_transit`): date 'Final AtA' =
-       `_ppc_it_date` (Final ATA2 only when Final AtA has a date, else Revised ETA Port + 5; no date = line left out); 'Final Pending Qty.' blank = Final Qty. - PPC GRN. No PPC In_Transit = NO in transit (WARNING); MIS
-       In Transit is never read for quantities or dates (its header row is kept only when the PPC sheet cannot be read)."""
-    p_=PPC_SRC[0]; sn=None; raw=[]
-    if p_:
-        try:
-            wb=load_workbook(p_,read_only=True,data_only=True); sn=_it_sheet(wb.sheetnames); empty=0
-            if sn:
-                for r in wb[sn].iter_rows(values_only=True):
-                    if not any(v not in (None,'') for v in r):
-                        empty+=1
-                        if empty>(500 if raw else 2000): break
-                        continue
-                    empty=0; raw.append(tuple(r))
-            wb.close()
-        except Exception as ex_:        # found but not readable = in transit 0 for every material (false shortages everywhere)
-            stop_run('reading in transit (PPC In_Transit)',ex_,file=p_,sheet=sn or 'In_Transit')
+    """User 30-Nov-2026: in transit = the MIS 'In Transit' sheet (same columns as the PPC In_Transit it replaces). Every reader of
+       that sheet (1_MRP projection, ALERT, dashboards, email, Check, In Transit Status, glass split by BL#) gets its rows after the
+       SAME rules as WSA column T (`read_ppc_in_transit`): date 'Final AtA' = `_ppc_it_date` (Final ATA2 only when Final AtA has a
+       date, else Revised ETA Port + 5; no date = line left out); 'Final Pending Qty.' blank = Final Qty. - PPC GRN; a pending line
+       needs ETD + ETA + BL# + Final AtA; SAP GR already in MB52 taken off (`gr_in_stock`). PPC In_Transit is NOT read any more."""
+    p_=it_src(); sn='In Transit'; raw=[]; empty=0
+    for r in mis_rows or []:
+        if not any(v not in (None,'') for v in r):
+            empty+=1
+            if empty>(500 if raw else 2000): break
+            continue
+        empty=0; raw.append(tuple(r))
     hi=next((k for k,r in enumerate(raw[:30]) if sum(k_ in {_hnorm(v) for v in r} for k_ in IT_HDR_KEYS)>=2),None)
     if hi is None and raw:              # the sheet has rows but no header the script knows (renamed / moved header row)
-        stop_run('reading in transit (PPC In_Transit)',file=p_,sheet=sn,why=f'no header row found in the first 30 rows (needs 2+ of: {", ".join(sorted(IT_HDR_KEYS))})')
+        stop_run('reading in transit (MIS In Transit)',file=p_,sheet=sn,why=f'no header row found in the first 30 rows (needs 2+ of: {", ".join(sorted(IT_HDR_KEYS))})')
     if hi is None:
         if not PPC_IT_NOTE[0]:
             PPC_IT_NOTE[0]=True
-            print('WARNING: NO IN TRANSIT this run - '+(f"{os.path.basename(p_)} has no readable In_Transit sheet" if p_ else 'no PPC file found')
-                  +' (MIS In Transit is not used: in transit = PPC In_Transit only)',flush=True)
+            print(f"WARNING: NO IN TRANSIT this run - {os.path.basename(p_ or 'MIS')} sheet 'In Transit' has no rows (in transit = MIS In Transit only)",flush=True)
         return [tuple(mis_rows[0])] if mis_rows else []
     hdr=[str(h).strip() if h is not None else '' for h in raw[hi]]; hn=[_hnorm(h) for h in hdr]
     ix=lambda *ns: next((hn.index(n) for n in ns if n in hn),None)
@@ -440,9 +436,9 @@ def ppc_it_rows(mis_rows):
         out.append(tuple(r))
     if not PPC_IT_NOTE[0]:
         PPC_IT_NOTE[0]=True
-        print(f"IN TRANSIT = {os.path.basename(p_)} sheet {sn} ONLY ({len(out)-1} lines; MIS In Transit is not used - user, 21-Nov-2026)",flush=True)
+        print(f"IN TRANSIT = {os.path.basename(p_ or 'MIS')} sheet '{sn}' ONLY ({len(out)-1} lines; PPC In_Transit is not used - user 30-Nov-2026)",flush=True)
         gr_double_note()
-        if nod_: print(f"NOTE: {len(nod_)} PPC In_Transit line(s) with a pending qty are NOT counted as in transit - a line needs ETD + ETA + BL# + Final AtA "
+        if nod_: print(f"NOTE: {len(nod_)} MIS In Transit line(s) with a pending qty are NOT counted as in transit - a line needs ETD + ETA + BL# + Final AtA "
                        "(user, 21-Nov-2026): "+'; '.join(nod_[:10])+(' ...' if len(nod_)>10 else ''),flush=True)
     return out
 # ---------- PPC In_Transit: column layout by header name, and the material code checked against the shipment description ----------
@@ -495,7 +491,7 @@ def normalize_in_transit(rows, wbc):
     IT_MISSING[:]=[h for h in IT_CANON if h not in pos]
     need_=[h for h in IT_NEED if h in IT_MISSING]
     if need_ and len(rows)>1:            # a column the calculation reads is missing: its numbers would be blank / 0 for every shipment
-        stop_run('reading in transit (column layout)',file=PPC_SRC[0] or getattr(wbc,'_path',None),sheet='In_Transit' if PPC_SRC[0] else 'In Transit',
+        stop_run('reading in transit (column layout)',file=getattr(wbc,'_path',None) or it_src(),sheet='In Transit',
                  why=f"column(s) not found: {', '.join(need_)} (headers read: {', '.join(h for h in hdr if h)[:300]})")
     extra=[i for i,h in enumerate(hdr) if h and h not in IT_CANON]
     out=[tuple(IT_CANON+[hdr[i] for i in extra])]

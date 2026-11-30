@@ -773,7 +773,7 @@ def read_gr_lines(mis_path, alias=None, fac=None):
     GR_LINES.clear(); GR_SUP.clear(); GR_NODATE.clear(); alias=alias or {}; fac=fac or {}
     read_ppc_gr(mis_path,alias,fac)
     try: rows=list(wb_ro(mis_path)['In Transit'].iter_rows(values_only=True))
-    except Exception as _e_: stop_run('reading the goods received since the count (PPC GRN)',_e_,file=PPC_SRC[0] or mis_path,sheet='In_Transit')
+    except Exception as _e_: stop_run('reading the goods received since the count (PPC GRN)',_e_,file=mis_path,sheet='In Transit')
     I_=IT_CANON.index; iF,iG,iD,iS=I_('Final RM Code'),I_('PPC GRN'),I_('GR. Date'),I_('Supplier Name')
     for r in rows[1:]:
         if not r or len(r)<=iD: continue

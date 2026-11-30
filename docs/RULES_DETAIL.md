@@ -59,6 +59,9 @@ the other output, say why and ask. Shared logic (one source, check both when cha
   'Physical Count Qty' (MRP unit stays: RTV 006 plans in DR, 39,460 KG / 270 = 146 DR; CS / PM use Qty_BOM). 'SAP Closing Stock (BUN)' is not a count.
   Same Key + Qty_BOM + Count date as an earlier row = duplicate, counted once + NOTE (ribbon 036 rows 16/17). A material counted under
   2+ codes rolls forward from the OLDEST count date of the codes with stock > 0 (busbar 047 17-Nov; alias counted 0 on 19-Nov does not reset it).
+- **PPC GR layout** (user 30-Nov-2026 'GR updated with new layout'): `gr_cols` = ONE column rule for `read_ppc_gr` + `_gr_double_index` (5 A):
+  quantity 'Qty in unit of entry', else 'Quantity' (new layout, unit = 'Unit of Entry'; `UNIT_SHEETS` 'a|b' unit columns); sign Debit/Credit 'H' = minus,
+  else Movement Type 102 / 122 / 162 = minus (`GR_REV_MVT`, DEFAULT), else the qty's own sign; invoice = 'Reference' (`GR_INV_HEADS`).
 - **PPC sheet `GR` = REFERENCE ONLY** (user 20-Nov-2026: "GR sheet is for reference only, don't count it in any calculation yet"):
   `read_ppc_gr` -> `GR_REF` (Qty in unit of entry on Posting Date; material via MIS MB52 Final Material Code + alias). Received since count
   stays 'PPC GRN' on 'GR. Date' of PPC In_Transit (`GR_LINES`; was MIS In Transit until 21-Nov-2026); in transit is NOT reduced by SAP GR (tried and reverted 20-Nov: SAP GR is a day
@@ -295,7 +298,12 @@ the other output, say why and ask. Shared logic (one source, check both when cha
   DIFFERENT 'Unit Rate', each price with its own Final RM Code -> Final RM Code used, before the WSA / description step (`map_in_transit`
   step 0, `IT_COPIED`, console NOTE). 21-Nov: Kibing KB-WSA-260716B-5 / -6 (both lines 'HTAR', 4.02 = 312 front, 4.07 = 333 back) ->
   36,000 front + 36,000 back (was 72,000 front).
-- **IN TRANSIT = PPC In_Transit ONLY** (user 21-Nov-2026: "Script find in transit from PPC only. Ignore mis in transit"): `_CachedWB`
+- **IN TRANSIT = MIS 'In Transit' ONLY since 30-Nov-2026** (user: "from now on, get data from sheet In Transit of MIS"): `it_src()` = the MIS file,
+  ONE source for 1_MRP (`ppc_it_rows` now filters the MIS rows `_CachedWB` hands it) and 2_WSA (`ppc_arrivals` -> `read_ppc_in_transit` on the MIS
+  file, sheet found by `_it_sheet`). Every rule below (date, ETD + ETA + BL# + AtA gate, quantity, 5 A) is unchanged; PPC In_Transit is no
+  longer read and INPUT_SPEC checks MIS 'In Transit'. On 30-Nov the two sheets held the same 299 lines (only 1_MRP '06 Transit' ETD / ATD / ETA
+  now show as dates: MIS saves real dates, PPC saved serial numbers). Labels / column names still say 'PPC In Transit' (formulas find them by name).
+  History - **was PPC In_Transit ONLY** (user 21-Nov-2026: "Script find in transit from PPC only. Ignore mis in transit"): `_CachedWB`
   hands every reader of the MIS 'In Transit' sheet the PPC 'In_Transit' rows (`ppc_it_rows`, same columns as MIS): 1_MRP projection,
   ALERT, dashboards, email, Check, In Transit Status, received since count (PPC GRN / GR. Date), glass split by BL#, ETD alert. Same rules as
   WSA column T (`read_ppc_in_transit`, mirrored exactly; date = `_ppc_it_date` for both): Final ATA2 ONLY when Final AtA holds a date too

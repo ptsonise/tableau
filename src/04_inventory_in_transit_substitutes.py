@@ -365,7 +365,7 @@ def batch_suppliers(mis_path, plant, makes=None):
         for r in list(w['In Transit'].iter_rows(values_only=True))[1:]:
             c=str(r[39] or r[31] or '').strip(); n=' '.join(str(r[1] or '').split())
             if c and n: sup[c][n]+=1
-    except Exception as _e_: stop_run('naming the batch suppliers from in transit (vendor pools)',_e_,file=PPC_SRC[0] or mis_path,sheet='In_Transit')
+    except Exception as _e_: stop_run('naming the batch suppliers from in transit (vendor pools)',_e_,file=mis_path,sheet='In Transit')
     votes=collections.defaultdict(collections.Counter)
     for c,cnt in by.items():
         codes=[k for k in cnt if k!='?' and not k.startswith('=')]; names=sup.get(c)

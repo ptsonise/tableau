@@ -28,7 +28,7 @@ INPUT_SPEC=[
  dict(file='PPC',sheet=('Revised Plan',),use='calc',need=False,cols=()),
  dict(file='PPC',sheet=('OEM Plan',),use='info',need=False,row='Date',cols=('Date','Production Line','Customer','Qty'),
       num=('Qty',),date_req=('Date',)),
- dict(file='PPC',sheet=('In_Transit',),use='calc',need=False,row='Description',
+ dict(file='MIS',sheet=('In Transit',),use='calc',need=False,row='Description',
       cols=('Supplier Name','Description','Final Pending Qty','Final AtA','Final RM Code','ETD','ETA as Per Booking|Revised ETA Port','HBLNo.|MBL','Invoice Number','PO'),
       warn_cols=('ETD','ETA as Per Booking|Revised ETA Port','HBLNo.|MBL','Invoice Number','PO'),
       num=('Final Pending Qty',),date=('ETD','Final AtA','Revised ETA Port','ETA as Per Booking'),sev_date='WARNING',
