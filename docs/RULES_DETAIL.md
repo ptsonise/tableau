@@ -433,20 +433,10 @@ columns, RM Issues). Rule-based, offline. Separate file because 4_Status = exact
 - **Supply chain**: 1 class 0 with nothing in PPC In_Transit (+ PO / PR ETA from `ata_show`); 2 class 0 whose next arrival is after the first
   stock-zero day (days late); 3 overdue (`ovd`) + Pending GRN (`pending_grn_qty`).
 - Scope (user 28-Nov-2026): S&OP + Supply chain = raw materials only (`_heat_grp`==0 = the 4_Status RM group; RM Issues are RM already); Production = all materials (RM, PM, CS).
-- **Supply plan & logistics risk** (user 29-Nov-2026: "most material imported from China and Vietnam. 8_Review should call out risk in terms of supply plan
-  and logistic"): `_review_risks` (src/09), above the 3 x 3 questions (they stay EXACTLY 3 each). Raw materials only, at-risk (class 0/1) first, every material
-  listed. Supply plan: 1 stock-out inside the transit lead time (order today arrives too late; on the way = `ata_show`); 2 supplier has not shipped
-  (ETD_LATE = ETD alert sheet: ETD passed / arrives after the stock-out); 3 single source on the water (at-risk material, all PPC In_Transit from one supplier).
-  Logistics (the counted PPC In_Transit lines = 1_MRP filter `it_ok`): 1 not sailed (STATUS 'At origin' or ETD passed, no ATD); 2 vessel delayed
-  (PPC 'Delay' > 0 = Revised ETA Port after ETA as per booking; longest line: vessel, POL -> POD, both ETAs, arrival at plant); 3 held, or at / past the US port
-  with 'ES Status' not approved. Subtitle = lines by POL. Dates via `_any_date` (PPC saves Excel serials). Facts as read, no new number.
-- **Holiday risk** (user 29-Nov-2026: "China holiday, Vietnam holiday and US holiday might impact the ETD / ETA"): `_review_holidays` (src/09). Holidays =
-  Settings 'HOLIDAYS' (country CN / VN / US | holiday | from | to; any row replaces the script list `HOLIDAY_DEFAULT`, src/11: CN 2027 = State Council
-  notice Nov-2026, Spring Festival 5-13 Feb; VN Tet 4-10 Feb 2027; US federal observed). Origin = POL -> country (`port_country`, `PORT_COUNTRY`; else
-  'VIETNAM' / 'CHINA' in the supplier name); a WSA row (no POL) takes the countries of the PPC supplier its shipper's first word matches. Window CN / VN =
-  from - `HOL_PRE_DAYS` .. to + `HOL_POST_DAYS`; US = from .. to + `US_HOL_POST_DAYS` (`holidays_on`). 1 planned ETD (PPC line not sailed, or WSA row
-  with a future ETD not on PPC) in an origin window; 2 latest ETD = first stock-zero - lead time in an origin window (ship before window start; origin
-  unknown = CN + VN checked); 3 port ETA (Revised ETA Port) or arrival at plant on / after a US holiday. Flags only: no ETD / ETA / projection is moved.
+- **Supply plan / Logistics / Holiday risk call-outs - DELETED** (user 30-Nov-2026: "Delete holiday risk, supply plan risk and logistic risk from
+  review in 5.web"): `_review_risks`, `_review_holidays`, `_rv_qd`, `port_country` / `PORT_COUNTRY`, `holidays_on`, `HOLIDAYS` / `HOLIDAY_DEFAULT`, the
+  1_MRP Settings 'HOLIDAYS' table and the `HOL_PRE_DAYS` / `HOL_POST_DAYS` / `US_HOL_POST_DAYS` rows are gone. The Review tab = the 3 x 3 questions only.
+  An old 'HOLIDAYS' section in MRP.xlsx Settings is skipped (never read as another section). Do not rebuild. Old code: `git log -p`.
 - **Material page 'Review' pill** (user 29-Nov-2026: "review tab next to Weeks tab when I go inside; just about the material that I click"): 4th pill after
   Overview / Arrival / Weeks. Every Review line is built with `_rv_it(row, text)` (a str that keeps its ALERT row(s); text unchanged, so the Review tab is
   byte-identical); `review_panel_html` returns (tab HTML, {id(row): lines}) and each material gets the question / risk heading + its own line. Status
@@ -459,8 +449,7 @@ columns, RM Issues). Rule-based, offline. Separate file because 4_Status = exact
 - **News style** (user 29-Nov-2026: "rewrite the Review text in a journalistic style; I use it in the weekly S&OP meeting, leadership must understand fast"): every card = red status chip + **headline that states the finding** (count + earliest date / largest value already in the lines: 'Plan not safe to commit: 4 raw materials run dry by 22-Dec - first on 25-Nov'; `_pl` = singular / plural + verb) + the manager's question in small grey ('Asked ...'; still EXACTLY 3 per manager) + one 'why it matters' sentence + red 'Decision needed' box (only when there is something to decide). Top of the tab: red kicker 'S&OP brief · stock as of <base date>' + top story (first red manager headline, tap = jump) + one-line count lede; 'At a glance' = 'Headlines' (headline text). Detail lines unchanged (material page unchanged). No new number.
 - **Arrival quantity AND days** (user 29-Nov-2026: "Arrival qty in all Review need to show both quantity and inv day converted"): every arrival
   quantity in the Review tab (+ material page Review pill) = '93,480 PC = 16.7 days' (`qty_days`, src/14 = the `ata_days` division qty / Usage/Day;
-  `ata_show(.., qty=True, uom=)` for the arrival list, `_rv_qd` for line totals: Logistics lines, WSA delivery rows, late vessels, holiday shipments,
-  overdue). User 29-Nov-2026 "Yes, and same for calendar and week tab in 5_Web": the SAME format in every output - `ata_show` (1_MRP ALERT /
+  `ata_show(.., qty=True, uom=)` for the arrival list, `qty_days` for the overdue lines). User 29-Nov-2026 "Yes, and same for calendar and week tab in 5_Web": the SAME format in every output - `ata_show` (1_MRP ALERT /
   Action List / Material Status, 4_Status 'Arrival at plant' + 'next:' line, 5_Web Summary, 6_Email), 4_Status 'ETA - PO' / 'ETA - PR'
   (`_eta_cols_days`, unit from the sheet's UOM column) and the 5_Web Calendar / Weeks arrival + PO / PR ETA lines (JS `qd` = `qty_days`). Not changed: 'Not counted (no customer demand yet)' in transit (show it, don't
   count it = quantity only) and the substitute's own arrivals inside the `subcov` text. No Usage/Day = quantity only.

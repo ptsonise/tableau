@@ -1140,207 +1140,6 @@ def _rv_it(r, s):
 def _pl(n, one, many=None, vb=None):
     """Review headline count: '1 raw material' / '3 raw materials' (+ verb: vb=('runs','run')) (news style, user 29-Nov-2026)."""
     return f"{n} {one if n==1 else (many or one+'s')}"+(f" {vb[0] if n==1 else vb[1]}" if vb else '')
-def _rv_qd(v_, b_):
-    """Review: an arrival quantity of ALERT row b_ as quantity AND days of cover (user 29-Nov-2026, `qty_days`)."""
-    return qty_days(v_,b_.get('need'),b_.get('uom') or '')
-def _review_risks(rm_, t0, D, nm, fd, per, arr):
-    """8_Review 'Supply plan & logistics risk' call-outs (user 29-Nov-2026: "most material imported from China and Vietnam. 8_Review should
-       call out risk in terms of supply plan and logistics"). Raw materials only (= S&OP / Supply chain scope), at-risk materials (ALERT class
-       0 / 1) first. Facts only, every value as read: ALERT rows (stock zero, lead time, `ata_show`), ETD_LATE (= ETD alert sheet), the counted
-       PPC In_Transit lines (= the 1_MRP in-transit lines: POL, POD, vessel, STATUS, ATD, ETA as per booking, Revised ETA Port, PPC 'Delay',
-       'ES Status'). Presentation only, no new number, in no calculation. Returns [((title, subtitle), [(heading, lead, items, tag)])]."""
-    rmc={}
-    for r in rm_: rmc.setdefault(str(r['code']).strip().upper(),[]).append(r)
-    back={str(v_).strip().upper():str(k_).strip().upper() for k_,v_ in CODE_SWAP.items()}   # MIS code -> your BOM code (folded busbar / tapes)
-    def row_of(c_):
-        c_=str(c_ or '').strip().upper(); c_=c_ if c_ in rmc else back.get(c_,c_)
-        return (rmc.get(c_) or [None])[0]
-    atr=lambda r: r['cls'] in (0,1)
-    nm0=lambda r: str(r['name']).split('\n')[0]
-    rsk=lambda r: (f" - AT RISK, stock zero {D(fd(r))}" if atr(r) and fd(r) is not None else '')
-    def q0(v_): return f"{v_:,.0f}" if isinstance(v_,(int,float)) else str(v_ or '-')
-    def dd(v_): return D(v_) if isinstance(v_,(dt.datetime,dt.date)) else '-'
-    def tx(v_): return ' '.join(str(v_ or '').split())
-    def srt(d_): return sorted(d_.items(),key=lambda kv_:(not atr(row_of(kv_[0])),fd(row_of(kv_[0])) or pd.Timestamp.max,kv_[0]))
-    # ---- counted PPC In_Transit lines (the same lines and filter as the 1_MRP in-transit projection)
-    L=[]
-    try:
-        R_=list(wb_ro(MIS_PATH_[0])['In Transit'].iter_rows(values_only=True)) if MIS_PATH_[0] else []
-    except Exception as ex_: R_=[]; print(f"NOTE: 8_Review logistics risk not read ({type(ex_).__name__}: {ex_})")
-    if R_:
-        H_=[tx(h_).lower().rstrip('.') for h_ in R_[0]]; ix=lambda n_: H_.index(n_) if n_ in H_ else None
-        iES,iDL=ix('es status'),ix('delay')
-        for r in R_[1:]:
-            if len(r)<40 or not isinstance(r[34],(int,float)) or r[34]<=0 or not it_ok(r): continue
-            b_=row_of(r[39])
-            if b_ is None: continue
-            g_=lambda i_: r[i_] if i_ is not None and i_<len(r) else None
-            L.append(dict(code=str(b_['code']).strip().upper(),b=b_,qty=r[34],sup=tx(r[1]),vessel=tx(r[12]),pol=tx(r[17]).title(),pod=tx(r[18]).title(),
-                          st=tx(r[22]),grp=it_status_group(r[22]),etd=_any_date(r[26]),atd=_any_date(r[27]),eta_b=_any_date(r[28]),eta_p=_any_date(r[29]),
-                          ata=_any_date(r[35]),es=tx(g_(iES)),
-                          delay=g_(iDL) if isinstance(g_(iDL),(int,float)) and not isinstance(g_(iDL),bool) else None))
-    def grp(xs):
-        o_={}
-        for x_ in xs: o_.setdefault(x_['code'],[]).append(x_)
-        return o_
-    def lines_txt(xs):
-        a_=sorted(x_['ata'] for x_ in xs if isinstance(x_['ata'],(dt.datetime,dt.date)))
-        return (f"{len(xs)} line(s), {_rv_qd(sum(x_['qty'] for x_ in xs),xs[0]['b'])}"+
-                (f", arrival at plant {D(a_[0])}"+(f" → {D(a_[-1])}" if a_[-1]!=a_[0] else '') if a_ else ''))
-    def after_so(b_,xs):
-        f_=fd(b_); a_=[x_['ata'] for x_ in xs if isinstance(x_['ata'],(dt.datetime,dt.date))]
-        return ' - ARRIVES AFTER THE STOCK-OUT' if f_ is not None and a_ and pd.Timestamp(min(a_)).normalize()>f_ else ''
-    SP=[]; LG=[]
-    # ---- supply plan 1: stock-out inside the transit lead time = an order placed today arrives too late; only what is already shipped can help
-    lt_=sorted([r for r in rm_ if fd(r) is not None and r.get('lt') and (fd(r)-t0).days<int(r['lt'])],key=fd)
-    SP.append(('Stock-out inside the import lead time',
-               (f"{_pl(len(lt_),'raw material',vb=('runs','run'))} out before a new sea order can land - first on {D(fd(lt_[0]))}" if lt_ else 'Every raw material stock-out is still beyond the import lead time'),
-               ("A purchase order placed today arrives too late: only stock already shipped from China / Vietnam can cover these." if lt_ else
-                'A normal sea order from China / Vietnam still arrives in time.'),
-               ('Air freight, a substitute or a module plan change - per material.' if lt_ else ''),
-               [_rv_it(r,f"{nm(r)}: stock zero {per(r)}; lead time {int(r['lt'])} days; on the way: {arr(r) or 'nothing'}") for r in lt_],'red' if lt_ else 'ok'))
-    # ---- supply plan 2: supplier has not shipped your WSA delivery (= ETD alert: ETD passed / arrives after the stock-out, BL# not on PPC In_Transit)
-    nsh={}
-    for e_ in ETD_LATE:
-        code_,name_,cls_,first_,uom_=_etd_alert(e_); fl_=_etd_flag(e_,first_)
-        if fl_>1 or row_of(code_) is None: continue
-        nsh.setdefault(str(row_of(code_)['code']).strip().upper(),[]).append((e_,fl_,uom_))
-    it_=[]
-    for c_,xs in srt(nsh):
-        b_=row_of(c_); sh_=sorted({tx(e_['shipper']) for e_,_,_ in xs if tx(e_['shipper'])}); lp_=[e_['late'] for e_,_,_ in xs if e_['passed']]
-        it_.append(_rv_it(b_,f"{nm0(b_)}: {len(xs)} WSA delivery row(s), {qty_days(sum(e_['qty'] or 0 for e_,_,_ in xs),b_.get('need'),xs[0][2] or '')}"
-                   +(f", ETD passed up to {max(lp_)} day(s) ago" if lp_ else '')+(f", {sum(1 for _,f_,_ in xs if f_==0)} arrive after the stock-out" if any(f_==0 for _,f_,_ in xs) else '')
-                   +(f"; shipper {', '.join(sh_)}" if sh_ else '')+rsk(b_)))
-    SP.append(('Supplier has not shipped the planned delivery',
-               (f"Suppliers missed the ship date on {_pl(len(it_),'raw material')}" if it_ else 'Every late WSA delivery is now on the water'),
-               ("The planned WSA delivery has a passed ETD, or lands after the stock-out, and its BL# is not on PPC In_Transit (ETD alert sheet)." if it_ else
-                'Every WSA delivery with a passed ETD is on PPC In_Transit.'),
-               ('A firm ship date from each supplier this week.' if it_ else ''),it_,'red' if any('AT RISK' in x_ for x_ in it_) else ('amber' if it_ else 'ok')))
-    # ---- supply plan 3: one supplier / one port of loading for an at-risk material (no second source on the water)
-    one=[]
-    for c_,xs in sorted(grp(L).items(),key=lambda kv_:(fd(row_of(kv_[0])) or pd.Timestamp.max)):
-        b_=row_of(c_)
-        if not atr(b_): continue
-        su_=sorted({x_['sup'] for x_ in xs if x_['sup']}); po_=sorted({x_['pol'] for x_ in xs if x_['pol']})
-        if len(su_)==1: one.append(_rv_it(b_,f"{nm0(b_)}: everything on the way is from {su_[0]}, loaded at {', '.join(po_) or '-'}{rsk(b_)}"))
-    SP.append(('Single source on the water',
-               (f"{_pl(len(one),'at-risk raw material',vb=('hangs','hang'))} on one supplier" if one else 'No at-risk raw material hangs on a single supplier'),
-               ("Everything on the water comes from ONE supplier: one delay at that supplier or port hits the whole supply." if one else
-                'Every at-risk raw material with shipments has more than one supplier on the water.'),
-               ('A back-up supplier or a buffer shipment.' if one else ''),one,'amber' if one else 'ok'))
-    # ---- logistics 1: booked but not sailed (STATUS at origin, or ETD passed and no ATD)
-    org=[x_ for x_ in L if x_['grp']=='At origin' or (isinstance(x_['etd'],(dt.datetime,dt.date)) and pd.Timestamp(x_['etd']).normalize()<t0 and not isinstance(x_['atd'],(dt.datetime,dt.date)))]
-    it_=[]
-    for c_,xs in srt(grp(org)):
-        b_=row_of(c_); et_=sorted(x_['etd'] for x_ in xs if isinstance(x_['etd'],(dt.datetime,dt.date)))
-        it_.append(_rv_it(b_,f"{nm0(b_)}: {lines_txt(xs)}; POL {', '.join(sorted({x_['pol'] for x_ in xs if x_['pol']})) or '-'}"+(f", ETD {D(et_[0])}" if et_ else '')+after_so(b_,xs)+rsk(b_)))
-    LG.append(('Still at the port of loading (not sailed)',
-               (f"Shipments for {_pl(len(it_),'raw material')} are booked but have not sailed" if it_ else 'Every counted shipment has sailed'),
-               ("PPC In_Transit STATUS 'At origin', or the ETD has passed with no ATD." if it_ else 'No PPC In_Transit line is still at origin.'),
-               ('The forwarder confirms the new sailing date.' if it_ else ''),it_,'red' if any('AT RISK' in x_ for x_ in it_) else ('amber' if it_ else 'ok')))
-    # ---- logistics 2: vessel delayed (PPC 'Delay' = Revised ETA Port later than the ETA as per booking)
-    dl=[x_ for x_ in L if (x_['delay'] or 0)>0]
-    it_=[]
-    for c_,xs in srt(grp(dl)):
-        b_=row_of(c_); w_=max(xs,key=lambda x_:x_['delay']); n_=len(grp(L).get(c_) or xs)
-        it_.append(_rv_it(b_,f"{nm0(b_)}: {len(xs)} of {n_} line(s) late, {_rv_qd(sum(x_['qty'] for x_ in xs),b_)}; longest {q0(w_['delay'])} day(s) = "
-                   f"{w_['vessel'] or '-'} ({w_['pol'] or '-'} → {w_['pod'] or '-'}, booked ETA {dd(w_['eta_b'])}, now {dd(w_['eta_p'])}, arrival at plant {dd(w_['ata'])})"+after_so(b_,xs)+rsk(b_)))
-    LG.append(('Vessel delayed against the booking',
-               (f"Vessels run late for {_pl(len(it_),'raw material')} - up to {q0(max(x_['delay'] for x_ in dl))} days" if it_ else 'No vessel is late against its booking'),
-               ("Revised ETA Port is later than the ETA as per booking (PPC 'Delay' column). Red tag = lands after the stock-out." if it_ else 'No counted shipment is later than its booking.'),
-               ('Expedite every line tagged ARRIVES AFTER THE STOCK-OUT.' if it_ else ''),it_,'red' if any('AFTER THE STOCK-OUT' in x_ and 'AT RISK' in x_ for x_ in it_) else ('amber' if it_ else 'ok')))
-    # ---- logistics 3: at the US port / held, customs entry (ES Status) not approved
-    pt=[x_ for x_ in L if x_['grp']=='Held (customs / issue)' or ((x_['grp']=='At port (POD)' or (isinstance(x_['eta_p'],(dt.datetime,dt.date))
-        and pd.Timestamp(x_['eta_p']).normalize()<=t0)) and 'approved' not in x_['es'].lower())]
-    it_=[]
-    for c_,xs in srt(grp(pt)):
-        b_=row_of(c_); es_=sorted({x_['es'] or 'no ES status' for x_ in xs}); st_=sorted({x_['st'] for x_ in xs if x_['st']})
-        it_.append(_rv_it(b_,f"{nm0(b_)}: {lines_txt(xs)}; POD {', '.join(sorted({x_['pod'] for x_ in xs if x_['pod']})) or '-'}; STATUS {', '.join(st_) or '-'}; ES Status {', '.join(es_)}"+after_so(b_,xs)+rsk(b_)))
-    LG.append(('At the US port: held or customs not cleared',
-               (f"Shipments for {_pl(len(it_),'raw material')} are stuck at the US port" if it_ else 'Nothing is held at the US port'),
-               ("Held, or at / past the US port (Revised ETA Port) with the customs entry (ES Status) not approved." if it_ else
-                'Every shipment at or past the US port has its customs entry (ES Status) approved, and none is held.'),
-               ('The broker clears the entry; trucking to the plant is booked.' if it_ else ''),it_,'red' if any('AT RISK' in x_ for x_ in it_) else ('amber' if it_ else 'ok')))
-    HD=_review_holidays(rm_,L,t0,D,nm,nm0,fd,arr,rsk,q0,grp,srt,row_of,atr)
-    pl_=Counter(x_['pol'] for x_ in L if x_['pol'])
-    sub_=('Raw materials only, at-risk first. Shipments on the water by port of loading: '+', '.join(f"{k_} {n_} line(s)" for k_,n_ in pl_.most_common())) if pl_ else 'Raw materials only, at-risk first.'
-    return [(('Supply plan risk','Will the suppliers deliver in time?'),SP),(('Logistics risk',sub_),LG)]+HD
-def _review_holidays(rm_, L, t0, D, nm, nm0, fd, arr, rsk, q0, grp, srt, row_of, atr):
-    """8_Review 'Holiday risk' (user 29-Nov-2026: "China holiday, Vietnam holiday and US holiday might impact the ETD / ETA"). Holidays = Settings
-       HOLIDAYS (else HOLIDAY_DEFAULT); origin country = PPC In_Transit POL (`port_country`). Window: China / Vietnam = from - HOL_PRE_DAYS .. to +
-       HOL_POST_DAYS; US = from .. to + US_HOL_POST_DAYS. Raw materials only, at-risk first. Flags only - no ETD / ETA is moved, in no calculation."""
-    hz=t0+pd.Timedelta(days=ALERT_HORIZON)
-    up=[h_ for h_ in HOLIDAYS if h_['to']+pd.Timedelta(days=HOL_POST_DAYS)>=t0 and h_['fr']-pd.Timedelta(days=HOL_PRE_DAYS)<=hz]
-    if not up: return []
-    hn=lambda hs: '; '.join(dict.fromkeys(f"{h_['c']} {h_['name']} {D(h_['fr'])}"+(f"→{D(h_['to'])}" if h_['to']!=h_['fr'] else '') for h_ in sorted(hs,key=lambda h_:(h_['fr'],h_['c']))))
-    cty=lambda x_: port_country(x_['pol'],x_['sup'])
-    sup_c={}                                                        # PPC supplier name -> origin countries (for WSA rows, which have no POL)
-    for x_ in L:
-        if cty(x_): sup_c.setdefault(x_['sup'].upper(),set()).add(cty(x_))
-    def wsa_c(sh_):
-        t_=[w_ for w_ in re.split(r'[^A-Za-z]+',str(sh_ or '').upper()) if len(w_)>=3]
-        if not t_: return set()
-        if t_[0] in ('VIETNAM','CHINA'): return {'VN' if t_[0]=='VIETNAM' else 'CN'}
-        return set().union(*[v_ for k_,v_ in sup_c.items() if t_[0] in re.split(r'[^A-Z]+',k_)] or [set()])
-    H=[]
-    # ---- 1) ETD inside a China / Vietnam holiday window: booked lines not sailed yet + your WSA deliveries not on PPC In_Transit
-    hit={}
-    for x_ in L:
-        if isinstance(x_['atd'],(dt.datetime,dt.date)) or not isinstance(x_['etd'],(dt.datetime,dt.date)): continue
-        hs_=holidays_on(cty(x_),x_['etd'],HOL_PRE_DAYS,HOL_POST_DAYS)
-        if hs_: hit.setdefault(x_['code'],[]).append((f"PPC line ETD {D(x_['etd'])} ({x_['pol'] or cty(x_)})",x_['qty'],hs_))
-    for e_ in ETD_LATE:
-        if e_['passed']: continue                                    # a passed ETD is already on 'Supplier has not shipped'
-        code_=_etd_alert(e_)[0]; b_=row_of(code_)
-        if b_ is None: continue
-        for c_ in sorted(wsa_c(e_['shipper'])):
-            hs_=holidays_on(c_,e_['etd'],HOL_PRE_DAYS,HOL_POST_DAYS)
-            if hs_: hit.setdefault(str(b_['code']).strip().upper(),[]).append((f"WSA row ETD {D(e_['etd'])} ({str(e_['shipper'] or '').strip()})",e_['qty'] or 0,hs_)); break
-    it_=[]
-    for c_,xs in srt(hit):
-        b_=row_of(c_)
-        it_.append(_rv_it(b_,f"{nm0(b_)}: {len(xs)} shipment(s), {_rv_qd(sum(q_ for _,q_,_ in xs),b_)}; {', '.join(t_ for t_,_,_ in xs[:6])}"+(f" +{len(xs)-6} more" if len(xs)>6 else '')
-                   +f"; holiday {hn([h_ for _,_,hs_ in xs for h_ in hs_])}"+rsk(b_)))
-    H.append(('ETD falls in a China / Vietnam holiday',
-              (f"Holiday threatens the ship date of {_pl(len(it_),'raw material')}" if it_ else 'No planned ETD falls in a China / Vietnam holiday'),
-              (f"The planned ETD (not sailed yet) is {HOL_PRE_DAYS} days before to {HOL_POST_DAYS} days after an origin holiday: factories close early, ports and vessels are full." if it_ else
-               'No planned ETD falls in a China / Vietnam holiday window.'),
-              ('The supplier confirms the ETD, or ships earlier.' if it_ else ''),it_,'red' if any('AT RISK' in x_ for x_ in it_) else ('amber' if it_ else 'ok')))
-    # ---- 2) the order that must cover the next stock-out has to ship during an origin holiday (latest ETD = first stock-zero - lead time)
-    mc={}
-    for x_ in L:
-        if cty(x_): mc.setdefault(x_['code'],set()).add(cty(x_))
-    it_=[]
-    for r in sorted([r for r in rm_ if fd(r) is not None and r.get('lt')],key=fd):
-        le_=fd(r)-pd.Timedelta(days=int(r['lt']))
-        if le_<t0: continue                                          # already inside the lead time = 'Stock-out inside the import lead time'
-        cs_=mc.get(str(r['code']).strip().upper()) or {'CN','VN'}
-        hs_=[h_ for c_ in sorted(cs_) for h_ in holidays_on(c_,le_,HOL_PRE_DAYS,HOL_POST_DAYS)]
-        if hs_:
-            st_=min(h_['fr'] for h_ in hs_)-pd.Timedelta(days=HOL_PRE_DAYS)
-            it_.append(_rv_it(r,f"{nm(r)}: stock zero {D(fd(r))}, lead time {int(r['lt'])} days -> latest ETD {D(le_)} = inside {hn(hs_)}; "
-                       f"ship before {D(st_)}{'' if mc.get(str(r['code']).strip().upper()) else ' (origin not known - China and Vietnam checked)'}; on the way: {arr(r) or 'nothing'}"))
-    H.append(('Replenishment must ship during a China / Vietnam holiday',
-              (f"Next replenishment of {_pl(len(it_),'raw material')} must ship during a holiday" if it_ else 'No replenishment has to ship during a holiday'),
-              ("The shipment that covers the next stock-out must leave origin inside a holiday window (latest ETD = first stock-zero day - transit lead time)." if it_ else
-               'No latest ETD falls in a China / Vietnam holiday window.'),
-              ('Place / confirm the order to ship before the holiday.' if it_ else ''),it_,'red' if it_ else 'ok'))
-    # ---- 3) arrival at the US port / plant on a US holiday (port, customs, trucking, receiving backlog)
-    us={}
-    for x_ in L:
-        for k_,lab_ in (('eta_p','port ETA'),('ata','arrival at plant')):
-            hs_=holidays_on('US',x_[k_],0,US_HOL_POST_DAYS) if isinstance(x_[k_],(dt.datetime,dt.date)) and pd.Timestamp(x_[k_]).normalize()>=t0 else []
-            if hs_: us.setdefault(x_['code'],[]).append((f"{lab_} {D(x_[k_])}",x_['qty'],hs_,pd.Timestamp(x_[k_]).normalize())); break
-    it_=[]
-    for c_,xs in srt(us):
-        b_=row_of(c_); ds_=[t_ for t_,d_ in sorted({(t_,d_) for t_,_,_,d_ in xs},key=lambda z_:(z_[1],z_[0]))]   # date order
-        it_.append(_rv_it(b_,f"{nm0(b_)}: {len(xs)} line(s), {_rv_qd(sum(q_ for _,q_,_,_ in xs),b_)}; {', '.join(ds_)}; holiday {hn([h_ for _,_,hs_,_ in xs for h_ in hs_])}"+rsk(b_)))
-    H.append(('Arrival on a US holiday',
-              (f"{_pl(len(it_),'raw material',vb=('lands','land'))} on a US holiday" if it_ else 'No arrival falls on a US holiday'),
-              (f"Port ETA or arrival at plant on a US holiday or up to {US_HOL_POST_DAYS} day(s) after it: customs, trucking and plant receiving run slow." if it_ else
-               'No port ETA or arrival at plant falls on a US holiday.'),
-              ('The carrier and the warehouse confirm the delivery slot.' if it_ else ''),it_,'red' if any('AT RISK' in x_ for x_ in it_) else ('amber' if it_ else 'ok')))
-    return [(('Holiday risk','Holidays in the next '+f"{ALERT_HORIZON} days: "+hn(up)),H)]
 def review_panel_html(rows, d0, out_dir):
     """'Review' tab of 5_Web (user 29-Nov-2026: "Move 8_Review to a new tab inside 5_Web"; was the separate 8_Review_<date>.html, user 28-Nov-2026: "4_Status is the only report to the supply chain manager, production manager and S&OP manager to
        challenge my output report. 3 critical most important questions only each person" + "acting like me to answer"). EXACTLY 3 questions per
@@ -1450,7 +1249,6 @@ def review_panel_html(rows, d0, out_dir):
         ("PPC In_Transit quantity with a passed arrival date, not yet in SAP stock; Pending GRN shown." if od else 'No arrival date has passed without stock.'),
         ('The warehouse posts the GR; logistics confirms where the rest is.' if od else ''),
         ([_rv_it(r,f"{nm(r)}: {qty_days(r['ovd'],r.get('need'),r.get('uom') or '')} overdue; Pending GRN {pg(r) if pg(r)!='-' else 'none'}") for r in od]),'amber' if od else 'ok')
-    RK=_review_risks(rm_,t0,D,nm,fd,per,arr)
     # ---------- tab (user 29-Nov-2026 "Review in 5_Web is difficult to read": 'At a glance' list on top, one folding card per question
     #            (red open), each line = material name in bold + one detail per line + red flags; same words, same numbers)
     RN=[('sop','S&amp;OP Manager','Can we commit the plan? - raw materials only'),('pm','Production Manager','Will the line stop? - all materials (RM, PM, CS)'),('scm','Supply Chain Manager','Is supply recovering? - raw materials only')]
@@ -1466,8 +1264,8 @@ def review_panel_html(rows, d0, out_dir):
             m2=re.match(r'(.*?(?:on the way|next arrival):?)\s(.*)$',p_,re.S); h_,b_=(m2.group(1),m2.group(2)) if m2 else ('',p_)
             return h_,[re.sub(r'\s+',' ',y_).strip() for c_ in b_.split(' | ') for y_ in re.split(r'\s{3,}',c_) if y_.strip()]
         xs_=tsp(p_,'; ')
-        if len(xs_)>1:                                                  # stock-zero windows, holidays, substitute covers
-            m2=re.match(r'(stock zero|holiday|short from|Then .*? covers)\s+(.*)$',xs_[0],re.S)
+        if len(xs_)>1:                                                  # stock-zero windows, substitute covers
+            m2=re.match(r'(stock zero|short from|Then .*? covers)\s+(.*)$',xs_[0],re.S)
             return (m2.group(1),[m2.group(2)]+xs_[1:]) if m2 else ('',xs_)
         m2=re.match(r'customers\s+(.*)$',p_,re.S)
         if m2 and len(tsp(m2.group(1),', '))>1: return 'customers',tsp(m2.group(1),', ')
@@ -1507,10 +1305,6 @@ def review_panel_html(rows, d0, out_dir):
                 +f"</div><p class=q>{E(hl or q)}</p>"+(f"<p class=qn>{ql}{E(q)}</p>" if hl else '')+f"</summary><p class=a>{lead}</p>"
                 +(f"<p class=ask><b>Decision needed</b>{E(ask)}</p>" if ask else '')+(f"<div class=its>{li}</div>" if li else '')+"</details>")
     k_n=0
-    for sec_,blk_ in RK:
-        cards.append(f"<h2>{E(sec_[0])}</h2><p class=sfx>{E(sec_[1])}</p>")
-        for q,hl,lead,ask,items,tag in blk_:
-            k_n+=1; cards.append(qa('',q,E(lead),items,tag,f"rvq{k_n}",E(sec_[0]),hl,ask))
     for k_,t1,t2 in RN:
         cards.append(f"<h2>{t1}</h2><p class=sfx>{t2}</p>")
         for i_,(q,hl,lead,ask,items,tag) in enumerate(QA[k_],1):
@@ -1536,8 +1330,6 @@ def review_panel_html(rows, d0, out_dir):
             for r_ in getattr(x_,'rs',[]):
                 sb_=bool(r_.get('subcov')) and str(r_['subcov']) in str(x_)
                 PM.setdefault(id(r_),[]).append(qa(kick,q,line(x_,sb_),[],t_))
-    for sec_,blk_ in RK:
-        for q,hl,lead,ask,items,tag in blk_: put(E(sec_[0]),q,items,tag)
     for k_,t1,t2 in RN:
         for i_,(q,hl,lead,ask,items,tag) in enumerate(QA[k_],1): put(f"{t1} · Q{i_}",q,items,tag,XP.get((k_,i_),()))
     print(f"  5_Web Review tab: 3 questions each for S&OP, Production, Supply chain (on {os.path.basename(st_path)}); material pages with a Review line: {len(PM)}",flush=True)

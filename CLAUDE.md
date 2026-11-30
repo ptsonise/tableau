@@ -92,7 +92,7 @@ back through `old_names_copy`. New sheet = add it to the table. 2_WSA keeps the 
   Calendar + Weeks tabs (red = RM only); round red '↑' back-to-top button above the bottom bar after ~1 screen of scrolling (page + material page); 'AA' text size (85-150 %, default 115 %, content only); Summary detail lines = bullets (one per stock-zero period / arrival, same text) + Share pill on home + material page (user 29-Nov-2026). Presentation only.
   NO 'Reports' tab / Excel viewer inside 5_Web (deleted user 30-Nov-2026, do not rebuild); ☰ menu = views + material search only.
 - **Daily email**: user's 18-Nov layout, no signature, no counts, facts only; To / Cc from `Daily_Email_Settings.txt` (never in repo).
-- **5_Web 'Review' tab** (`review_panel_html`, was 8_Review.html; moved user 29-Nov-2026): challenges 4_Status only - EXACTLY 3 questions each for S&OP / Production / Supply chain manager + planner answers (S&OP + Supply chain = RM only, Production = all materials), from ALERT rows + the finished 4_Status; no new number. Above the questions (user 29-Nov-2026, imports China / Vietnam): 'Supply plan risk' + 'Logistics risk' + 'Holiday risk' (CN / VN / US, Settings HOLIDAYS, origin = POL `port_country`; flags only, no ETD / ETA moved) call-outs, RM only, at-risk first (`_review_risks`). Detail: RULES_DETAIL '5_Web Review tab'.
+- **5_Web 'Review' tab** (`review_panel_html`, was 8_Review.html; moved user 29-Nov-2026): challenges 4_Status only - EXACTLY 3 questions each for S&OP / Production / Supply chain manager + planner answers (S&OP + Supply chain = RM only, Production = all materials), from ALERT rows + the finished 4_Status; no new number. NO 'Supply plan' / 'Logistics' / 'Holiday risk' call-outs (deleted user 30-Nov-2026, do not rebuild). Detail: RULES_DETAIL '5_Web Review tab'.
   News style (user 29-Nov-2026, weekly S&OP meeting): headline = the finding (count + date), question small under it, why-it-matters line, red 'Decision needed'; top story + 'Headlines' list on top.
   Readable layout (user 29-Nov-2026): folding cards (red open), each line = numbered bold material name + red flag tags + one bullet per fact, lists as sub-bullets; same text. Arrival quantities = quantity AND days (`qty_days`, as every output).
   Material page (user 29-Nov-2026): pills Overview / Arrival / Weeks / **Review** = only the Review lines that name that material (same text; `_rv_it` keeps the row).
@@ -125,7 +125,6 @@ A number not listed = DEFAULT; add it here + `check_rules.py` when touched. Chan
 | Safety stock method (`ss_rop`) | service level: z x sqrt(LT x sd_day^2 + Usage/Day^2 x sd_LT^2); ROP = Usage/Day x LT + SS | USER |
 | `SS_SL` service level % | AX 98, AY 97, AZ 95, BX/BY 95, BZ 92, C* 90, PM 90 | DEFAULT |
 | `SS_LT_SD_PCT` (no WSA history) | 25 % of lead time | DEFAULT |
-| `HOL_PRE_DAYS` / `HOL_POST_DAYS` / `US_HOL_POST_DAYS` (5_Web Review tab holiday window) | 7 / 7 / 2 | DEFAULT |
 | `IT_STATUS_ONLY` / `UNLIMITED_CODES` | False / PMPKM338, 523 | USER |
 | PPC line without ATA (no Final AtA column) | Revised ETA Port + 5 | USER |
 | PPC In_Transit line needs | ETD + ETA + BL# + Final AtA | USER |
