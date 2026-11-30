@@ -924,7 +924,7 @@ def pr_po_text(codes, sheet=None, own=False, kind=None, dated_only=False):
     if undated>1e-9: ln.append(f"No date: {undated:,.0f}")
     return '  |  '.join(ln)
 def read_ppc_gr(mis_path, alias, fac):
-    """PPC sheet 'GR' (SAP material documents) -> GR_REF: 'Qty in unit of entry' on 'Posting Date' (Debit/Credit 'H' = minus).
+    """PPC sheet 'GR' (SAP material documents) -> GR_REF: quantity on 'Posting Date', columns + sign by `gr_cols` (old + new layout).
        Material -> MIS MB52 Final Material Code, then the alternate-code alias. User 20-Nov-2026: "GR sheet is for reference only,
        don't count it in any calculation yet" -> only the 4_Status reference columns read GR_REF (`gr_ref_since`, `gr_ref_last`)."""
     GR_REF.clear()
@@ -936,8 +936,9 @@ def read_ppc_gr(mis_path, alias, fac):
     except Exception as _e_: _swallow(0,_e_); return False
     if not rows: return False
     hl=[' '.join(str(x or '').split()).lower() for x in rows[0]]
-    if not {'material','posting date','qty in unit of entry'}<=set(hl): return False
-    iM,iD,iQ=hl.index('material'),hl.index('posting date'),hl.index('qty in unit of entry'); iH=hl.index('debit/credit ind') if 'debit/credit ind' in hl else None
+    gc_=gr_cols(hl)                      # = `_gr_double_index`: old + new GR layout (user 30-Nov-2026)
+    if gc_ is None: return False
+    iM,iD,iQ,sg_=gc_
     fin=_mb52_final(mis_path)
     n=0
     for r in rows[1:]:
@@ -947,7 +948,7 @@ def read_ppc_gr(mis_path, alias, fac):
             try: q=float(q.replace(',',''))
             except ValueError: q=None
         if not c or not isinstance(q,(int,float)) or isinstance(q,bool) or not q: continue
-        q=abs(float(q))*(-1.0 if iH is not None and str(r[iH] or '').strip().upper()=='H' else 1.0)
+        q=sg_(r,float(q))
         c=fin.get(c,c)
         if c in alias: q=q*fac.get(c,1.0); c=alias[c]
         d=_any_date(r[iD]); n+=1

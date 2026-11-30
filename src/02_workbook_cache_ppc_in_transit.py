@@ -215,13 +215,13 @@ UNIT_SHEETS={'MB52':('material',[('total stock','base unit of measure'),('unrest
              'PR':('material',[('quantity requested','unit of measure'),('quantity ordered','unit of measure')],'name of supplier',['unit of measure']),
              'PO':('material',[('order quantity','order unit'),('still to be delivered (qty)','order unit'),('still to be invoiced (qty)','order unit'),
                                ('quantity in sku','stockkeeping unit')],'supplier/supplying plant',['order unit','stockkeeping unit']),
-             'GR':('material',[('qty in unit of entry','unit of entry'),('quantity','base unit of measure'),('qty in order unit','order unit')],'batch',
-                   ['unit of entry','base unit of measure','order unit'])}
+             'GR':('material',[('qty in unit of entry','unit of entry'),('quantity','base unit of measure|unit of entry'),('qty in order unit','order unit')],'batch',
+                   ['unit of entry','base unit of measure','order unit'])}   # new GR layout (user 30-Nov-2026): 'Quantity' in 'Unit of Entry'
 def _unit_rows(name, rows, src):
     """Rows of an input sheet with every quantity in YOUR BOM unit (UNIT_SHEETS; header = first row) and the unit cells relabelled."""
     sp=UNIT_SHEETS.get(name)
     if not sp or not rows or not _unit_tables()['bom']: return rows
-    hl=[_hnorm(x) for x in rows[0]]; ix=lambda k: hl.index(k) if k and k in hl else None
+    hl=[_hnorm(x) for x in rows[0]]; ix=lambda k: next((hl.index(a) for a in k.split('|') if a in hl),None) if k else None   # 'a|b' = first header found
     ic,isp=ix(sp[0]),ix(sp[2]); qs=[(ix(a),ix(b)) for a,b in sp[1]]; qs=[(a,b) for a,b in qs if a is not None]; rl=[ix(k) for k in sp[3] if ix(k) is not None]
     if ic is None: return rows
     out=[rows[0]]
@@ -306,6 +306,22 @@ def _inv_key(v):
     """Invoice number for matching: no spaces, upper case, no trailing '.0' (81117083.0 = 81117083)."""
     s_=re.sub(r'\s+','',str(v if v is not None else '')).upper()
     return s_[:-2] if s_.endswith('.0') and s_[:-2].isdigit() else s_
+GR_REV_MVT={'102','122','162'}   # SAP movement types that take a receipt back (reversal / return to vendor) = minus (DEFAULT)
+def gr_cols(hl):
+    """PPC GR sheet columns, ONE rule for every GR reader (old + new layout, user 30-Nov-2026): (material, posting date, quantity,
+       sign function). Quantity = 'Qty in unit of entry', else 'Quantity' (new layout, in 'Unit of Entry'). Sign: Debit/Credit 'H' = minus;
+       no such column -> Movement Type 102 / 122 / 162 = minus; neither -> the quantity's own sign. None when a column is missing."""
+    ix=lambda *ns: next((hl.index(n) for n in ns if n in hl),None)
+    iM,iD,iQ=ix('material'),ix('posting date'),ix('qty in unit of entry','quantity'); iH,iT=ix('debit/credit ind'),ix('movement type')
+    if None in (iM,iD,iQ): return None
+    def sign(r,q):
+        if iH is not None: return abs(q)*(-1.0 if str((r[iH] if iH<len(r) else '') or '').strip().upper()=='H' else 1.0)
+        if iT is not None:
+            t_=str((r[iT] if iT<len(r) else '') or '').strip()
+            t_=t_[:-2] if t_.endswith('.0') else t_
+            if t_ in GR_REV_MVT: return -abs(q)
+        return q
+    return iM,iD,iQ,sign
 def _gr_double_index():
     """PPC GR sheet -> {(invoice, SAP material): net qty posted on / before the MB52 date} + the materials with a PPC count (main table)
        + the alias of this run. The ONE use of the GR sheet in a calculation (user 29-Nov-2026 '5 A'); else GR stays reference only.
@@ -323,16 +339,15 @@ def _gr_double_index():
     if rows:
         hl=[' '.join(str(x or '').split()).lower() for x in rows[0]]
         inv_col=next((hl.index(h.lower()) for h in GR_INV_HEADS if h.lower() in hl),None)
-        iM=hl.index('material') if 'material' in hl else None; iD=hl.index('posting date') if 'posting date' in hl else None
-        iQ=hl.index('qty in unit of entry') if 'qty in unit of entry' in hl else None; iH=hl.index('debit/credit ind') if 'debit/credit ind' in hl else None
-        if inv_col is None or None in (iM,iD,iQ):
-            print(f"WARNING: PPC GR sheet has no invoice column ({' / '.join(GR_INV_HEADS)}) - the SAP GR double-count check is NOT done this run",flush=True)
+        gc_=gr_cols(hl); iM,iD,iQ,sg_=gc_ if gc_ else (None,None,None,None)
+        if inv_col is None or gc_ is None:
+            print(f"WARNING: PPC GR sheet has no invoice ({' / '.join(GR_INV_HEADS)}) / Material / Posting Date / quantity column - the SAP GR double-count check is NOT done this run",flush=True)
         else:
             for r in rows[1:]:
                 if not r or len(r)<=max(inv_col,iM,iD,iQ): continue
                 k_=(_inv_key(r[inv_col]),str(r[iM] or '').strip().upper()); q_=_num_cell(r[iQ]); d_=_any_date(r[iD])
                 if not k_[0] or not k_[1] or not q_ or d_ is None or d_>mb_: continue     # posted after the MB52 date = not in the stock yet
-                q_=(abs(q_)*(-1.0 if str(r[iH] or '').strip().upper()=='H' else 1.0)) if iH is not None else q_
+                q_=sg_(r,q_)
                 idx[k_]=idx.get(k_,0.0)+q_
         try:
             cr=list(_count_main_table(w).iter_rows(values_only=True)) if (w and 'Count' in w.sheetnames) else []

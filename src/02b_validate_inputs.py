@@ -43,7 +43,7 @@ INPUT_SPEC=[
  dict(file='PPC',sheet=('PO',),use='info',need=False,row='Material',
       cols=('Purchasing Document','Item','Material','Still to be delivered (qty)'),num=('Still to be delivered (qty)',)),
  dict(file='PPC',sheet=('GR',),use='calc',need=False,row='Material',          # calc since 29-Nov-2026 ('5 A', `gr_in_stock`): wrong date / qty = ERROR
-      cols=('Material','Posting Date','Qty in unit of entry','|'.join(GR_INV_HEADS)),num=('Qty in unit of entry',),date=('Posting Date',)),
+      cols=('Material','Posting Date','Qty in unit of entry|Quantity','|'.join(GR_INV_HEADS)),num=('Qty in unit of entry|Quantity',),date=('Posting Date',)),
  dict(file='PPC',sheet=('Pending GR',),use='info',need=False,row='PO.No',
       cols=('Date Pending GR','PO.No','Supplier Name','Invoice No','Invoice Qty'),num=('Invoice Qty',),date=('Date Pending GR',)),
  dict(file='MRP',sheet=('Settings',),use='calc',need=True,settings=True,cols=()),
