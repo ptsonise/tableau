@@ -1165,7 +1165,7 @@ def graft_sheet(pkg_path, src_xlsx, sheet_name, cache=None, hidden=False, tab_co
             if i.filename in parts and i.filename not in done: zout.writestr(i,parts[i.filename]); done.add(i.filename)
         for n_,b_ in parts.items():
             if n_ not in done: zout.writestr(n_,b_)
-    try: os.replace(tmp,pkg_path)
+    try: _mv(tmp,pkg_path)
     except PermissionError: os.remove(tmp); die(f'Could not save {pkg_path} - is it open in Excel? Close it and run again.')
 
 def attach_wsa(DS, BW, extra=()):

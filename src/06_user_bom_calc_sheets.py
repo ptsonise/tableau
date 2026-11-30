@@ -700,7 +700,7 @@ def _safe_save(wb, path):
     print_a4_all(wb,'Daily Material Status' if '4_Status' in os.path.basename(path) else 'MRP Daily')
     tmp_=path+'.saving.xlsx'
     try:
-        wb.save(tmp_); os.replace(tmp_,path)
+        wb.save(tmp_); _mv(tmp_,path)
     finally:
         if os.path.exists(tmp_):
             try: os.remove(tmp_)

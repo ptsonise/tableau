@@ -133,7 +133,7 @@ def rename_sheets(path,key,out=None,back=False):
                     for r_,o_ in tx: t_=r_.sub(lambda m_: m_.group(1)+esc(mp[o_])+m_.group(1),t_)
                     data=t_.encode('utf-8')
                 zo.writestr(it,data)
-    os.replace(tmp,out)
+    _mv(tmp,out)
     return True,[n_ for n_ in have if n_ not in mp]
 _OLDCOPY={}
 def old_names_copy(path):
@@ -189,7 +189,7 @@ def xlsx_font(path):
     tmp_=path+'.font.tmp'
     with zipfile.ZipFile(tmp_,'w',zipfile.ZIP_DEFLATED) as zo:
         for i_ in infos: zo.writestr(i_,new_.get(i_.filename,parts[i_.filename]),compress_type=zipfile.ZIP_DEFLATED)
-    os.replace(tmp_,path); return True
+    _mv(tmp_,path); return True
 # ---------- SAFE OUTPUT SAVE (user 29-Nov-2026): "write to a temp file, rename only after a successful save; delete the old outputs only after
 #            all new files are verified; keep the last good set in a backup folder; a file open in Excel = clear message, no changes".
 #            Every output is written into STAGE_DIR next to the outputs (same disk: the final move is a rename). Only when the WHOLE run worked
@@ -251,7 +251,7 @@ def _stage_drop():
     if not (st_ and STAGE['own'] and os.path.isdir(st_)) or STAGE['keep']: return
     sm_=os.path.join(st_,outfile_name('sum','txt'))
     if STAGE['failed_note'] and os.path.exists(sm_):
-        try: os.replace(sm_,os.path.join(OUTDIR,outfile_name('sum')+'_FAILED.txt'))
+        try: _mv(sm_,os.path.join(OUTDIR,outfile_name('sum')+'_FAILED.txt'))
         except OSError as e_: _swallow(0,e_)
     shutil.rmtree(st_,ignore_errors=True)
 def verify_output(p):
@@ -276,9 +276,13 @@ def verify_output(p):
         with open(p,encoding='utf-8') as h_: t_=h_.read()
         return 'page not complete (no </html>)' if x_.endswith('.html') and '</html>' not in t_[-200:].lower() else None
     except Exception as e_: return f'{type(e_).__name__}: {e_}'
+MV_WAITS=(0,0.5,1,2,3,5,8,10)   # seconds between tries (~30 s in all) - OneDrive / antivirus hold a just-written file (user 30-Nov-2026 FAILED run)
 def _mv(a, b):
-    """Rename a -> b; OneDrive may hold a file a few seconds while it syncs: 4 tries over ~7 s."""
-    for w_ in (0,1,2,4):
+    """Rename a -> b - THE one file swap of every output (staging folder, font / sheet-name / sort rewrites, commit, rollback).
+       OneDrive sync or an antivirus scan holds a just-written file for a while (WinError 5 'Access is denied', WinError 32 'used by
+       another process'): retried for ~30 s (`MV_WAITS`) before the error goes up."""
+    last=None
+    for w_ in MV_WAITS:
         if w_: time.sleep(w_)
         try: os.replace(a,b); return
         except PermissionError as e_: last=e_
@@ -315,7 +319,7 @@ def commit_outputs(required=()):
     except OSError as e_:
         stuck=[]
         for a_,b_ in reversed(done):
-            try: os.replace(b_,a_)
+            try: _mv(b_,a_)
             except OSError: stuck.append(f'{b_} -> {a_}')
         if stuck: STAGE['keep']=True
         print('#'*100+f'\nERROR: NEW OUTPUTS NOT SAVED - a file could not be moved ({type(e_).__name__}: {e_}); '
