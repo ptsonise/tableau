@@ -2,7 +2,7 @@ BOMD_HEAD='Component Description from BOM'
 BOM_DESC={}      # material code -> Description of the PPC BOM (filled in make_daily_material_status; used by the web page)
 DMS_NAME2='Item name'      # second Item name column, right before 'Stock zero from -> to' (user, 23-Nov-2026)
 SUB_HEAD='Covered by substitute'      # Settings SUBSTITUTES (sub_cover, user 25-Nov-2026); only when the run has a substitute
-DMS_WEEKLY_KEEP=('Item name',BOMD_HEAD,'Item Category','UOM','Estimated stock today','SAP stock (MB52)','Physical count','Days of cover (stock only)',SUB_HEAD,
+DMS_WEEKLY_KEEP=('Item name',BOMD_HEAD,'Item Category','UOM','Estimated stock today','SAP stock (MB52)','Physical count','Count date','Days of cover (stock only)',SUB_HEAD,
                  'Usage/Day (module plan)','First stock-zero day',DMS_NAME2,'Stock zero from \u2192 to (\u26a0 = starts inside the transit lead time)',
                  'Arrival at plant (Final AtA)',PO_HEAD,PR_HEAD,PGRN_HEAD,POD_HEAD,STS_HEAD,GRR_HEAD,GRL_HEAD)
 DMS_ORDER=[]     # (code, item name) in the row order of the DMS BOM Weekly sheet (web page list order, user 25-Nov-2026)
@@ -65,6 +65,16 @@ def _bom_weekly_keep(w, hr=2):
                 v_=sc_.get(str(w.cell(r_,jc_).value or '').strip().upper())
                 if v_: c_.value=v_; c_.alignment=Alignment(horizontal='left',vertical='center',wrap_text=False)
         hd={j:str(w.cell(hr,j).value or '').strip() for j in range(1,w.max_column+1)}
+    jp_=next((j for j,h in hd.items() if h=='Physical count'),None)
+    if jc_ and jp_:                                                # 'Count date' after 'Physical count' (user 30-Nov-2026, `count_date` = Material Status)
+        _ins_cols(w,jp_+1,1)
+        for r_ in range(1,w.max_row+1):
+            c_=w.cell(r_,jp_+1); c_._style=_cp2(w.cell(r_,jp_)._style)
+            if r_==hr: c_.value='Count date'
+            elif r_>hr and isinstance(w.cell(r_,jp_).value,(int,float)) and not isinstance(w.cell(r_,jp_).value,bool):
+                ds_=[d_ for d_ in (count_date(cd_) for cd_ in re.split(r'\s*(?:/|,|\+|\n)\s*',str(w.cell(r_,jc_).value or '')) if cd_.strip()) if d_ is not None]
+                if ds_: c_.value=min(ds_).to_pydatetime(); c_.number_format='dd-mmm-yy'
+        hd={j:str(w.cell(hr,j).value or '').strip() for j in range(1,w.max_column+1)}
     miss=[h for h in DMS_WEEKLY_KEEP if h not in hd.values() and h not in (DMS_NAME2,SUB_HEAD)]
     if miss: print(f"NOTE: {HEAT_NAME} (4_Status): column(s) not found, left out: {', '.join(miss)}",flush=True)
     _del_cols(w,[j for j,h in hd.items() if h and h not in DMS_WEEKLY_KEEP and not wk(h)])
@@ -94,7 +104,7 @@ def _dms_weekly_header(w, hr=2):
     import re as _re3
     for c in range(1,last+1):
         if _re3.fullmatch(r'\d{1,2}-[A-Za-z]{3}',str(w.cell(hr,c).value or '')): w.column_dimensions[L(c)].width=13
-    wid_={'Item name':39,BOMD_HEAD:40,SUB_HEAD:60,'Item Category':18,'UOM':5.6,'Estimated stock today':11.6,'SAP stock (MB52)':13,'Physical count':13,'Days of cover (stock only)':13,
+    wid_={'Item name':39,BOMD_HEAD:40,SUB_HEAD:60,'Item Category':18,'UOM':5.6,'Estimated stock today':11.6,'SAP stock (MB52)':13,'Physical count':13,'Count date':11,'Days of cover (stock only)':13,
           'Usage/Day (module plan)':13,'First stock-zero day':13,PGRN_HEAD:11.6,POD_HEAD:14,STS_HEAD:40,GRR_HEAD:13,GRL_HEAD:13}      # widths of the user's own file
     for c in range(1,last+1):
         h_=str(w.cell(hr,c).value or '')
@@ -133,7 +143,7 @@ def _dms_weekly_style(w, hr, last):
         elif h.startswith('Stock zero from'): g[c]='Z'
         else: g[c]=grp_.get(h,'M' if c==1 else g.get(c-1,'M'))
         if h=='Item name': seen_name=True
-    wid={'Item name':39,BOMD_HEAD:34,'Item Category':18,'UOM':6,'Estimated stock today':11,'SAP stock (MB52)':11,'Physical count':11,
+    wid={'Item name':39,BOMD_HEAD:34,'Item Category':18,'UOM':6,'Estimated stock today':11,'SAP stock (MB52)':11,'Physical count':11,'Count date':10,
          'Days of cover (stock only)':10,SUB_HEAD:44,'Usage/Day (module plan)':11,'First stock-zero day':11,'Arrival at plant (Final AtA)':48,
          PO_HEAD:42,PR_HEAD:42,PGRN_HEAD:11,POD_HEAD:14,STS_HEAD:40,GRR_HEAD:11,GRL_HEAD:16}
     for c,h in heads.items():

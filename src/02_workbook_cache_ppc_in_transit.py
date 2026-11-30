@@ -521,7 +521,7 @@ def normalize_in_transit(rows, wbc):
         r=list(fixed[k]); c=str(r[iF] or '').strip()
         if not c or not bom_unit(c): continue
         for j in (iQ,iFQ,iG):
-            if isinstance(r[j],(int,float)) and not isinstance(r[j],bool) and r[j]: r[j]=to_bom(c,r[j],None,r[iS],'PPC In_Transit (1_MRP)',log=j==iQ)
+            if isinstance(r[j],(int,float)) and not isinstance(r[j],bool) and r[j]: r[j]=to_bom(c,r[j],None,r[iS],'MIS In Transit (1_MRP)',log=j==iQ)
         fixed[k]=tuple(r)
     return fixed
 

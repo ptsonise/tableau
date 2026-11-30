@@ -59,6 +59,9 @@ the other output, say why and ask. Shared logic (one source, check both when cha
   'Physical Count Qty' (MRP unit stays: RTV 006 plans in DR, 39,460 KG / 270 = 146 DR; CS / PM use Qty_BOM). 'SAP Closing Stock (BUN)' is not a count.
   Same Key + Qty_BOM + Count date as an earlier row = duplicate, counted once + NOTE (ribbon 036 rows 16/17). A material counted under
   2+ codes rolls forward from the OLDEST count date of the codes with stock > 0 (busbar 047 17-Nov; alias counted 0 on 19-Nov does not reset it).
+- **4_Status Count date** (user 30-Nov-2026 "insert Count date into sheet 01 and 03"): `count_date(code)` in src/07 next to `stock_src` = STOCK_EST date
+  (the count the 'Physical count' column shows; multi-code material = oldest count with stock), else PPC Count 'Count date'. BOM Weekly: `_bom_weekly_keep`
+  (in `DMS_WEEKLY_KEEP`, so 5_Web shows it too); Material Status: `_ms_count_date` on the 4_Status copy. '-' when not counted. Presentation only.
 - **PPC GR layout** (user 30-Nov-2026 'GR updated with new layout'): `gr_cols` = ONE column rule for `read_ppc_gr` + `_gr_double_index` (5 A):
   quantity 'Qty in unit of entry', else 'Quantity' (new layout, unit = 'Unit of Entry'; `UNIT_SHEETS` 'a|b' unit columns); sign Debit/Credit 'H' = minus,
   else Movement Type 102 / 122 / 162 = minus (`GR_REV_MVT`, DEFAULT), else the qty's own sign; invoice = 'Reference' (`GR_INV_HEADS`).
