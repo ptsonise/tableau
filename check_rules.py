@@ -44,7 +44,6 @@ CONSTANTS = {
     'US_HOL_POST_DAYS':   (2,   'DEFAULT', '5_Web Review tab holiday risk: days after a US holiday (29-Nov-2026, not confirmed)'),
     'SS_LT_SD_PCT':       (25,  'DEFAULT', 'safety stock: lead-time std = 25 % of lead time when the WSA history has < 2 deliveries (28-Nov-2026, not confirmed)'),
     'INPUT_MAX_AGE_DAYS': (2,   'DEFAULT', "input check: WARNING when an input file was saved more than 2 days ago (29-Nov-2026, not confirmed; Settings row 'Input file max age (days)' / --max-age N)"),
-    'WEB_RECALC_TIMEOUT': (180, 'DEFAULT', '5_Web Reports: seconds Excel / LibreOffice may take to calculate a COPY of a file whose formulas have no stored value (29-Nov-2026, not confirmed)'),
     'PRINT_MIN_SCALE':    (55,  'DEFAULT', 'A4 landscape print: smallest zoom (%) of the ALERT / Action List / BOM Weekly print (25-Nov-2026, not confirmed)'),
     'UNLIMITED_CODES':    ({'PMPKM00000338', 'PMPKM00000523'}, 'USER', 'never short (Settings can add more)'),
     'CUST_TARGET_DEFAULT': ([('Pepper Solar Farm LLC', 'L1', 3000, 'No'), ('Lucky 7 Solar Farm LLC', 'L2', 3000, 'No'),
