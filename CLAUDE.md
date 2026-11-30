@@ -38,8 +38,8 @@ An output open in Excel (`locked_outputs`, before the run and before the move) =
 (only `7_Summary_<date>_FAILED.txt`). New output code: write to `out_dir()`, read previous files from `OUTDIR`; never delete outputs yourself.
 
 **Output numbers** (one table `OUT_NAME` in `src/01`; the planner says "fix 3 ..."): 1_MRP (.xlsx) | 2_WSA (.xlsx) | 3_Inbound (.xlsx) |
-4_Status (.xlsx, BOM Weekly + RM Issues) | 5_Web (.html) | 6_Email (.eml/.html) | 7_Summary (.txt) (8 = retired: 8_Review is the 5_Web 'Review' tab, `RETIRED_KINDS` moves old files to backup). Each ends `_<run date>`. Old long names are still cleaned up.
-**Sheet numbers** (table `OUT_SHEETS` in `src/01`, priority order = tab order, e.g. '1_MRP 03' = `03 ETD`): the code builds with the long sheet names
+4_Status (.xlsx, BOM Weekly + RM Issues + Material Status) | 5_Web (.html) | 6_Email (.eml/.html) | 7_Summary (.txt) (8 = retired: 8_Review is the 5_Web 'Review' tab, `RETIRED_KINDS` moves old files to backup). Each ends `_<run date>`. Old long names are still cleaned up.
+**Sheet numbers** (table `OUT_SHEETS` in `src/01`, priority order = tab order, e.g. '1_MRP 02' = `02 ETD`): the code builds with the long sheet names
 (the sheet names written in this file are the long ones); `finalize_sheet_names` renames the finished files (formulas follow). Previous-day files are read
 back through `old_names_copy`. New sheet = add it to the table. 2_WSA keeps the planner's own sheet names.
 
