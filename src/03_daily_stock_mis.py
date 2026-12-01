@@ -1177,13 +1177,15 @@ def attach_wsa(DS, BW, extra=()):
             k=max(0,(d_-d0).days)              # plant date already past -> shown on the first day (overdue)
             if k<nd: v[k]+=q_
         b['openpo']=v; n_open+=any(v)
-    def _sup_key(name,makes):          # map a full supplier name to its Make (e.g. 'FLAT (VIETNAM) CO., LIMITED' -> FLAT)
+    def _sup_key(name,makes,have=()):  # map a full supplier name to its Make (e.g. 'FLAT (VIETNAM) CO., LIMITED' -> FLAT)
         u=name.upper()
         for mk_ in sorted(makes,key=len,reverse=True):
             if mk_ and mk_ in u: return mk_
         for mk_ in ('FLAT','XINYI','KIBING'):
             if mk_ in u: return mk_
-        return name
+        # no make: a supplier row already there for the SAME vendor (`_vend_hit` = the Settings ALLOWED VENDORS rule) - user 1-Dec-2026 RTV
+        # 'Huitian' (open PO) = 'SHANGHAI HUITIAN NEW MATERIAL CO.,LTD' (MIS In Transit) was two supplier rows
+        return next((k_ for k_ in have if k_ and k_!='Unassigned' and _vend_hit(k_,name)),name)
     # stock by supplier from the MB52 BATCHES (your Batch Master); MIS RM Status 'Make' only when no batch can be named
     bmk={}
     if MIS_PATH_[0] and (BATCH_MASTER[0] or BATCH_MASTER[1]):
@@ -1210,12 +1212,12 @@ def attach_wsa(DS, BW, extra=()):
         gap=own_stock(b)-sum(makes.values())                 # own stock only: JW at the OEM never goes into a supplier row
         if abs(gap)>max(0.5,0.005*abs(b['stock'])): S('Unassigned')['stock']+=gap   # ignore rounding-size gaps
         for sn,v in DS['trans_sup'].get(b['mat'],{}).items():
-            t_=S(_sup_key(sn,makes))['transit']
+            t_=S(_sup_key(sn,makes,sup))['transit']
             for k in range(nd): t_[k]+=v[k]
         for sn,dd_ in BW.get('open_sup',{}).get(b['common'],{}).items():
             po_,_,shp_=sn.partition('|')
             nm_=DS['po_sup'].get(po_) or DS['po_sup'].get(shp_) or shp_
-            o_=S(_sup_key(nm_,makes))['openpo']
+            o_=S(_sup_key(nm_,makes,sup))['openpo']
             for d_,q_ in dd_.items():
                 k=max(0,(d_-d0).days)
                 if k<nd: o_[k]+=q_

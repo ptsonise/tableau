@@ -103,7 +103,7 @@ back through `old_names_copy`. New sheet = add it to the table. 2_WSA keeps the 
   Readable layout (user 29-Nov-2026): folding cards (red open), each line = numbered bold material name + red flag tags + one bullet per fact, lists as sub-bullets; same text. Arrival quantities = quantity AND days (`qty_days`, as every output).
   Material page (user 29-Nov-2026): pills Overview / Arrival / Weeks / **Review** = only the Review lines that name that material (same text; `_rv_it` keeps the row).
 - **Supplier sub-rows** (user 28-Nov-2026): a material with Settings ALLOWED VENDORS + 2+ suppliers gets one sub-row per supplier under its row on ALERT,
-  Material Status, 4_Status BOM Weekly (after the detail row) and 5_Web Summary = `vp_subs` = the Action List supplier rows (`vendor_pools`); no code / Sr. (checks skip them); no days of cover. 333 = already one row per WSA sheet.
+  Material Status, 4_Status BOM Weekly (after the detail row) and 5_Web Summary = `vp_subs` = the Action List supplier rows (`vendor_pools`); no code / Sr. (checks skip them); no days of cover. 333 = already one row per WSA sheet. Same vendor under 2 names (open PO 'Huitian' = In Transit 'SHANGHAI HUITIAN ...') = ONE row (`_sup_key` uses `_vend_hit`, user 1-Dec-2026).
 - **ETA - PO / PR, Pending GRN, POD / STATUS, Arrival at plant as days of cover** = information only, in no calculation.
 - **A4 print**: ALERT / Action List `print_a4`; BOM Weekly `print_rows_fit`.
 

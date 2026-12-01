@@ -121,6 +121,7 @@ the other output, say why and ask. Shared logic (one source, check both when cha
   count; only when the usable suppliers are used up does the rest come from it (never below 0). Same split in 1_MRP and 2_WSA (AK lock = dead
   stock + arrivals: 62,604 -> 67,650 on 25-Nov). Stock Check supplier rows: Usage since count = count + received - estimate (adds up per row).
   312 on 25-Nov: KIBING 72,960 -> 67,914, FLAT 44,604 -> 49,650. RTV 006 (no dead supplier) unchanged: still count share.
+- **One supplier = one supplier row** (user 1-Dec-2026 "rtv sealant, huitian and shanghai huitian is same supplier why have duplicate row?"): the supplier split (`_sup_key` in src/03, feeds b['sup'] = MRP Daily supplier rows, Action List supplier rows, `vp_subs`, 2_WSA) maps a name to its MB52 batch make; with no make, it reuses a supplier entry already there for the SAME vendor by `_vend_hit` (= the Settings ALLOWED VENDORS rule) instead of a new row. RTV: open PO 'Huitian' 172,800 + MIS In Transit 'SHANGHAI HUITIAN NEW MATERIAL CO.,LTD' 482,760 were two rows, both SHOWING 482,760 in transit; now one row. Material numbers unchanged.
 - **Supplier sub-rows on ALERT / Material Status / 4_Status / 5_Web** (user 28-Nov-2026: "a material with Settings ALLOWED VENDORS rules gets one
   sub-row per supplier under the material row (= Action List supplier rows). Numbers come from vendor_pools, no new calculation"): `vp_subs(r)`
   (src/07) = the Action List supplier rows of the ALERT row's material; `vp_sub_name` = '   ↳ <supplier> · <customers>'. No Code / Sr. on a
