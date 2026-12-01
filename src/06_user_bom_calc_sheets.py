@@ -87,7 +87,7 @@ UBOM_DEMAND=True   # False: raw-material demand = MIS Standard BOM; your BOM (MR
 UBOM_RM={}         # your BOM, raw materials: normalised customer -> {code: [per-module quantities]} (a code listed twice = two layers, added up)
 UBOM_ALT={}        # customer -> {alternative code: its standard code} from your BOM 'Line #' = '<standard>_Alt'
 def load_user_bom_rm(mrp_path):
-    """Raw-material lines of your BOM (codes RM...), for 'your BOM first, MIS BOM if the customer is not in it'."""
+    """Raw-material lines of your BOM (codes RM...), for the parts the MIS BOM does not have (MIS BOM first, `mis_first_rate`)."""
     UBOM_RM.clear(); UBOM_ALT.clear(); META={}
     if not mrp_path or not os.path.exists(mrp_path): return META
     try:
@@ -171,6 +171,8 @@ def bom_mis_questions(mis_path, pp_rows):
             if r and r[0]: desc.setdefault(str(r[0]).strip(),' '.join(str(r[1] or '').split()))
     except Exception as _e_: _swallow(3301,_e_); return BOM_QUESTIONS
     alias=BOM_ALIAS[0] or {}
+    for c_,g_ in list(mgrp.items()):                                     # planned code (alias, e.g. '-DCR' -> base) gets the group too
+        if g_ and alias.get(c_): mgrp.setdefault(alias[c_],g_)
     def grp(c): return mgrp.get(c) or (MAT_GROUP.get(c) or (None,None))[1] or ''
     def base(c): return alias.get(c,c)
     seen={}
@@ -503,8 +505,8 @@ def bom_rate_checks(mis_path, bom, DS_rm, TD=None):
             I.append(dict(area='Plan',check='Usage per module: MIS BOM vs your BOM',sev='High' if (cv1<tgt_days(b.get('lt_used'))<=cv0 or (cv1<tgt_days(b.get('lt_used')) and cv1<cv0)) else 'Medium',
                           material=b['common'],code=c,a_lab=f'MIS per module ({mu})',a=round(mr,6),b_lab=f'Your BOM per module ({mu})',b=round(conv,6),diff=round(conv-mr,6),
                           detail=(f"{bn}: your BOM {q:.4g} {u}"+(f" ({cu_})" if cu_ else '')+
-                                  f" vs MIS {mr:.5g} {mu} ({ratio-1:+.0%}). The MRP uses YOUR BOM for this customer (MIS only when your BOM does not list it)."),
-                          action='Information: check which rate is right - if your BOM is right, ask MIS to correct its Standard BOM; if MIS is right, correct your BOM'))
+                                  f" vs MIS {mr:.5g} {mu} ({ratio-1:+.0%}). The MRP uses MIS for this part (MIS BOM first)."),
+                          action='Information: if MIS is right, correct your PPC BOM; if your BOM is right, ask MIS to correct its Standard BOM (or Settings BOM SWAP Use = PPC)'))
     seen=set(); out=[]
     for x in I:
         k=(x['code'],x['detail'].split(':')[0],x['b'])     # one row per MIS BOM name and rate (customers with the same rate shown once)

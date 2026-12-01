@@ -167,9 +167,13 @@ def _unit_tables():
     except Exception as _e_:            # half-loaded unit tables = quantities in the wrong unit or left out ('UNIT ?')
         stop_run('reading the units (PPC BOM UoM, PPC Count conversions, MB52 / MIS units)',_e_,file=PPC_SRC[0],sheet='BOM / Count / MB52')
     return UNIT_T
+def _ucode(code):
+    """The code whose unit / conversions apply: a '-DCR' code = its base code (same material, user 1-Dec-2026) when the base is in your BOM."""
+    c=str(code or '').strip()
+    return c[:-4] if c.upper().endswith('-DCR') and c[:-4] in _unit_tables()['bom'] else c
 def bom_unit(code):
     """Your BOM unit of a code (PPC BOM 'UoM', as written), '' = not in your BOM (the SAP unit stays, e.g. RMALF00000131 SET)."""
-    return _unit_tables()['bom'].get(str(code or '').strip(),'')
+    return _unit_tables()['bom'].get(_ucode(code),'')
 def sap_unit(code):
     T=_unit_tables(); c=str(code or '').strip()
     return T['sap'].get(c) or T['sap'].get(('count',c)) or ''
@@ -195,8 +199,8 @@ def to_bom(code, qty, unit=None, sup=None, src='', log=True):
        (None = the SAP unit of the code); sup = supplier code / name / SAP batch. Same unit or a synonym (EA = NOS = PC, LITER = L) = unchanged;
        other unit = x the PPC Count 'Quantity' of (code, unit, supplier); no conversion known = None (line LEFT OUT, Check 'UNIT ?')."""
     if not isinstance(qty,(int,float)) or isinstance(qty,bool): return qty
-    c=str(code or '').strip(); b=bom_unit(c)
-    u=_usyn(unit) if unit not in (None,'') else sap_unit(c)
+    c0=str(code or '').strip(); c=_ucode(c0); b=bom_unit(c)          # '-DCR' code: base code's unit and conversions
+    u=_usyn(unit) if unit not in (None,'') else (sap_unit(c0) or sap_unit(c))
     if not b or not u or u==_usyn(b): return qty
     opts=_unit_tables()['fac'].get((c,u,_usyn(b)))
     if not opts:

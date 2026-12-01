@@ -662,7 +662,7 @@ def make_unit_check_xlsx(DS, bom, cnt_hdr, cnt_rows, modplan, mis_path, path, H=
     wb=Workbook(); ws=wb.active; ws.title='Unit Check'
     ws['A1']='Unit check - stock unit vs usage unit, and plan = modules x usage'; ws['A1'].font=Font(name=AR,size=14,bold=True,color=NAVY)
     ws['A2']=('A) Every material: the unit its stock is counted in and the unit its usage per module is in, and the conversion the MRP uses. '
-              'RM: stock MB52 or PPC Count / usage PPC BOM, else MIS Standard BOM (alternate codes converted with MIS\'s Adhoc ratio). CS / PM: stock = PPC Count (Today Qty_BOM = Today Stock Qty x Quantity) / usage = PPC BOM. '
+              'RM: stock MB52 or PPC Count / usage MIS Standard BOM first, PPC BOM for parts MIS does not have (alternate codes converted with MIS\'s Adhoc ratio). CS / PM: stock = PPC Count (Today Qty_BOM = Today Stock Qty x Quantity) / usage = PPC BOM. '
               f'B) Plan check: modules in the next {H} days (your Production Plan, by MIS BOM Name) x usage per module = plan; the total must match the MRP Daily plan.')
     ws['A2'].font=Font(name=AR,size=9,italic=True); ws.merge_cells('A2:K2'); ws['A2'].alignment=Alignment(wrap_text=True); ws.row_dimensions[2].height=40
     H1=['Group','Material','Code','Stock unit','Usage unit','Conversion used','Factor','Status','Note']
