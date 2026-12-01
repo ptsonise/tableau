@@ -303,7 +303,7 @@ def build_daily_stock(mis_path, start=None, ndays=None):
                      +" - counted as 0 (fix it in MIS)",flush=True)
     jw={c_:(0.0 if c_ in jw_neg else q_) for c_,q_ in jw.items()}
     jaz_=next((c_ for c_ in rs.columns if ' '.join(str(c_).split()).upper()=='USA ARIZONA'),None)     # Arizona stock (user 1-Dec-2026), by header
-    AZ_STOCK.clear()
+    AZ_STOCK.clear(); AZ_DESC.clear(); AZ_DESC.update({str(a_).strip():str(d_ or '') for a_,d_ in zip(bycol(rs,1),bycol(rs,3))})
     if jaz_ is not None: AZ_STOCK.update({k_:v_ for k_,v_ in num(rs[jaz_]).groupby(bycol(rs,1).astype(str).str.strip()).sum().to_dict().items() if abs(v_)>1e-9})
     raw_stock=dict(stock); raw_jw=dict(jw)          # untouched copies, for the 'raw stock (own unit)' text
     # Alternate codes: other material codes with the same MIS Common Name as a dashboard material (e.g. Cell Fixation Tape T50:

@@ -94,7 +94,8 @@ the other output, say why and ask. Shared logic (one source, check both when cha
   'USA ARIZONA' by header (INPUT_SPEC). 1_MRP '26 Arizona' (`make_arizona_xlsx`, last tab so the other sheet numbers stay): per MRP material Arizona
   plan = sum of `bom_usage(mat, cs, row) x modules` over `AZ_ROWS`, Usage/Day = `usage_day` over the transit lead time, Days of cover (stock only),
   first stock-zero day, line / customer; Arizona stock of non-MRP codes listed under it. No in transit (no destination plant in MIS In Transit).
-  1-Dec-2026: Arizona plan 0, stock only on 2 non-MRP codes (RMRIBRW000038, RMBUS00000036). Test with Arizona-1 = 3,000 Banita/day 5-20 Dec: 14 materials
+  Arizona stock of an alternate code counts on its MRP material (MIS 'Common Name' alias, = USA: busbar 036 -> 048). Customer links vote on USA days only
+  when the customer also runs a USA line. 1-Dec-2026: Arizona plan 0; stock 048 (via 036) 122,784 KG + RMRIBRW000038 (no MRP material). Test with Arizona-1 = 3,000 Banita/day 5-20 Dec: 14 materials
   on the sheet, 0 USA ALERT rows changed.
 - **Substitutes = SEPARATE materials on EVERY sheet** (user 25-Nov-2026: "Show material and its substitutions, e.g. EPE 480 and EPE 420,
   SEPARATELY on every sheet and dashboard: each with its own stock, plan, in transit and arrivals ... when calculating inv days show when and

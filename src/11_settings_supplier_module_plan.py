@@ -852,6 +852,7 @@ def module_plan_from_pp(mrp_path, mis_path, plant, dates):
     d_of={k:d for d,k in idx.items()}; votes={}
     for (ln,cu),v in lines.items():
         lk=_line_key(ln)
+        if lk=='Arizona' and any(not is_az_line(l2) for (l2,c2) in lines if c2==cu): continue   # a USA customer links by its USA days only
         for k,q in enumerate(v):
             if not q: continue
             for mc_,bn_,mq in mis_day.get((d_of[k],lk),[]):

@@ -321,6 +321,7 @@ def bom_rate_checks(mis_path, bom, DS_rm, TD=None):
 BOM_SRC_NAME=[None]
 
 AZ_STOCK={}        # MIS RM Status 'USA ARIZONA': code -> Arizona stock (user 1-Dec-2026: Arizona lines use it, not the USA plant stock)
+AZ_DESC={}         # MIS RM Status code -> description (Arizona stock of non-MRP codes)
 AZ_ROWS=[]         # Module Plan rows of the Arizona lines (kept OUT of the USA plan, `module_plan`): planned on Arizona stock, 1_MRP 'Arizona'
 def is_az_line(ln):
     """Arizona-1 / Arizona-2 (PPC) / 'Arizona' (MIS): a line of the Arizona plant - its own stock, not in the USA plan (user 1-Dec-2026)."""
@@ -409,11 +410,16 @@ def make_plan_compare_xlsx(pp_rows, mis_by, dates, path):
     ws.freeze_panes='E6'; ws.sheet_view.zoomScale=90; wb.save(path)
     return dc,dl
 
-def make_arizona_xlsx(A, dates, path):
+def make_arizona_xlsx(A, dates, path, alias=None, factor=None):
     """1_MRP 'Arizona' (user 1-Dec-2026 "Arizona lines use the MIS 'USA ARIZONA' stock column, not USA plant stock"): per material the Arizona
        plan (Arizona lines of the PPC plan x usage per module, `bom_usage` = the same BOM rule as USA) against the Arizona stock. No in transit
        (MIS In Transit has no destination plant). Usage/Day = `usage_day` over the material's transit lead time. Arizona stock of a code that is
-       no MRP material is listed below. Presentation of a separate pool: the USA plan / stock leave Arizona out."""
+       no MRP material is listed below. Presentation of a separate pool: the USA plan / stock leave Arizona out.
+       Arizona stock of an alternate code (MIS 'Common Name' rule = USA stock, `alias` / `factor`, e.g. busbar 036 -> 048) counts on its MRP material."""
+    alias=alias or {}; factor=factor or {}
+    azm={}
+    for c_,q_ in AZ_STOCK.items():
+        m_=alias.get(c_,c_); azm[m_]=azm.get(m_,0.0)+q_*(factor.get(c_,1.0) if m_!=c_ else 1.0)
     from openpyxl.styles import Border, Side
     nd=len(dates); out=[]; seen=set()
     AR='Calibri'; NAVY='1F3864'; thin=Side(style='thin',color='BFBFBF'); bd=Border(left=thin,right=thin,top=thin,bottom=thin)
@@ -425,7 +431,7 @@ def make_arizona_xlsx(A, dates, path):
             if not u_: continue
             for k in range(min(nd,len(r_['v']))): P[k]+=u_*r_['v'][k]
             if any(r_['v']): who[f"{r_['line']} / {r_['cust']}"]=who.get(f"{r_['line']} / {r_['cust']}",0.0)+u_*sum(r_['v'][:nd])
-        st=float(AZ_STOCK.get(m,0.0))
+        st=float(azm.get(m,0.0))
         if not st and not any(P): continue
         ud=usage_day(P,lt_of(b)); left=st; zero=None
         for k in range(nd):
@@ -434,7 +440,7 @@ def make_arizona_xlsx(A, dates, path):
         out.append([m,str(b.get('common') or b.get('desc') or ''),b.get('uom') or '',round(st,3),round(sum(P),3),round(ud,1) if ud else None,
                     round(max(0.0,st)/ud,1) if ud else None,pd.Timestamp(zero).to_pydatetime() if zero is not None else None,
                     '; '.join(f"{k_}: {v_:,.0f}" for k_,v_ in sorted(who.items(),key=lambda kv:-kv[1])) or ('no Arizona plan' if not any(P) else '')])
-    other=[(c_,q_) for c_,q_ in sorted(AZ_STOCK.items()) if c_ not in seen and c_.upper()!='TOTAL' and q_]
+    other=[(c_,q_) for c_,q_ in sorted(AZ_STOCK.items()) if alias.get(c_,c_) not in seen and c_.upper()!='TOTAL' and q_]
     wb=Workbook(); ws=wb.active; ws.title='Arizona'
     ws['A1']='Arizona - plan on Arizona stock'; ws['A1'].font=Font(name=AR,size=14,bold=True,color=NAVY)
     ws['A2']=(f"Arizona lines (PPC Arizona-1 / -2, MIS 'Arizona') use the MIS RM Status 'USA ARIZONA' stock, not the USA plant stock, and are left out of every "
@@ -455,7 +461,9 @@ def make_arizona_xlsx(A, dates, path):
     if not out: ws.cell(r,1,'No MRP material has Arizona plan or Arizona stock this run (PPC Arizona-1 / -2 plan = 0)').font=Font(name=AR,size=10,italic=True); r+=1
     if other:
         r+=1; ws.cell(r,1,'Arizona stock of codes that are no MRP material (not planned here)').font=Font(name=AR,size=10,bold=True,color=NAVY); r+=1
-        for c_,q_ in other: ws.cell(r,1,c_).font=Font(name=AR,size=9); c=ws.cell(r,4,round(q_,3)); c.number_format='#,##0.##'; c.font=Font(name=AR,size=9); r+=1
+        for c_,q_ in other:
+            ws.cell(r,1,c_).font=Font(name=AR,size=9); ws.cell(r,2,AZ_DESC.get(c_) or None).font=Font(name=AR,size=9)
+            c=ws.cell(r,4,round(q_,3)); c.number_format='#,##0.##'; c.font=Font(name=AR,size=9); r+=1
     for j,w in enumerate([17,34,7,14,14,12,12,12,48],1): ws.column_dimensions[L(j)].width=w
     ws.freeze_panes='C5'; set_print(wb.active,'Arizona'); wb.save(path); return len(out)
 
