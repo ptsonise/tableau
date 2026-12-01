@@ -307,7 +307,8 @@ def make_check_xlsx(issues, DS, path):
               "Severity: High = can change a shortage decision; Medium = should be fixed; Low = tidy-up (collapsed - click + on the left). "
               "MIS layout = MIS columns read by position (header moved / wrong data). Below: MIS columns, Segmentation, Unit check, Pack sizes, Plan compare (collapsed - click + to open).")
     ws['A2'].font=Font(name=AR,size=9,italic=True); ws['A2'].alignment=Alignment(wrap_text=True,vertical='top'); ws.merge_cells('A2:K2'); ws.row_dimensions[2].height=30
-    areas=['MIS layout','Stock','Plan','In transit','Open PO','Units','Master data']
+    areas=['MIS layout','Stock','Plan','In transit','Open PO','Units','Master data','Your BOM']
+    areas+=sorted({x['area'] for x in issues}-set(areas))          # every area counted, so the rows add up to Total
     for j,t in enumerate(['Area','High','Medium','Low','Total']): c=ws.cell(4,2+j,t); c.font=hf; c.fill=hfill; c.alignment=ctr; c.border=bd
     for i,a in enumerate(areas+['Total']):
         r=5+i; c=ws.cell(r,2,a); c.font=Font(name=AR,size=10,bold=(a=='Total')); c.border=bd

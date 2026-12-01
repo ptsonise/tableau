@@ -105,12 +105,21 @@ def load_user_bom_rm(mrp_path):
 
 BOM_SWAP=[]        # Settings BOM SWAP rows: dict(cust, lines (set of line keys or None = all), frm, mis, use) - as typed
 BOM_QUESTIONS=[]   # open questions of this run: PPC BOM and MIS Standard BOM use a different code for the same part (`bom_mis_questions`)
+KNOWN_MATS=set()   # planned material codes of this run (MIS blocks); a BOM SWAP to a raw-material code outside it is NOT applied (its demand would be lost)
+def _swap_note(m_):
+    if m_ not in BOM_CUST_NOTE: BOM_CUST_NOTE.add(m_); print(m_,flush=True)
 def _swap_target(s_):
-    """Code a Settings BOM SWAP row puts in place of its PPC BOM code: 'MIS' = the MIS BOM code of the row, 'PPC' = none (PPC BOM is right)."""
+    """Code a Settings BOM SWAP row puts in place of its PPC BOM code: 'MIS' = the MIS BOM code of the row, 'PPC' = none (PPC BOM is right).
+       The code goes through the alias (other roll length / pack = same material); a raw-material code that is no planned material = not used + WARNING."""
     u_=str(s_.get('use') or '').strip()
     if not u_ or u_.upper()=='PPC': return None
     if u_.upper()=='MIS': u_=str(s_.get('mis') or '').strip()
-    return u_ if u_ and '+' not in u_ and u_!=s_['frm'] else None
+    if not u_ or '+' in u_ or u_==s_['frm']: return None
+    t_=(BOM_ALIAS[0] or {}).get(u_,u_)
+    if KNOWN_MATS and t_.upper().startswith('RM') and t_ not in KNOWN_MATS:
+        _swap_note(f"WARNING: Settings BOM SWAP {s_['cust']} {s_['frm']} -> {u_}: {u_} is not a planned material (no MIS / WSA row) - NOT used, {s_['frm']} kept. Type a planned code in Use.")
+        return None
+    return u_
 def bom_swap_map(cu_n, line=None):
     """{PPC BOM code: code used} of Settings BOM SWAP for one plan customer (normalised) on one line; line None = only rows for all lines."""
     lk=_line_key(line) if line not in (None,'') else None; out={}
@@ -129,15 +138,27 @@ def swap_codes(rows, cu_n, line=None):
     out={}
     for c,v in rows.items():
         t_=m_.get(c,c)
+        if t_!=c and t_ in rows: continue          # the BOM already lists the code used (e.g. its '_Alt' line): that line counts, once
         if isinstance(v,list): out.setdefault(t_,[]).extend(v)
         else: out[t_]=out.get(t_,0.0)+v
     return out
+def check_bom_swap(pp_rows):
+    """Settings BOM SWAP rows that cannot work: customer not in the plan, line not in the plan, PPC code not in that customer's BOM."""
+    cus={_norm(x['cust']) for x in pp_rows or []}; lks={_line_key(x['line']) for x in pp_rows or []}
+    for s_ in BOM_SWAP:
+        cn=_norm(_bom_cust_plan(s_['cust']))
+        if cus and cn not in cus: _swap_note(f"WARNING: Settings BOM SWAP customer '{s_['cust']}' is not a customer of the module plan - row not used")
+        for lk in sorted(s_['lines'] or []):
+            if lks and lk not in lks: _swap_note(f"WARNING: Settings BOM SWAP {s_['cust']}: line '{lk}' is not a line of the module plan ({', '.join(sorted(lks))}) - row not used on any line")
+        if cn in UBOM_RM and s_['frm'].upper().startswith('RM') and s_['frm'] not in UBOM_RM[cn]:
+            _swap_note(f"WARNING: Settings BOM SWAP {s_['cust']}: {s_['frm']} is not in its PPC BOM - row does nothing")
+        _swap_target(s_)
 def bom_mis_questions(mis_path, pp_rows):
     """PPC BOM vs MIS Standard BOM, per plan customer and line (user 1-Dec-2026 'always check my BOM and MIS BOM and ask me'):
        same part (MIS material group) with a different code = ONE question; your answer = Settings BOM SWAP (Use: MIS / PPC / a code).
        MIS BOM of a customer on a line = MIS 'Total Plan Req' BOM Name of its linked MIS customer on that line (line variants such as
        '_IM' included), else its MIS LINK BOM. Compared AFTER your BOM SWAP rows, so an answered question goes away. Raw materials only."""
-    BOM_QUESTIONS.clear()
+    BOM_QUESTIONS.clear(); check_bom_swap(pp_rows)
     try:
         wb=wb_ro(mis_path); sb={}; mgrp={}
         for r in list(wb['Standard BOM'].iter_rows(values_only=True))[1:]:
@@ -169,7 +190,8 @@ def bom_mis_questions(mis_path, pp_rows):
         for c in mis_c: bg_m.setdefault(grp(c),set()).add(c)
         for c in ppc_c: bg_p.setdefault(grp(c),set()).add(c)
         for g_ in set(bg_m)&set(bg_p):
-            P=bg_p[g_]-bg_m[g_]; M=bg_m[g_]-bg_p[g_]
+            alt_=UBOM_ALT.get(cn) or {}
+            P={c for c in bg_p[g_]-bg_m[g_] if alt_.get(c) not in bg_p[g_]}; M=bg_m[g_]-bg_p[g_]     # an '_Alt' line goes with its standard code (one question)
             if not g_ or not P or not M: continue
             for f_ in sorted(P):
                 if any(_norm(_bom_cust_plan(s_['cust']))==cn and s_['frm']==f_ and str(s_.get('use') or '').strip().upper()=='PPC'
@@ -184,7 +206,8 @@ def bom_mis_questions(mis_path, pp_rows):
     for e_ in seen.values():
         e_['line']='' if e_['lines']>=all_l.get(e_['cust'],set()) else ', '.join(sorted(LINE_DISP.get(l_,l_) for l_ in e_['lines']))
         e_['text']=(f"{e_['cust']}"+(f" ({e_['line']})" if e_['line'] else ' (all lines)')+f": {e_['group']} - PPC BOM uses {e_['frm']} {e_['fdesc']}, "
-                    f"MIS BOM {' / '.join(sorted(e_['bns']))} uses {e_['mis']} {e_['mdesc']}. Which one?")
+                    f"MIS BOM {' / '.join(sorted(e_['bns']))} uses {e_['mis']} {e_['mdesc']}. Which one?"
+                    +('' if not KNOWN_MATS or all(m_ in KNOWN_MATS for m_ in e_['mis'].split('+')) else f" ({e_['mis']} is no planned material: answer PPC, or a planned code in Use)"))
         BOM_QUESTIONS.append(e_)
     BOM_QUESTIONS.sort(key=lambda e_:(e_['cust'],e_['group'],e_['line']))
     for e_ in BOM_QUESTIONS:
