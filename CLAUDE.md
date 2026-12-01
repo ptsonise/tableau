@@ -45,11 +45,14 @@ back through `old_names_copy`. New sheet = add it to the table. 2_WSA keeps the 
 
 ## Calculation rules (detail: RULES_DETAIL 'Key rules')
 - **Demand** = module plan (PPC 'WSA_Arizona_OEM Prod Plan', user 1-Dec-2026: EVERY line counts - USA Line 1-4, OEM Imperial / Runergy (Arizona ignored);
-  `read_block_plan` stops at the monthly summary) x qty per module (PPC BOM: the FG Material's 'Customers' list (comma separated, user 1-Dec-2026, `bom_cust_names`; plan spelling matched),
-  else the customer's Module Model from MRP.xlsx 'Index' (`index_models`); else MIS Standard BOM). One customer = ONE FG Material.
-- **BOM vs MIS BOM** (user 1-Dec-2026 'always check my BOM and MIS BOM and ask me'): every run, `bom_mis_questions` compares each customer's PPC BOM with its
-  MIS BOM ON THE SAME LINE (line variants '_IM'); same MIS group + other code = BOM QUESTION (Check sheet + 7_Summary + Settings rows). Answer = Settings
-  **BOM SWAP** (Customer | Line blank = all | PPC code | MIS code | Use MIS / PPC / code) = `swap_codes`, applied per customer AND line in RM + CS/PM (1_MRP + 2_WSA). Plan customer -> MRP customer only via LINKS / Settings MIS LINK.
+  `read_block_plan` stops at the monthly summary) x qty per module = **MIS BOM FIRST** (user 1-Dec-2026 'scanning MIS BOM first ... then my BOM for material that can't
+  find from MIS BOM', replaces 'PPC BOM first'; `mis_first_rate`, RM plan + `bom_usage`): MIS Standard BOM of the customer's MIS BOM Name on that line ('_IM' variants);
+  PPC BOM only for a part MIS does not have (no code of that MIS material group; no group = code not in MIS) and for CS / PM (MIS has none); no MIS BOM = PPC BOM.
+  PPC BOM rows per customer: the FG Material's 'Customers' list (`bom_cust_names`), else MRP.xlsx 'Index' Module Model (`index_models`). One customer = ONE FG Material.
+  MIS '-DCR' codes = their base material (planned on the base code).
+- **BOM vs MIS BOM** (user 1-Dec-2026 'always check my BOM and MIS BOM'): `bom_mis_questions` lists per customer + line where the PPC BOM uses another code for a
+  MIS part ('PPC BOM differs from MIS BOM - MIS used': Check + 7_Summary + Settings rows). Settings **BOM SWAP** (Customer | Line blank = all | PPC code | MIS code |
+  Use): Use = PPC keeps your code instead of MIS (`_ppc_forced`); Use = a code / MIS maps a PPC row that is still used (`swap_codes`), per customer AND line. Plan customer -> MRP customer only via LINKS / Settings MIS LINK.
 - **Stock** = MB52 (Unrestricted + QI) + JW stock at the OEM (negative JW = 0 + WARNING) + **'-DCR' codes on their material** (user 1-Dec-2026 'count -dcr', `DCR_OF`: Common Name link, factor 1, same unit only - other unit = WARNING, not counted; a PHYSICALLY COUNTED material = the count only, it covers the -DCR rolls - Check row), MB52 replaced by PPC Count (main table, 'Physical Count Qty_BOM' + 'Count date') rolled forward
   (count - usage + PPC GRN receipts since count). BASE DATE = MB52 file date when older than today. Count by supplier: usage by count share
   of the suppliers a customer with demand may use; a DEAD supplier (312 FLAT) keeps its count (`count_dead_sup`, user 28-Nov-2026).

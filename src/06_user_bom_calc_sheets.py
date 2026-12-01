@@ -128,9 +128,6 @@ def bom_swap_map(cu_n, line=None):
         t_=_swap_target(s_)
         if t_: out[s_['frm']]=t_
     return out
-def bom_swap_lines(cu_n):
-    """Line keys that have a line-only BOM SWAP row for this customer (their usage per module differs by line)."""
-    return sorted({lk for s_ in BOM_SWAP if _norm(_bom_cust_plan(s_['cust']))==cu_n and s_['lines'] and _swap_target(s_) for lk in s_['lines']})
 def swap_codes(rows, cu_n, line=None):
     """A customer's BOM {code: quantities} with the Settings BOM SWAP of that line applied (same quantity, other code)."""
     m_=bom_swap_map(cu_n,line)
@@ -206,7 +203,7 @@ def bom_mis_questions(mis_path, pp_rows):
     for e_ in seen.values():
         e_['line']='' if e_['lines']>=all_l.get(e_['cust'],set()) else ', '.join(sorted(LINE_DISP.get(l_,l_) for l_ in e_['lines']))
         e_['text']=(f"{e_['cust']}"+(f" ({e_['line']})" if e_['line'] else ' (all lines)')+f": {e_['group']} - PPC BOM uses {e_['frm']} {e_['fdesc']}, "
-                    f"MIS BOM {' / '.join(sorted(e_['bns']))} uses {e_['mis']} {e_['mdesc']}. Which one?"
+                    f"MIS BOM {' / '.join(sorted(e_['bns']))} uses {e_['mis']} {e_['mdesc']} - MIS used (MIS BOM first). Correct your PPC BOM, or Settings BOM SWAP Use = PPC to keep yours"
                     +('' if not KNOWN_MATS or all(m_ in KNOWN_MATS for m_ in e_['mis'].split('+')) else f" ({e_['mis']} is no planned material: answer PPC, or a planned code in Use)"))
         BOM_QUESTIONS.append(e_)
     BOM_QUESTIONS.sort(key=lambda e_:(e_['cust'],e_['group'],e_['line']))
@@ -237,7 +234,7 @@ def ubom_rate(ucust_norm, block_code, alias, factor, buom=None, bname=None, line
     return best
 def ubom_rate_any(ucust_norm, block_code, alias, factor, buom=None, bname=None):
     """Largest usage per module of the customer over all lines (a line-only BOM SWAP code is used on its line only)."""
-    vs_=[ubom_rate(ucust_norm,block_code,alias,factor,buom,bname,l_) for l_ in [None]+bom_swap_lines(ucust_norm)]
+    vs_=[ubom_rate(ucust_norm,block_code,alias,factor,buom,bname,l_) for l_ in [None]+bom_line_keys(ucust_norm)]
     return None if all(v_ is None for v_ in vs_) else max(v_ or 0.0 for v_ in vs_)
 
 
@@ -264,9 +261,9 @@ def ubom_checks(mrp_path, mis_path):
                           detail=f"{', '.join(cus)}: your BOM has {', '.join(extra)} in the description, the MIS description of {c} does not - the code may be wrong. The MRP uses the CODE.",
                           action='Correct the code (or the description) in the BOM sheet of MRP.xlsx'))
     for e_ in BOM_QUESTIONS:
-        I.append(dict(area='Your BOM',check='PPC BOM and MIS BOM differ - which one? (answer on Settings BOM SWAP)',sev='High',material=e_['cust'],code=e_['frm'],
+        I.append(dict(area='Your BOM',check='PPC BOM differs from MIS BOM - MIS used (MIS BOM first)',sev='Medium',material=e_['cust'],code=e_['frm'],
                       a_lab='PPC BOM code',a=e_['frm'],b_lab='MIS BOM code',b=e_['mis'],diff=None,detail=e_['text'],
-                      action=f"Settings BOM SWAP row: {e_['cust']} | {e_['line'] or '(blank = all lines)'} | {e_['frm']} | {e_['mis']} | Use: MIS (MIS BOM is right) or PPC (PPC BOM is right)"))
+                      action=f"Settings BOM SWAP row: {e_['cust']} | {e_['line'] or '(blank = all lines)'} | {e_['frm']} | {e_['mis']} | Use: PPC only if your PPC BOM is right (MIS is used now)"))
     for s_ in BOM_SWAP:
         if _swap_target(s_): I.append(dict(area='Your BOM',check='BOM SWAP used (Settings)',sev='Low',material=s_['cust'],code=s_['frm'],a_lab='PPC BOM code',a=s_['frm'],
                                            b_lab='Code used',b=_swap_target(s_),diff=None,detail=f"{s_['cust']} "+('all lines' if not s_['lines'] else 'lines '+', '.join(sorted(s_['lines'])))+f": {s_['frm']} -> {_swap_target(s_)}",
@@ -315,18 +312,21 @@ def build_alt_bom(mis_path, alias):
             for t in tgt: ALT_BOM.setdefault(t,{}).setdefault(c,set()).add(name)
 
 
-RM_USAGE_FROM_YOUR_BOM=True   # raw-material usage per module from your BOM (MRP.xlsx) for the customers it lists, else MIS Standard BOM
 BOM_ALIAS=[{},{}]  # alias / factor of this run (for your-BOM usage)
 STD_RATE={}        # (planned material, MIS BOM name) -> usage per module from the MIS Standard BOM (layers added, alternate codes converted)
 CS_RATE={}         # (normalised customer, CS/PM code) -> usage per module from your BOM;  ('model', Module Model, code) -> same by model
 def load_rates(mis_path, mrp_path, alias, factor):
     """Usage per module straight from the BOMs (no requirement / module ratios)."""
-    STD_RATE.clear(); CS_RATE.clear(); BOM_ALIAS[0]=alias; BOM_ALIAS[1]=factor
+    STD_RATE.clear(); CS_RATE.clear(); MIS_BOM.clear(); MGRP.clear(); BOM_ALIAS[0]=alias; BOM_ALIAS[1]=factor
     try:
         for r in list(wb_ro(mis_path)['Standard BOM'].iter_rows(values_only=True))[1:]:
             if r and len(r)>5 and r[2] and r[3] and isinstance(r[5],(int,float)):
                 c=str(r[3]).strip(); m=alias.get(c,c); f=factor.get(c,1.0) if m!=c else 1.0
                 k=(m,str(r[2]).strip()); STD_RATE[k]=STD_RATE.get(k,0.0)+float(r[5])*f
+                g_=str(r[8] or '').strip() if len(r)>8 else ''
+                if g_: MGRP.setdefault(c,g_); MGRP.setdefault(m,g_)
+                e_=MIS_BOM.setdefault(k[1],dict(codes=set(),groups=set())); e_['codes'].add(m)
+                if g_: e_['groups'].add(g_)
     except Exception as _e_: stop_run('reading the usage per module (MIS Standard BOM)',_e_,file=mis_path,sheet='Standard BOM')
     try:
         for d in (bom_rows_std([list(r) for r in wb_ro(mrp_path)['BOM'].iter_rows(values_only=True)]) or [] if mrp_path and os.path.exists(mrp_path) else []):
@@ -337,12 +337,42 @@ def load_rates(mis_path, mrp_path, alias, factor):
             if mdl: CS_RATE.setdefault(('model',mdl,c),0.0); CS_RATE[('model',mdl,c)]=max(CS_RATE[('model',mdl,c)],CS_RATE[k])
     except Exception as _e_: stop_run('reading the usage per module (CS / PM, your BOM)',_e_,file=PPC_SRC[0] or mrp_path,sheet='BOM')
 
+MIS_BOM={}         # MIS BOM Name -> dict(codes = planned codes, groups = MIS material groups) of the MIS Standard BOM
+MGRP={}            # code (raw and planned) -> MIS material group (Standard BOM column I, any BOM)
+def _ppc_forced(cu_n, line=None):
+    """Settings BOM SWAP rows with Use = PPC for this customer / line: {your PPC code: the MIS code it replaces} (planned codes)."""
+    lk=_line_key(line) if line not in (None,'') else None; al=BOM_ALIAS[0] or {}; out={}
+    for s_ in BOM_SWAP:
+        if str(s_.get('use') or '').strip().upper()!='PPC' or _norm(_bom_cust_plan(s_['cust']))!=cu_n: continue
+        if s_['lines'] is None or (lk is not None and lk in s_['lines']):
+            out[al.get(s_['frm'],s_['frm'])]={al.get(x_.strip(),x_.strip()) for x_ in str(s_.get('mis') or '').split('+') if x_.strip()}
+    return out
+def bom_line_keys(cu_n):
+    """Lines with a line-only Settings BOM SWAP row (any Use) for this customer: its usage per module is worked out per line there."""
+    return sorted({lk for s_ in BOM_SWAP if _norm(_bom_cust_plan(s_['cust']))==cu_n and s_['lines'] for lk in s_['lines']})
+def mis_first_rate(cu_n, c, bn, q_mis, line=None, alias=None, fac=None, buom=None, bname=None):
+    """Usage per module of material c for one plan customer / line (user 1-Dec-2026 'scanning MIS BOM first ... then my BOM for material that
+       can't find from MIS BOM'): MIS Standard BOM of its BOM Name first; your PPC BOM only for a part the MIS BOM does not have (no code of
+       that MIS material group; a code with no MIS group: not listed by MIS). Settings BOM SWAP Use = PPC keeps your code instead of the MIS one.
+       Returns (rate, 'mis' / 'your'); rate 0 = not used. A customer with no MIS BOM = your BOM, else the MIS rate."""
+    alias=BOM_ALIAS[0] if alias is None else alias; fac=BOM_ALIAS[1] if fac is None else fac
+    frc=_ppc_forced(cu_n,line)
+    if any(c in v_ for v_ in frc.values()) and c not in frc: return 0.0,'your'          # MIS code replaced by your PPC code (Settings)
+    qu=ubom_rate(cu_n,c,alias,fac,buom,bname,line) if cu_n else None
+    if c in frc: return (qu or 0.0),'your'
+    mb=MIS_BOM.get(str(bn or '').strip())
+    if not mb: return ((qu,'your') if qu is not None else ((q_mis or 0.0),'mis'))
+    if q_mis: return q_mis,'mis'
+    if not qu: return 0.0,'mis'
+    g_=MGRP.get(c) or ''
+    if c in mb['codes'] or (g_ and g_ in mb['groups']): return 0.0,'mis'               # MIS has this part (other code): MIS wins
+    return qu,'your'
+
 def bom_usage_src(mat, cs, pp_row):
     """(usage per module, source) - source: 'your BOM' (MRP.xlsx), 'MIS Standard BOM', or '' when not used."""
-    u=bom_usage(mat,cs,pp_row)
-    if cs: return u,('your BOM' if u else '')
-    if UBOM_RM.get(_norm(pp_row.get('cust'))) is not None and RM_USAGE_FROM_YOUR_BOM: return u,('your BOM' if u else '')
-    return u,('MIS Standard BOM' if u else '')
+    if cs: u=bom_usage(mat,cs,pp_row); return u,('your BOM' if u else '')
+    u,s_=mis_first_rate(_norm(pp_row.get('cust')),mat,pp_row.get('bom'),STD_RATE.get((mat,str(pp_row.get('bom') or '').strip())),pp_row.get('line'))
+    return u,(('your BOM' if s_=='your' else 'MIS Standard BOM') if u else '')
 
 def bom_usage(mat, cs, pp_row):
     """Usage per module of a material for one Production Plan row (customer / module type), straight from the BOM."""
@@ -350,20 +380,7 @@ def bom_usage(mat, cs, pp_row):
     if cs:
         src_=[f_ for f_,t_ in m_.items() if t_==mat]+([] if mat in m_ else [mat])
         return (sum(CS_RATE.get((cu_n,f_)) or 0.0 for f_ in src_) or (0.0 if mat in m_ else CS_RATE.get(('model',str(pp_row.get('model') or '').strip(),mat))) or 0.0)
-    rows=swap_codes(UBOM_RM.get(cu_n),cu_n,pp_row.get('line'))
-    if rows is not None and RM_USAGE_FROM_YOUR_BOM:            # your BOM lists this customer: use it (PPC way)
-        cu_n=_norm(pp_row.get('cust'))
-        alts={a for std_,alts_ in ALT_BOM.items() for a,cs_ in alts_.items()     # alternatives for THIS customer, only when its BOM also lists
-              if any(_norm(x)==cu_n for x in cs_) and std_ in rows}            # the standard code (listed alone, the alternative carries the demand)
-        alts|={a for a,std_ in (UBOM_ALT.get(cu_n) or {}).items() if std_ in rows}         # your BOM's '_Alt' rows
-        best=0.0
-        for c,qs in rows.items():
-            if c in alts or BOM_ALIAS[0].get(c,c)!=mat: continue
-            tot=0.0
-            for q,u in qs: tot+=q                                   # your BOM unit = the MRP unit (user 26-Nov-2026: RTV in KG)
-            best=max(best,tot*(BOM_ALIAS[1].get(c,1.0) if c!=mat else 1.0))
-        return best
-    return STD_RATE.get((mat,str(pp_row.get('bom') or '').strip()),0.0)
+    return mis_first_rate(cu_n,mat,pp_row.get('bom'),STD_RATE.get((mat,str(pp_row.get('bom') or '').strip())),pp_row.get('line'))[0]   # MIS BOM first, then your BOM
 
 def rm_plan_from_mis(DS, mis_path, modplan, lineplan=None):
     """Raw-material plan. RM USAGE ALWAYS COMES FROM MIS (your BOM is used for CS / PM only):
@@ -380,6 +397,7 @@ def rm_plan_from_mis(DS, mis_path, modplan, lineplan=None):
     for r in wb['Total Plan Req'].iter_rows(min_row=2,values_only=True):
         if not tp_ok(r,DS['plant']) or not isinstance(r[0],(dt.datetime,dt.date)) or not isinstance(r[14],(int,float)): continue
         c=str(r[10] or '').strip(); bn=str(r[4] or '').strip(); cu=' '.join(str(r[2] or '').split())
+        if c.upper().endswith('-DCR') and (DS.get('alias') or {}).get(c): c=DS['alias'][c]          # '-DCR' code = its material (user 1-Dec-2026)
         if c in swp_:                                      # MIS requirement of a swapped tape code -> your BOM code, in its unit
             r=list(r); c,f_=swp_[c]; r[14]=r[14]*f_
         if isinstance(r[3],(int,float)) and r[3]:          # MIS usage per module = requirement / modules (all dates)
@@ -409,34 +427,26 @@ def rm_plan_from_mis(DS, mis_path, modplan, lineplan=None):
         for bn in sorted(bns_):                              # MIS BOM Names of this material + those where your BOM uses it
             q=mrate.get((c,bn)); covered=set()
             if modplan.get(bn) and (q is not None or any(ubom_rate_any(ucu.get(_norm(cu_)),c,alias,fac,b0.get('uom'),b0.get('common')) for cu_ in modplan[bn])):
-                for cu,v in modplan[bn].items():
-                    qu=ubom_rate(ucu.get(_norm(cu)),c,alias,fac,b0.get('uom'),b0.get('common'))          # YOUR BOM first (None = customer not in your BOM)
-                    q_=qu if qu is not None else q
-                    covered.add(_norm(cu))
-                    lines_=(lineplan.get(bn) or {}).get(cu)
-                    if qu is not None and lines_ and bom_swap_lines(ucu.get(_norm(cu))):      # Settings BOM SWAP for some lines only: usage per module per line
-                        tag_=f'your BOM ({cu})'; arr=cust.setdefault(cu,[0.0]*nd); rest_=list(v)
-                        for ln,lv in lines_.items():
-                            ql_=ubom_rate(ucu.get(_norm(cu)),c,alias,fac,b0.get('uom'),b0.get('common'),ln) or 0.0
-                            for k in range(nd): rest_[k]-=lv[k]
-                            if not ql_: continue
-                            for k in range(nd): plan[k]+=ql_*lv[k]; arr[k]+=ql_*lv[k]
-                            addl(cu,ln,lv,ql_); pls.append(dict(cu=cu,ln=ln,bn=bn,rate=ql_,mods=list(lv),src=tag_))
-                            if tag_ not in used_rate: used_rate.append(tag_)
-                        if q_ and any(x_>1e-9 for x_ in rest_):                                   # modules on no line: all-line usage
-                            rest_=[max(0.0,x_) for x_ in rest_]
-                            for k in range(nd): plan[k]+=q_*rest_[k]; arr[k]+=q_*rest_[k]
-                            addl(cu,None,rest_,q_); pls.append(dict(cu=cu,ln=None,bn=bn,rate=q_,mods=rest_,src=tag_))
-                        continue
-                    if not q_: continue
-                    tag_=(f'your BOM ({cu})' if qu is not None else f'MIS {bn}')
-                    if tag_ not in used_rate: used_rate.append(tag_)
+                for cu,v in modplan[bn].items():                    # MIS BOM first, your BOM for parts MIS does not have (`mis_first_rate`)
+                    cu_n=ucu.get(_norm(cu)); covered.add(_norm(cu)); lines_=(lineplan.get(bn) or {}).get(cu)
+                    rt_=lambda ln_: mis_first_rate(cu_n,c,bn,q,ln_,alias,fac,b0.get('uom'),b0.get('common'))
+                    if lines_ and cu_n and bom_line_keys(cu_n):     # a line-only Settings row: usage per line (modules on no line = all-line usage)
+                        rest_=[max(0.0,v[k]-sum(lv[k] for lv in lines_.values())) for k in range(nd)]
+                        segs=[(ln,lv)+rt_(ln) for ln,lv in lines_.items()]+([(None,rest_)+rt_(None)] if any(x_>1e-9 for x_ in rest_) else [])
+                        tot_=None
+                    else:
+                        r_,s_=rt_(None); segs=[(ln,lv,r_,s_) for ln,lv in (lines_ or {None:v}).items()]; tot_=(r_,s_)
+                    if not any(r_ for _,_,r_,_ in segs): continue
                     arr=cust.setdefault(cu,[0.0]*nd)
-                    for k in range(nd): plan[k]+=q_*v[k]; arr[k]+=q_*v[k]
-                    lines_=(lineplan.get(bn) or {}).get(cu)
-                    if lines_:
-                        for ln,lv in lines_.items(): addl(cu,ln,lv,q_); pls.append(dict(cu=cu,ln=ln,bn=bn,rate=q_,mods=list(lv),src=tag_))
-                    else: addl(cu,None,v,q_); pls.append(dict(cu=cu,ln=None,bn=bn,rate=q_,mods=list(v),src=tag_))
+                    if tot_:                                        # one rate: plan from the customer total, lines for the split
+                        for k in range(nd): plan[k]+=tot_[0]*v[k]; arr[k]+=tot_[0]*v[k]
+                    for ln,lv,r_,s_ in segs:
+                        if not r_: continue
+                        tag_=(f'your BOM ({cu})' if s_=='your' else f'MIS {bn}')
+                        if tag_ not in used_rate: used_rate.append(tag_)
+                        if not tot_:
+                            for k in range(nd): plan[k]+=r_*lv[k]; arr[k]+=r_*lv[k]
+                        addl(cu,ln,lv,r_); pls.append(dict(cu=cu,ln=ln,bn=bn,rate=r_,mods=list(lv),src=tag_))
             # MIS customers of this BOM Name that your Production Plan does not have: MIS requirement as it is
             for cu,v in ((req.get(c) or {}).get(bn) or {}).items():
                 if _norm(cu) in covered or not any(v): continue

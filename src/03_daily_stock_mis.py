@@ -269,6 +269,7 @@ def build_daily_stock(mis_path, start=None, ndays=None):
     known_={b['mat'] for b in blocks}; dash_names_={str(b.get('common') or '').strip().lower() for b in blocks}; extra_={}
     for d_,ln_,oem_,co_,bn_,c_,ds_,q_ in zip(day(bycol(tp,0)),bycol(tp,1),bycol(tp,18),bycol(tp,21),bycol(tp,4),bycol(tp,10),bycol(tp,11),num(bycol(tp,14))):
         c_=str(c_ or '').strip()
+        if c_.upper().endswith('-DCR') and CODE.match(c_[:-4]): c_=c_[:-4]      # MIS plans a '-DCR' code: plan its material (base code, user 1-Dec-2026)
         if not CODE.match(c_) or c_.upper().startswith('JW') or c_ in known_ or q_<=0 or pd.isna(d_) or d_<start or not plan_line_ok(ln_,oem_,co_,plant): continue
         nm_=str((cn_.get(c_) or [None]*4)[3] or '').strip()
         if nm_ and nm_.lower() in dash_names_: continue
