@@ -245,11 +245,11 @@ def make_settings_sheet(path, src=None):
     for k,v in LINE_RANK_MAT.items():                    # rows you typed for materials not shared this run - kept
         if k not in seen_ and v.get('_name') is not None and k not in {d[2] for d in data}: data.append([v.get('_name'),v.get('_desc'),k]+[v.get(x) for x in lk_])
     r=table(r,['Material (common name)','Component description','Code']+lines_,data,list(range(3,3+len(lines_))),2)+1
-    r=title(r,'BOM SWAP (PPC BOM code -> code used, by customer / line)','Your answer to a BOM QUESTION (Check sheet: PPC BOM and MIS BOM use a different code for the same part). '
-            'Use = MIS (the MIS BOM code is right), PPC (your PPC BOM is right, stop asking) or a material code. Line blank = all lines (e.g. Imperial = that line only). '
-            'Rows with an empty Use = open questions of this run: copy the rows into the Settings sheet of MRP.xlsx and type MIS or PPC.')
+    r=title(r,'BOM SWAP (PPC BOM code -> code used, by customer / line)','MIS BOM first: where your PPC BOM uses another code for a MIS part, the MIS code is used (BOM DIFFERENCE, Check sheet). '
+            'Use = PPC keeps your PPC code instead of the MIS one; Use = a material code (or MIS) maps a PPC row that is still used. Line blank = all lines (e.g. Imperial = that line only). '
+            'Rows with an empty Use = differences of this run (nothing to do if MIS is right); to keep yours, copy the row into the Settings sheet of MRP.xlsx and type PPC.')
     bs_rows=[[x['cust'],', '.join(sorted(LINE_DISP.get(l_,l_) for l_ in x['lines'])) if x['lines'] else None,x['frm'],x['mis'] or None,x['use'] or None,x.get('note')] for x in BOM_SWAP]
-    bs_rows+=[[e_['cust'],e_['line'] or None,e_['frm'],e_['mis'],None,'QUESTION: '+e_['text']] for e_ in BOM_QUESTIONS]
+    bs_rows+=[[e_['cust'],e_['line'] or None,e_['frm'],e_['mis'],None,'DIFFERENCE: '+e_['text']] for e_ in BOM_QUESTIONS]
     r=table(r,['Customer','Line (blank = all)','PPC BOM code','MIS BOM code','Use (MIS / PPC / code)','Note'],bs_rows,[4],2)+1
     r=title(r,'MIS LINK (Production Plan customer -> MIS plan / BOM)','How each customer of your Production Plan is linked to the MIS plan (for raw-material usage). '
             'Found by the script: same day + same production line in both plans (no names needed). Only if it is wrong: type the MIS BOM Name (and MIS customer) in the yellow cells')

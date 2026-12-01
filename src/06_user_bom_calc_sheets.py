@@ -208,7 +208,7 @@ def bom_mis_questions(mis_path, pp_rows):
         BOM_QUESTIONS.append(e_)
     BOM_QUESTIONS.sort(key=lambda e_:(e_['cust'],e_['group'],e_['line']))
     for e_ in BOM_QUESTIONS:
-        m_='NOTE: BOM QUESTION '+e_['text']+f"  -> Settings BOM SWAP: {e_['cust']} | {e_['line'] or '(blank)'} | {e_['frm']} | {e_['mis']} | MIS or PPC"
+        m_='NOTE: BOM DIFFERENCE '+e_['text']+f"  -> Settings BOM SWAP: {e_['cust']} | {e_['line'] or '(blank)'} | {e_['frm']} | {e_['mis']} | MIS or PPC"
         if m_ not in BOM_CUST_NOTE: BOM_CUST_NOTE.add(m_); print(m_,flush=True)
     return BOM_QUESTIONS
 
