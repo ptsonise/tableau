@@ -200,11 +200,14 @@ def bom_usage(mat, cs, pp_row):
 def rm_plan_from_mis(DS, mis_path, modplan, lineplan=None):
     """Raw-material plan. RM USAGE ALWAYS COMES FROM MIS (your BOM is used for CS / PM only):
          plan = MIS usage per module (Total Plan Req: requirement / modules, all dates) x YOUR modules (Production Plan, via modplan).
-       Only for MIS customers of a BOM Name that your Production Plan does not have is the MIS requirement (Total Plan Req) used as it is.
+       Only for MIS customers of a BOM Name that your Production Plan does not have is the MIS requirement (Total Plan Req) used as it is -
+       and only on lines your Production Plan does not have (user 1-Dec-2026, checker: MIS 'Imperial Star' Banita (Encap)_IM came on top of
+       the PPC 'Imperial' plan = Imperial counted twice). A line in your plan = your plan only (`_line_key`).
        Returns new blocks (copies of DS['blocks'] with plan, cust_plan, cust_line, plan_all and plan_basis set)."""
     import copy
     dates=DS['dates']; nd=len(dates); idx={pd.Timestamp(d).normalize():k for k,d in enumerate(dates)}
     wb=wb_ro(mis_path); req={}; rate_t={}; seen_=set(); reql={}; lineplan=lineplan or {}
+    pp_lines={_line_key(ln) for cs_ in lineplan.values() for ls_ in cs_.values() for ln in ls_}   # lines of YOUR plan
     swp_={o_:(n_,(DS.get('alias_factor') or {}).get(o_,1.0)) for n_,o_ in CODE_SWAP.items()}   # MIS code -> your BOM code (x roll-length factor)
     for r in wb['Total Plan Req'].iter_rows(min_row=2,values_only=True):
         if not tp_ok(r,DS['plant']) or not isinstance(r[0],(dt.datetime,dt.date)) or not isinstance(r[14],(int,float)): continue
@@ -254,10 +257,13 @@ def rm_plan_from_mis(DS, mis_path, modplan, lineplan=None):
             # MIS customers of this BOM Name that your Production Plan does not have: MIS requirement as it is
             for cu,v in ((req.get(c) or {}).get(bn) or {}).items():
                 if _norm(cu) in covered or not any(v): continue
+                lns_={ln:lv for ln,lv in (reql.get((c,bn,cu)) or {None:v}).items() if ln is None or _line_key(ln) not in pp_lines}
+                if not any(any(lv) for lv in lns_.values()): continue
                 if bn not in used_mis: used_mis.append(bn)
                 arr=cust.setdefault(cu,[0.0]*nd)
-                for k in range(nd): plan[k]+=v[k]; arr[k]+=v[k]
-                for ln,lv in (reql.get((c,bn,cu)) or {None:v}).items(): addl(cu,ln,lv); pls.append(dict(cu=cu,ln=ln,bn=bn,rate=1.0,mods=list(lv),src=f'MIS requirement {bn} (quantity, not modules)'))
+                for ln,lv in lns_.items():
+                    for k in range(nd): plan[k]+=lv[k]; arr[k]+=lv[k]
+                    addl(cu,ln,lv); pls.append(dict(cu=cu,ln=ln,bn=bn,rate=1.0,mods=list(lv),src=f'MIS requirement {bn} (quantity, not modules)'))
         b['plan']=plan; b['cust_plan']=dict(sorted({k:v for k,v in cust.items() if any(v)}.items(),key=lambda kv:-sum(kv[1])))
         b['cust_line']=dict(sorted({k:v for k,v in cl.items() if any(v)}.items(),key=lambda kv:(-sum(cust.get(kv[0][0],[0])),kv[0][0],str(kv[0][1]))))
         b['plan_all']={pd.Timestamp(dates[k]).normalize():plan[k] for k in range(nd) if plan[k]}
