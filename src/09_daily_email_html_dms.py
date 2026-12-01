@@ -947,7 +947,7 @@ def _indirect_sheet(wb, ms_, pc, sap, item_of, d0, ships):
     """4_Status '03 Indirect Materials' (user 1-Dec-2026 "same as 02 direct materials"): the PPC CS_Usage materials that are NOT on 02
        (a CS_Usage code in your BOM stays a direct material, shown once). SAME columns, order, widths, groups and look as 02 (built from the
        finished 02 header, before its web look; a BOM code with no 02 row stays here); same rules as the 'Other materials' of this file: Estimated stock today = PPC physical count
-       rolled forward (count - Usage/Day x days since the count + PPC GRN since the count, never below 0), else MB52 stock (Unrestricted + QI, all batches); In transit / Next
+       rolled forward (count - Usage/Day x days since the count + MIS PPC GRN + SAP GR since the count, never below 0), else MB52 stock (Unrestricted + QI, all batches); In transit / Next
        arrival / Overdue = MIS In Transit (`ships`); Usage/Day = CS_Usage 'Per Day Consu.' (a fixed rate, no module plan: the Usage/Day parts
        say so); Short from = first day stock + arrivals - Usage/Day < 0 (ALERT_HORIZON days); Shortage risk = ALERT (short within its transit
        lead time) / Short later / Under lead time (days incl. in transit < lead time) / OK / No demand. Lead time = LT_BY_CODE, else
@@ -980,7 +980,7 @@ def _indirect_sheet(wb, ms_, pc, sap, item_of, d0, ships):
         c=x['code']; p=pc.get(c); cq=p['base'][0] if p else None; cd=pd.Timestamp(p['date']).normalize() if (p and p.get('date') is not None) else None
         sv=sap.get(c); need=x['need']
         if cq is not None:
-            st=cq-(need or 0.0)*max(0,(d0-cd).days)+gr_between(c,cd,d0) if cd is not None else cq
+            st=cq-(need or 0.0)*max(0,(d0-cd).days)+received_since_count(c,cd,d0,p['base'][1]) if cd is not None else cq
         else: st=sv if sv is not None else 0.0
         st=max(0.0,float(st))
         sh_=(ships or {}).get(c,[]); it=float(sum(s_['qty'] for s_ in sh_))
@@ -1111,7 +1111,7 @@ def make_daily_material_status(out_path, src_wb, AL_ORDER, bom, cnt_hdr, cnt_row
         need=e.get('need') if (e.get('need') or 0)>0 else None              # PPC Count 'Material Req Qty per Day'
         if need and cq is not None and p.get('date') is not None:          # counted + a need: rolled forward like Stock Check (checker finding)
             dc_=max(0,(d0-pd.Timestamp(p['date']).normalize()).days)
-            if dc_>0: stock=max(0.0,cq-need*dc_+gr_between(c,pd.Timestamp(p['date']).normalize(),d0))
+            if dc_>0: stock=max(0.0,cq-need*dc_+received_since_count(c,pd.Timestamp(p['date']).normalize(),d0,p['base'][1]))
         kz=None; dos=dit=None; risk='No demand'
         if need:
             nneed+=1; st0=float(stock or 0.0); dos=max(0.0,st0)/need; dit=max(0.0,st0+it)/need
@@ -1476,7 +1476,7 @@ def review_panel_html(rows, d0, out_dir):
     gap.sort()
     add('pm','Can I trust the stock numbers? SAP and the physical count disagree.',
         (f"Stock check: SAP and the count are more than {REVIEW_GAP:.0%} apart on {_pl(len(gap),'material')}" if gap else 'SAP and the physical count agree'),
-        ("Estimated stock today = the PPC physical count rolled forward (count - module plan usage + PPC GRN receipts since the count date); SAP MB52 only where there is no count. "
+        ("Estimated stock today = the PPC physical count rolled forward (count - module plan usage + MIS PPC GRN + SAP GR receipts since the count date); SAP MB52 only where there is no count. "
          +(f"{len(gap)} material(s) are more than {REVIEW_GAP:.0%} apart; at-risk materials first." if gap else f"SAP and the count agree within {REVIEW_GAP:.0%} for every material.")),
         ('Confirm the count, or post the missing GR / issue in SAP.' if gap else ''),
         ([g_[2] for g_ in gap]),'amber' if gap else 'ok')

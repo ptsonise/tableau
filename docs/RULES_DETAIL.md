@@ -672,4 +672,8 @@ loses the SAP GR posted after its count date (no double). `apply_count_by_suppli
 (supplier rows add up to the total). 4_Status 'SAP GR since count (PPC GR)' now in the BOM unit (was unit of entry, 'reference').
 Effect 1-Dec-2026 inputs (1_MRP = 2_WSA): RTV 006 0 -> 48,406 KG; JB 123 52,900 -> 216,900; EPE 024 22,235 -> 240,547; glass 268 / 280 +9,750; 312 KIBING +13,200 (FLAT 450 shown, dead);
 333 KIBING +13,200, FLAT +15,885 (MIS 3,420 not doubled); 356 stays 0 (usage > count + receipts). All other materials unchanged.
-
+Checker round 1 (1-Dec-2026, 3 findings fixed): `received_since_count` = ONE receipt rule for every roll-forward (BOM `estimate_counted_stock`, 4_Status '03 Indirect
+Materials', 'Other materials'): MIS PPC GRN + SAP GR; a code not in your BOM takes SAP GR only in the count unit (CST000001015 PAC vs EA = left out, 7_Summary WARNING,
+`GR_UNIT_SKIP`). Effect: T11000000461 208 -> 608 NOS, CST000001013 0 (ALERT) -> 100 BOX, C11000000576 318 -> 348 PAC. Stock Check supplier rows show the REAL receipt
+(RTV Huitian received 56,160, used 24,634 + Dow 6,000 = 30,634 = 19 StockData). Texts (Stock Check A2, How it works, Definitions, 5_Web Review) say 'MIS PPC GRN + SAP GR'.
+Not proven (checker): RTV MIS invoices 'HT-WRE-20261113-20' vs SAP 'HTWRE20261113-19' and MIS GRN in DR vs SAP KG - a future GR of a pending line may match neither key.
