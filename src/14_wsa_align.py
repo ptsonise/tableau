@@ -898,7 +898,7 @@ def align_wsa(src, AD, today=None, name_from=None):
     tab.sort(key=lambda x:(x['serial'],str(x['block']),x['inbal']!='Yes',str(x['col']),str(x['line'])))
     def plan_xml(rows):
         hdr='<row r="1">'+''.join(_xcell(f'{L(j+1)}1',h_,SX['t_head']) for j,h_ in enumerate(ALIGN_COLS))+_xcell('P1',
-            f"Built by update_inbound.py on {dt.date.today():%d-%b-%Y}"+(f" (base date {d0:%d-%b-%Y} = your MB52 date)" if d0<pd.Timestamp(dt.date.today()).normalize() else '')+": module plan (PPC WSA_Arizona_OEM Prod Plan, every line) x quantity per module (PPC BOM, else MIS BOM). "
+            f"Built by update_inbound.py on {dt.date.today():%d-%b-%Y}"+(f" (base date {d0:%d-%b-%Y} = your MB52 date)" if d0<pd.Timestamp(dt.date.today()).normalize() else '')+": module plan (PPC WSA_Arizona_OEM Prod Plan, every line) x quantity per module (MIS BOM first, PPC BOM for parts MIS does not have). "
             "The planning sheets read this table with SUMIFS (customer columns, Planned modules, Demand, MW), so a change here updates them at once. "
             "Every line counts in Balance, OEM lines included (user 1-Dec-2026). Rebuilt from today on every run.",SX['info'])+'</row>'
         body=[]

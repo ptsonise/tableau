@@ -65,6 +65,8 @@ def build_new_mrp(DS, BW, mis_path, out_path, prev_path=None, TD=None, old_mrp=N
     UBOM_UNIT_ISSUES.clear()
     BOM_ALIAS[0]=DS.get('alias') or {}; BOM_ALIAS[1]=DS.get('alias_factor') or {}
     load_user_masters(SETTINGS_SRC[0]); build_alt_bom(mis_path,DS.get('alias') or {})       # alternatives per customer, before the plan
+    KNOWN_MATS.clear(); KNOWN_MATS.update(b_['mat'] for b_ in DS['blocks'])
+    bom_mis_questions(mis_path,pp_rows)                         # PPC BOM vs MIS BOM: open questions (Check sheet, Settings BOM SWAP, 7_Summary)
     DS_rm=dict(DS,blocks=rm_plan_from_mis(DS,mis_path,modplan,lineplan))
     load_user_masters(SETTINGS_SRC[0]); build_alt_bom(mis_path,DS.get('alias') or {})       # your alternative BOM: standard -> alternatives
     maprows,map_issues=apply_supplier_map(DS_rm,maprows,add_new=not maprows)   # rows are added only when the sheet does not exist yet
@@ -376,16 +378,17 @@ def build_new_mrp(DS, BW, mis_path, out_path, prev_path=None, TD=None, old_mrp=N
         m_=difflib.get_close_matches(k_,list(pool_),n=1,cutoff=0.85)
         if m_ and (cu_,pool_[m_[0]]) not in CUST_FIX_: CUST_FIX_.append((cu_,pool_[m_[0]]))
         return pool_[m_[0]] if m_ else cu_
-    def cust_row(cu_):                         # customer -> its MIS BOM name / Module Model (for the BOM usage)
+    def cust_row(cu_, ln_=None):               # customer (+ line) -> its MIS BOM name on that line ('_IM' variant) / Module Model (for the BOM usage)
         cu_=canon_cust(cu_)
         L_=next((v for k,v in LINKS.items() if _norm(k)==_norm(cu_)),None) or {}
+        rl_=next((y_ for y_ in pp_rows or [] if ln_ and _norm(y_.get('cust'))==_norm(cu_) and _line_key(y_['line'])==_line_key(ln_) and y_.get('bom')),None)
         r_=pp_by_cust.get(_norm(cu_)) or {}
-        return dict(cust=cu_,bom=L_.get('bom') or r_.get('bom'),model=r_.get('model'))
+        return dict(cust=cu_,bom=(rl_ or {}).get('bom') or L_.get('bom') or r_.get('bom'),model=r_.get('model'),line=(rl_ or {}).get('line'))
     for x in A:                                # YOUR PPC WAY: need = sum of customer daily target x usage per module
         b=x['b']; nw=0.0; nwo=0.0; parts_={}; use_={}; cl_=[]
         src_=[]
         for cu_,ln_,tg_,oem_ in CUST_TARGET:
-            u_,s_=bom_usage_src(b['mat'],bool(b.get('count_stock')),cust_row(cu_))
+            u_,s_=bom_usage_src(b['mat'],bool(b.get('count_stock')),cust_row(cu_,ln_))
             if not u_: continue
             src_.append(f"{cu_}: {u_:g} {b.get('uom') or ''} ({s_})".replace('  ',' '))
             q_=u_*tg_; nw+=q_; lk_=_line_key(ln_) if ln_ else ln_
@@ -502,7 +505,7 @@ def build_new_mrp(DS, BW, mis_path, out_path, prev_path=None, TD=None, old_mrp=N
     # Action List
     al['A1']='Action List — every material by shortage risk'; al['A1'].font=Font(name='Calibri',size=20,bold=True,color='14213D')
     al['A2']=('Highest shortage risk first. Priority (= RM Issues): High = stock zero inside the lead time, Medium = short later, Low = under the lead time, OK. Stock lines (source, factor, storage location): Stock Data sheet. Short from = first day stock (count rolled forward, or SAP) − plan demand + PPC in transit < 0; ALERT = inside the lead time. '
-              'Daily target need = customer daily targets × usage per module (your BOM first, else MIS Standard BOM); without OEM (green banner) = customers with OEM = No, with OEM (blue banner) adds the OEM and JW stock at OEM. '
+              'Daily target need = customer daily targets × usage per module (MIS Standard BOM first, your BOM for parts MIS does not have); without OEM (green banner) = customers with OEM = No, with OEM (blue banner) adds the OEM and JW stock at OEM. '
               'Inv. Days = (stock + PPC in transit) ÷ daily target need, red under the lead time. '
               f'Below Lead Time From / Days Late = the ALERT logic (Short from → to holds every stock-zero period). No demand = no production requirement, planned consumption or daily target in the next {int(DEMAND_HORIZON or SHORT_HORIZON)} days: no shortage status and no order action. '
               'Details per column: Definitions sheet.')
@@ -822,7 +825,7 @@ def build_new_mrp(DS, BW, mis_path, out_path, prev_path=None, TD=None, old_mrp=N
             ('- Usage/Day = average plan per production day over the material\'s transit lead time; Inv. Days = stock ÷ Usage/Day (MRP Daily / Weekly: projected stock ÷ Usage/Day from that day) - see Definitions.',False),
             ('- Data dates (MIS, WSA, counts) are shown on the dashboards, red when older than 2 days. Stock Check sheet shows SAP vs count vs estimate per material.',False),
             ('',False),('Demand',True),
-            ('- Plan demand per day = Production Plan modules x usage per module: your BOM first (an alternative listed next to its standard code for the same customer carries no demand; listed alone it carries the demand), else MIS Standard BOM.',False),
+            ('- Plan demand per day = Production Plan modules x usage per module: MIS Standard BOM first (the BOM Name of that line); your BOM only for parts MIS does not have (an alternative listed next to its standard code carries no demand).',False),
             ('- Substitutes (Settings SUBSTITUTES) between two MRP materials (EPE 420 <- EPE 480): each code is planned SEPARATELY on every sheet - own stock, plan, in transit and arrivals (a substitute code is never folded into the other code). The ALERT note / 4_Status column \'Covered by substitute\' / email / web page tell when and how much the substitute covers.',False),
             ('- Daily target need = customer daily targets (Settings CUSTOMER DAILY TARGET, else line targets) x usage; without OEM = customers with OEM = No.',False),
             ('',False),('Shortage risk - ONE rule on every sheet',True),

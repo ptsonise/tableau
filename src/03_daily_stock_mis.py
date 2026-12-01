@@ -269,6 +269,7 @@ def build_daily_stock(mis_path, start=None, ndays=None):
     known_={b['mat'] for b in blocks}; dash_names_={str(b.get('common') or '').strip().lower() for b in blocks}; extra_={}
     for d_,ln_,oem_,co_,bn_,c_,ds_,q_ in zip(day(bycol(tp,0)),bycol(tp,1),bycol(tp,18),bycol(tp,21),bycol(tp,4),bycol(tp,10),bycol(tp,11),num(bycol(tp,14))):
         c_=str(c_ or '').strip()
+        if c_.upper().endswith('-DCR') and CODE.match(c_[:-4]): c_=c_[:-4]      # MIS plans a '-DCR' code: plan its material (base code, user 1-Dec-2026)
         if not CODE.match(c_) or c_.upper().startswith('JW') or c_ in known_ or q_<=0 or pd.isna(d_) or d_<start or not plan_line_ok(ln_,oem_,co_,plant): continue
         nm_=str((cn_.get(c_) or [None]*4)[3] or '').strip()
         if nm_ and nm_.lower() in dash_names_: continue
@@ -276,6 +277,8 @@ def build_daily_stock(mis_path, start=None, ndays=None):
     # raw materials of YOUR BOM (MRP.xlsx) that the MIS list does not have (e.g. labels): planned too
     ubm_=load_user_bom_rm(SETTINGS_SRC[0]) if SETTINGS_SRC and SETTINGS_SRC[0] else {}
     for c_,mt_ in (ubm_.items() if UBOM_DEMAND else []):     # (only when your BOM drives demand)
+        if not CODE.match(c_) and re.match(r'^RM[A-Z]{3,5}\d+-[A-Z]+$',c_.upper()) and c_ not in known_ and (BOM_ALIAS[0] or {}).get(c_) not in known_:   # rule 8: never drop BOM demand silently
+            print(f"WARNING: PPC BOM code {c_} ({str(mt_.get('desc') or '')[:40]}) is not a material code the script plans (e.g. '-DCR' suffix) - its demand is NOT counted. Use the base code in the PPC BOM.",flush=True)
         if not CODE.match(c_) or c_ in known_ or c_ in extra_: continue
         nm_=str((cn_.get(c_) or [None]*4)[3] or '').strip()
         if nm_ and nm_.lower() in dash_names_: continue           # alternate code of a listed material
@@ -450,6 +453,18 @@ def build_daily_stock(mis_path, start=None, ndays=None):
         dropped=0.0
         if a0>0 and abs(a0-conv)<=max(1.0,0.02*max(a0,conv)) and d_ in adh: adh[d_][0]=max(0.0,adh[d_][0]-a0); dropped=a0
         tape_note[d_]=dict(conv=conv,adhoc=a0,dropped=dropped,lens={c_:tape_len.get(c_) for c_ in tape_factor if alias.get(c_)==d_},len=tape_len.get(d_))
+    # '-DCR' codes (user 1-Dec-2026 'count -dcr'): the same material under its own SAP code (domestic content) - its MB52 + JW stock is counted
+    # directly on the material it is linked to (Common Name), factor 1, only in the SAME unit (other unit = not counted + WARNING, e.g. RTV drum DR vs KG);
+    # a physically counted material keeps its count only (the count covers the -DCR rolls on the shelf)
+    DCR_OF.clear()
+    for c_,d_ in list(alias.items()):
+        if not c_.upper().endswith('-DCR') or c_ in tape_factor or c_ in alias_factor: continue
+        u1_=_usyn(uom_raw.get(c_,'')); u2_=_usyn(uom.get(d_) or uom_raw.get(d_) or uom_all_.get(d_) or '')
+        if u1_ and u2_ and u1_!=u2_:
+            if stock.get(c_,0)>0: print(f"WARNING: {c_} stock {stock[c_]:,.1f} {uom_raw.get(c_,'')} NOT counted on {d_} (unit {u2_}, no conversion known)",flush=True)
+            continue
+        DCR_OF[c_]=d_; alias_factor[c_]=1.0
+        for t_ in (stock,st_main,st_wh,jw): t_[d_]=t_.get(d_,0.0)+t_.get(c_,0.0)
     # alternate codes holding stock that MIS does NOT convert (no matching Adhoc row) - reported on Check, not counted
     alt_uncounted={}
     for c_,d_ in alias.items():
@@ -464,6 +479,7 @@ def build_daily_stock(mis_path, start=None, ndays=None):
         b['alt_codes']=sorted(alt_of.get(m,[])); b['adhoc_open']=adh_open.get(m,0.0); b['alt_factor']={c_:alias_factor[c_] for c_ in alt_of.get(m,[]) if c_ in alias_factor}
         b['alt_uncounted']=alt_uncounted.get(m,{}); b['adhoc_other']=max(0.0,sum(adh.get(m,[0.0])[:1])) if m in adh else 0.0
         b['conv_unlinked']=conv_unlinked.get(m,[]); b['tape']=tape_note.get(m)
+        b['dcr']={c_:stock.get(c_,0.0) for c_,d_ in DCR_OF.items() if d_==m}      # '-DCR' codes of this material and their MB52 stock (Check)
         b['pack_window']=[dict(w_,qty=raw_stock.get(w_['code'],0.0)*w_['factor'])   # own stock only (JW at OEM ignored in calculations)
                         for w_ in pack_window.get(m,[])]
         parts=[]
@@ -497,7 +513,7 @@ def build_daily_stock(mis_path, start=None, ndays=None):
         if b['mat'] in pcb_:
             q_,parts_,d_,_=pcb_[b['mat']]
             COUNTED_RM[b['mat']]=dict(qty=q_,parts=parts_,date=d_,mis=b['st_main']+b['st_wh'],by_sup=(pc_.get(b['mat']) or {}).get('by_sup') or {})
-            b['stock']=q_+b['st_jw']; b['st_main']=q_; b['st_wh']=0.0
+            b['stock']=q_+b['st_jw']; b['st_main']=q_; b['st_wh']=0.0     # the physical count covers every code on the shelf, '-DCR' included (checker 1-Dec-2026: no double count)
     # STOCK DATA: every source line behind each material's stock, so the workbook can show stock as a formula (Stock Data sheet)
     stock_lines=[]; bmats={b['mat'] for b in blocks if b['mat'] not in COUNTED_RM}
     for m_,e_ in COUNTED_RM.items():
@@ -508,6 +524,7 @@ def build_daily_stock(mis_path, start=None, ndays=None):
         c_=str(r_[2] or '').strip(); q_=r_[14] if isinstance(r_[14],(int,float)) else 0.0
         if c_ in bmats: tgt_,f_=c_,1.0
         elif alias.get(c_) in bmats and c_ in tape_factor: tgt_,f_=alias[c_],tape_factor[c_]
+        elif c_ in DCR_OF and DCR_OF[c_] in bmats: tgt_,f_=DCR_OF[c_],1.0      # '-DCR' stock of a material that is not physically counted
         else: continue
         if not q_: continue
         stock_lines.append(dict(code=tgt_,type='Stock',source='MIS MB52 (Total Stock)',src=c_,batch=r_[3],sloc=' '.join(str(x) for x in (r_[4],r_[8]) if x),
@@ -519,7 +536,7 @@ def build_daily_stock(mis_path, start=None, ndays=None):
         c_=str(r_[1] or '').strip(); q_=r_[11] if len(r_)>11 and isinstance(r_[11],(int,float)) else 0.0
         if not q_ or c_ in jw_neg: continue                             # negative JW total: not counted (= jw above)
         if c_ in bmats_all: tgt_,f_=c_,1.0
-        elif alias.get(c_) in bmats_all and c_ in tape_factor: tgt_,f_=alias[c_],tape_factor[c_]
+        elif alias.get(c_) in bmats_all and (c_ in tape_factor or c_ in DCR_OF): tgt_,f_=alias[c_],(tape_factor.get(c_) or 1.0)
         else: continue
         stock_lines.append(dict(code=tgt_,type='to OEM',source="MIS RM Status for OEM JW (JW WSA to OEM)",src=c_,batch=None,sloc=None,loc='JW at OEM',qty=float(q_),uom=uom.get(c_,''),factor=f_))
     tot_={}
@@ -701,7 +718,7 @@ def make_daily_stock_xlsx(DS, path, title='MRP Daily', table='MRPDaily', weekly_
     c=ws.cell(1,2,DS['plant']); c.font=Font(name=V,size=10,bold=True,color=Color(theme=1)); c.fill=tfill(5,0.5999938962981048); c.border=bthin; c.alignment=ctr
     for j,mt in enumerate(DS['modtypes'][:4]):
         c=ws.cell(2,2+j,mt); c.font=Font(name=V,size=10,bold=True,color='FFFF0000'); c.border=bthin; c.alignment=ctr
-    plan_src=("Plan = module plan (PPC WSA_Arizona_OEM Prod Plan, every line incl. OEM; without a PPC file the Production Plan of MRP.xlsx) x usage per module (PPC BOM, else MIS Standard BOM). ")
+    plan_src=("Plan = module plan (PPC WSA_Arizona_OEM Prod Plan, every line incl. OEM; without a PPC file the Production Plan of MRP.xlsx) x usage per module (MIS Standard BOM first, PPC BOM for parts MIS does not have). ")
     if weekly_of: plan_src=(f"Weekly view of '{weekly_of}' (live formulas). Plan / Intransit / Open PO / Adhoc = week totals; Stock and Inv. Days = end of week. "+plan_src)
     c=ws.cell(1,4,f"Updated {dt.date.today():%d-%b-%Y} from {DS['src']}. Line rows (Customer + Production Line): column I = where that line is supplied from, red cells = days that line is not covered. "+plan_src+f"Stock (RM) = MB52 {DS['plant']} + {DS['plant']} Warehouse + MIS code conversions (+ JW stock at the OEM), replaced by the PPC Count (rolled forward to today) when counted; CS / PM = PPC Count. "
               "Stock row = projected stock including in transit and adhoc. Open PO (no vessel yet, WSA) is NOT in the Stock row; "

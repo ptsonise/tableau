@@ -167,9 +167,13 @@ def _unit_tables():
     except Exception as _e_:            # half-loaded unit tables = quantities in the wrong unit or left out ('UNIT ?')
         stop_run('reading the units (PPC BOM UoM, PPC Count conversions, MB52 / MIS units)',_e_,file=PPC_SRC[0],sheet='BOM / Count / MB52')
     return UNIT_T
+def _ucode(code):
+    """The code whose unit / conversions apply: a '-DCR' code = its base code (same material, user 1-Dec-2026) when the base is in your BOM."""
+    c=str(code or '').strip()
+    return c[:-4] if c.upper().endswith('-DCR') and c[:-4] in _unit_tables()['bom'] else c
 def bom_unit(code):
     """Your BOM unit of a code (PPC BOM 'UoM', as written), '' = not in your BOM (the SAP unit stays, e.g. RMALF00000131 SET)."""
-    return _unit_tables()['bom'].get(str(code or '').strip(),'')
+    return _unit_tables()['bom'].get(_ucode(code),'')
 def sap_unit(code):
     T=_unit_tables(); c=str(code or '').strip()
     return T['sap'].get(c) or T['sap'].get(('count',c)) or ''
@@ -195,8 +199,8 @@ def to_bom(code, qty, unit=None, sup=None, src='', log=True):
        (None = the SAP unit of the code); sup = supplier code / name / SAP batch. Same unit or a synonym (EA = NOS = PC, LITER = L) = unchanged;
        other unit = x the PPC Count 'Quantity' of (code, unit, supplier); no conversion known = None (line LEFT OUT, Check 'UNIT ?')."""
     if not isinstance(qty,(int,float)) or isinstance(qty,bool): return qty
-    c=str(code or '').strip(); b=bom_unit(c)
-    u=_usyn(unit) if unit not in (None,'') else sap_unit(c)
+    c0=str(code or '').strip(); c=_ucode(c0); b=bom_unit(c)          # '-DCR' code: base code's unit and conversions
+    u=_usyn(unit) if unit not in (None,'') else (sap_unit(c0) or sap_unit(c))
     if not b or not u or u==_usyn(b): return qty
     opts=_unit_tables()['fac'].get((c,u,_usyn(b)))
     if not opts:
@@ -597,7 +601,7 @@ def ppc_plan_sheet(ppc, base=None):
     merged=[(d.to_pydatetime(),ln,wp,cu,q,(mw if isinstance(mw,(int,float)) and not isinstance(mw,bool) else (q*wp/1e6 if isinstance(wp,(int,float)) else None)),'USA',mdl.get(cu.lower()))
             for d,ln,wp,cu,q,mw in rows if not is_az_line(ln)]           # Arizona plant ignored (user 1-Dec-2026)
     nomod=sorted({r[3] for r in merged if r[4] and not r[7]})
-    if nomod and not PLAN_NOTE[0]: print(f"NOTE: plan customer(s) with no Module Model on MRP.xlsx 'Index' (BOM by customer name, else MIS Standard BOM; no packaging BOM): {', '.join(nomod)}",flush=True)
+    if nomod and not PLAN_NOTE[0]: print(f"NOTE: plan customer(s) with no Module Model on MRP.xlsx 'Index' (BOM by customer name = PPC BOM 'Customers' list, else MIS Standard BOM): {', '.join(nomod)}",flush=True)
     merged.sort(key=lambda r:(pd.Timestamp(r[0]),str(r[1])))
     tot={}
     for r in merged: tot[r[1]]=tot.get(r[1],0.0)+r[4]

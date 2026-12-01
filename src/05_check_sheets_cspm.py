@@ -15,7 +15,13 @@ def build_checks(DS, BW, mis_path, mrp_path=None, LIMIT_DAYS=30):
 
     # ---------- STOCK ----------
     for m,b in blocks.items():
-        fac=b.get('alt_factor') or {}
+        fac={c_:f_ for c_,f_ in (b.get('alt_factor') or {}).items() if c_ not in DCR_OF}     # '-DCR' codes: own row below
+        dq_={c_:q_ for c_,q_ in (b.get('dcr') or {}).items() if q_>0}
+        if dq_:
+            cnt_=m in COUNTED_RM
+            add('Master data','-DCR stock '+('in the physical count' if cnt_ else 'counted on its material'),'Low',b['common'],m,'',None,'-DCR stock (MB52)',sum(dq_.values()),
+                ', '.join(f'{c_} {q_:,.1f}' for c_,q_ in dq_.items())+(f' - {m} is physically counted: the count covers the -DCR stock on the shelf, MB52 -DCR not added' if cnt_ else f' - added to {m} stock (same material, user 1-Dec-2026)'),
+                'OK - no action' if not cnt_ else 'If the count did NOT include the -DCR rolls, count them under the material code')
         tp_=b.get('tape')
         if tp_:
             add('Master data','Tape rolls converted by length (from the description)','Low',b['common'],m,f"{m} roll",tp_.get('len'),'Other rolls in stock (converted)',round(tp_['conv'],1),
@@ -307,7 +313,8 @@ def make_check_xlsx(issues, DS, path):
               "Severity: High = can change a shortage decision; Medium = should be fixed; Low = tidy-up (collapsed - click + on the left). "
               "MIS layout = MIS columns read by position (header moved / wrong data). Below: MIS columns, Segmentation, Unit check, Pack sizes, Plan compare (collapsed - click + to open).")
     ws['A2'].font=Font(name=AR,size=9,italic=True); ws['A2'].alignment=Alignment(wrap_text=True,vertical='top'); ws.merge_cells('A2:K2'); ws.row_dimensions[2].height=30
-    areas=['MIS layout','Stock','Plan','In transit','Open PO','Units','Master data']
+    areas=['MIS layout','Stock','Plan','In transit','Open PO','Units','Master data','Your BOM']
+    areas+=sorted({x['area'] for x in issues}-set(areas))          # every area counted, so the rows add up to Total
     for j,t in enumerate(['Area','High','Medium','Low','Total']): c=ws.cell(4,2+j,t); c.font=hf; c.fill=hfill; c.alignment=ctr; c.border=bd
     for i,a in enumerate(areas+['Total']):
         r=5+i; c=ws.cell(r,2,a); c.font=Font(name=AR,size=10,bold=(a=='Total')); c.border=bd

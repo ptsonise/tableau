@@ -662,7 +662,7 @@ def make_unit_check_xlsx(DS, bom, cnt_hdr, cnt_rows, modplan, mis_path, path, H=
     wb=Workbook(); ws=wb.active; ws.title='Unit Check'
     ws['A1']='Unit check - stock unit vs usage unit, and plan = modules x usage'; ws['A1'].font=Font(name=AR,size=14,bold=True,color=NAVY)
     ws['A2']=('A) Every material: the unit its stock is counted in and the unit its usage per module is in, and the conversion the MRP uses. '
-              'RM: stock MB52 or PPC Count / usage PPC BOM, else MIS Standard BOM (alternate codes converted with MIS\'s Adhoc ratio). CS / PM: stock = PPC Count (Today Qty_BOM = Today Stock Qty x Quantity) / usage = PPC BOM. '
+              'RM: stock MB52 or PPC Count / usage MIS Standard BOM first, PPC BOM for parts MIS does not have (alternate codes converted with MIS\'s Adhoc ratio). CS / PM: stock = PPC Count (Today Qty_BOM = Today Stock Qty x Quantity) / usage = PPC BOM. '
               f'B) Plan check: modules in the next {H} days (your Production Plan, by MIS BOM Name) x usage per module = plan; the total must match the MRP Daily plan.')
     ws['A2'].font=Font(name=AR,size=9,italic=True); ws.merge_cells('A2:K2'); ws['A2'].alignment=Alignment(wrap_text=True); ws.row_dimensions[2].height=40
     H1=['Group','Material','Code','Stock unit','Usage unit','Conversion used','Factor','Status','Note']
@@ -1127,7 +1127,7 @@ def estimate_counted_stock(blocks, mis_path, d0):
         if m in COUNTED_RM: cnt=COUNTED_RM[m]['qty']; date=COUNTED_RM[m].get('date')
         elif b.get('count_stock') and m in pc: cnt=float(b.get('st_main') if b.get('st_main') is not None else b['stock']); date=pc[m].get('date')
         alts_=[a_ for a_,s_ in CSPM_ALT.items() if s_==m]                # CS / PM '_Alt' codes = the same material (cspm_alt_fold)
-        sv_=[sap[c_] for c_ in [m]+alts_ if c_ in sap]
+        sv_=[sap[c_] for c_ in [m]+alts_+[d_ for d_,t_ in DCR_OF.items() if t_==m] if c_ in sap]     # SAP (MB52) incl. '-DCR' codes = this material (user 1-Dec-2026)
         e=dict(sap=(sum(sv_) if sv_ else None),count=cnt,date=date,days=None,use_day=None,use=0.0,rec=0.0,est=None,src='SAP (MB52) - not counted' if cnt is None else 'Physical count')
         if cnt is not None and date is not None:
             days=max(0,(d0-pd.Timestamp(date).normalize()).days)

@@ -37,12 +37,12 @@ def read_settings(paths):
         if not sn_: continue
         rows=[list(r)+[None]*8 for r in w[sn_].iter_rows(values_only=True)]
         key={a.lower():b for a,b,_ in SETTING_ROWS}
-        unl=set(); words=[]; rank={}; rmat={}; lhdr=None; cs_=[]; subs=[]; sec=None; vhdr=None; lo={}; ltg={}; bsp={}; ct_=[]; lto={}; ssl={}
+        unl=set(); words=[]; rank={}; rmat={}; lhdr=None; cs_=[]; subs=[]; sec=None; vhdr=None; lo={}; ltg={}; bsp={}; ct_=[]; lto={}; ssl={}; bsw=[]
         for r in rows:
             a=str(r[0] or '').strip(); al=a.lower()
             if al.startswith('line ranking'): lhdr=None
             for t,sc in (('mis link','k'),('unlimited materials','u'),('allowed vendors','c'),('customer supplier','c'),('substitutes','s'),('pack conversions','p'),
-                         ('line ranking','l'),('vendor priority','v'),('batch supplier codes','b'),('customer daily target','t'),('transit lead time','lt'),('safety stock','ss'),('holidays','h'),('advanced','x'),('basic','x')):
+                         ('line ranking','l'),('bom swap','w'),('vendor priority','v'),('batch supplier codes','b'),('customer daily target','t'),('transit lead time','lt'),('safety stock','ss'),('holidays','h'),('advanced','x'),('basic','x')):
                 if al.startswith(t): sec=sc; vhdr=None; break
             else:
                 if 'daily target' in al and isinstance(r[1],(int,float)) and not isinstance(r[1],bool):   # 'USA Line 1 Production Plan Daily Target'
@@ -63,6 +63,11 @@ def read_settings(paths):
                 if sec=='lt':                 # TRANSIT LEAD TIME: code | material | type | WSA history | deliveries | YOUR lead time | used | source
                     v_=r[5] if len(r)>5 else None
                     if a and not al.startswith('code') and isinstance(v_,(int,float)) and not isinstance(v_,bool) and v_>0: lto[a.upper()]=int(round(float(v_)))
+                    continue
+                if sec=='w':                  # BOM SWAP: customer | line (blank = all) | PPC BOM code | MIS BOM code | Use (MIS / PPC / a code)
+                    if a and not al.startswith('customer') and r[2] not in (None,''):
+                        ln_=None if r[1] in (None,'') else {_line_key(x) for x in re.split(r'[,;/]',str(r[1])) if x.strip()}
+                        bsw.append(dict(cust=' '.join(a.split()),lines=ln_,frm=str(r[2]).strip(),mis=str(r[3] or '').strip(),use=str(r[4] or '').strip(),note=r[5]))
                     continue
                 if sec=='h': continue         # old 'holidays' section (Review holiday risk deleted 30-Nov-2026): rows ignored, never read as safety stock
                 if sec=='ss':                 # SAFETY STOCK service level %: class | X | Y | Z  (PM row: one value in X)
@@ -112,7 +117,7 @@ def read_settings(paths):
                                 subs.append(dict(mrp=a,sub=str(r[2] or a),factor=1.0,lines={_line_key(vhdr[j])},fr=None,to=None,order=r[j]))
         if unl or words: g['UNLIMITED_CODES']=unl; g['UNLIMITED_WORDS']=tuple(words)     # empty Settings section = keep the script list (523 / 338, user rule)
         g['LINE_RANK']=rank; g['LINE_RANK_MAT']=rmat
-        LINE_TARGET.clear(); LINE_TARGET.update(ltg); BATCH_SUP.clear(); BATCH_SUP.update(bsp); LT_OVERRIDE.clear(); LT_OVERRIDE.update(lto); SS_SL.update(ssl)
+        LINE_TARGET.clear(); LINE_TARGET.update(ltg); BATCH_SUP.clear(); BATCH_SUP.update(bsp); LT_OVERRIDE.clear(); LT_OVERRIDE.update(lto); SS_SL.update(ssl); BOM_SWAP[:]=bsw
         # no CUSTOMER DAILY TARGET section: each customer takes its LINE's daily target from Settings (e.g. USA Line 1 = 4,000)
         CUST_TARGET[:]=ct_ or [(c_,l_,((ltg.get(_line_key(l_)) or (None,None))[1] or t_),o_) for c_,l_,t_,o_ in CUST_TARGET_DEFAULT]
         g['SET_CUSTSUP']=[x for x in cs_ if x.get('Customer')]; g['SUBS']=subs; LINK_OVERRIDE.clear(); LINK_OVERRIDE.update(lo); src=pth; break
@@ -240,6 +245,12 @@ def make_settings_sheet(path, src=None):
     for k,v in LINE_RANK_MAT.items():                    # rows you typed for materials not shared this run - kept
         if k not in seen_ and v.get('_name') is not None and k not in {d[2] for d in data}: data.append([v.get('_name'),v.get('_desc'),k]+[v.get(x) for x in lk_])
     r=table(r,['Material (common name)','Component description','Code']+lines_,data,list(range(3,3+len(lines_))),2)+1
+    r=title(r,'BOM SWAP (PPC BOM code -> code used, by customer / line)','MIS BOM first: where your PPC BOM uses another code for a MIS part, the MIS code is used (BOM DIFFERENCE, Check sheet). '
+            'Use = PPC keeps your PPC code instead of the MIS one; Use = a material code (or MIS) maps a PPC row that is still used. Line blank = all lines (e.g. Imperial = that line only). '
+            'Rows with an empty Use = differences of this run (nothing to do if MIS is right); to keep yours, copy the row into the Settings sheet of MRP.xlsx and type PPC.')
+    bs_rows=[[x['cust'],', '.join(sorted(LINE_DISP.get(l_,l_) for l_ in x['lines'])) if x['lines'] else None,x['frm'],x['mis'] or None,x['use'] or None,x.get('note')] for x in BOM_SWAP]
+    bs_rows+=[[e_['cust'],e_['line'] or None,e_['frm'],e_['mis'],None,'DIFFERENCE: '+e_['text']] for e_ in BOM_QUESTIONS]
+    r=table(r,['Customer','Line (blank = all)','PPC BOM code','MIS BOM code','Use (MIS / PPC / code)','Note'],bs_rows,[4],2)+1
     r=title(r,'MIS LINK (Production Plan customer -> MIS plan / BOM)','How each customer of your Production Plan is linked to the MIS plan (for raw-material usage). '
             'Found by the script: same day + same production line in both plans (no names needed). Only if it is wrong: type the MIS BOM Name (and MIS customer) in the yellow cells')
     lk_rows=[[cu,L_.get('mis'),L_.get('bom'),(f"{L_['how']}"+(f" ({L_['conf']:.0%})" if L_.get('conf') is not None else '')),
@@ -578,6 +589,7 @@ def cspm_from_bom_pp(bom, count, pp_rows, dates, sr0, count_hdr=None):
                                 a_lab='',a=None,b_lab='Modules in horizon',b=round(sum(x['v'])),diff=None,
                                 detail=f"{x['cust']} ({mdl or 'no model'}): not in your BOM by customer or by model",action='Add its BOM rows, or the Module Model on your Production Plan / Index'))
             continue
+        comp=swap_codes(comp,key,x['line'])               # Settings BOM SWAP of this customer / line
         for c,q in comp.items():
             p_=plan.setdefault(c,[0.0]*nd); a_=cust.setdefault(c,{}).setdefault(cu,[0.0]*nd); l_=cl.setdefault(c,{}).setdefault((cu,x['line']),[0.0]*nd)
             for k in range(nd):
