@@ -2,9 +2,12 @@ BOMD_HEAD='Component Description from BOM'
 BOM_DESC={}      # material code -> Description of the PPC BOM (filled in make_daily_material_status; used by the web page)
 DMS_NAME2='Item name'      # second Item name column, right before 'Stock zero from -> to' (user, 23-Nov-2026)
 SUB_HEAD='Covered by substitute'      # Settings SUBSTITUTES (sub_cover, user 25-Nov-2026); only when the run has a substitute
-DMS_WEEKLY_KEEP=('Item name',BOMD_HEAD,'Item Category','UOM','Estimated stock today','SAP stock (MB52)','Physical count','Count date','Days of cover (stock only)',SUB_HEAD,
-                 'Usage/Day (module plan)','First stock-zero day',DMS_NAME2,'Stock zero from \u2192 to (\u26a0 = starts inside the transit lead time)',
+DMS_WEEKLY_KEEP=('Item name',BOMD_HEAD,'Item Category','UOM','Estimated stock today','In transit','SAP stock (MB52)','Physical count','Count date','Days of cover (stock only)',SUB_HEAD,
+                 'Usage/Day (module plan)','Days of cover (+ all in transit)','First stock-zero day',DMS_NAME2,'Stock zero from \u2192 to (\u26a0 = starts inside the transit lead time)',
                  'Arrival at plant (Final AtA)',PO_HEAD,PR_HEAD,PGRN_HEAD,POD_HEAD,STS_HEAD,GRR_HEAD,GRL_HEAD)
+DMS_CHECK=('Estimated stock today','In transit','Days of cover (stock only)','Usage/Day (module plan)','Days of cover (+ all in transit)')   # the Usage/Day parts (UP_HEADS) right
+           # after Usage/Day = their OWN collapsed outline group (user 1-Dec-2026 "sheet 01 group column M to R")   # row 1 of the two-row
+                 # layout = the check of Days of cover (+ all in transit) = (stock + in transit) / Usage/Day (user 1-Dec-2026 "add column ... so that I could check")
 DMS_ORDER=[]     # (code, item name) in the row order of the DMS BOM Weekly sheet (web page list order, user 25-Nov-2026)
 DMS_INFO={}      # (code, item name) -> [(header, text)] of every info column of the DMS BOM Weekly sheet (filled by _dms_info_capture; read by the web page)
 def _dms_info_capture(w, ck, hr=2):
@@ -79,6 +82,14 @@ def _bom_weekly_keep(w, hr=2):
     if miss: print(f"NOTE: {HEAT_NAME} (4_Status): column(s) not found, left out: {', '.join(miss)}",flush=True)
     _del_cols(w,[j for j,h in hd.items() if h and h not in DMS_WEEKLY_KEEP and not wk(h)])
     hd={j:str(w.cell(hr,j).value or '').strip() for j in range(1,w.max_column+1)}
+    je_=next((j for j,h in hd.items() if h=='Estimated stock today'),None); ji_=next((j for j,h in hd.items() if h=='In transit'),None)
+    if je_ and ji_ and ji_>je_+1:                                  # 'In transit' right after 'Estimated stock today' (user 1-Dec-2026: the check columns together)
+        _ins_cols(w,je_+1,1); ji_+=1
+        for r_ in range(1,w.max_row+1):
+            a_=w.cell(r_,ji_); b_=w.cell(r_,je_+1); b_._value=a_._value; b_.data_type=a_.data_type; b_._style=_cp2(a_._style)
+        w.column_dimensions[L(je_+1)].width=w.column_dimensions[L(je_)].width
+        _del_cols(w,[ji_])
+        hd={j:str(w.cell(hr,j).value or '').strip() for j in range(1,w.max_column+1)}
     jn_=next((j for j,h in hd.items() if h=='Item name'),None); jz_=next((j for j,h in hd.items() if h.startswith('Stock zero from')),None)
     if jn_ and jz_:                                                # repeat the item name next to the stock-zero text
         _ins_cols(w,jz_,1); w.column_dimensions[L(jz_)].width=w.column_dimensions[L(jn_)].width
@@ -129,8 +140,8 @@ def _dms_weekly_style(w, hr, last):
     from openpyxl.styles import Border, Side
     wk=lambda h: bool(re.fullmatch(r'\d{1,2}-[A-Za-z]{3}',h))
     heads={c:str(w.cell(hr,c).value or '').strip() for c in range(1,last+1)}
-    grp_={'Item name':'M',BOMD_HEAD:'M','Item Category':'M','UOM':'M','Estimated stock today':'S','SAP stock (MB52)':'S','Physical count':'S',
-          'Days of cover (stock only)':'C',SUB_HEAD:'C','Usage/Day (module plan)':'C','First stock-zero day':'C',
+    grp_={'Item name':'M',BOMD_HEAD:'M','Item Category':'M','UOM':'M','Estimated stock today':'S','In transit':'S','SAP stock (MB52)':'S','Physical count':'S',
+          'Days of cover (stock only)':'C',SUB_HEAD:'C','Usage/Day (module plan)':'C','Days of cover (+ all in transit)':'C','First stock-zero day':'C',
           'Arrival at plant (Final AtA)':'W',PO_HEAD:'W',PR_HEAD:'W',PGRN_HEAD:'W',POD_HEAD:'W',STS_HEAD:'W',GRR_HEAD:'W',GRL_HEAD:'W'}
     WINK='0D0D0D'; WMUT='5C5C5C'; WLINE='DCDCDC'; WRED='C9372C'; WACC='E3120B'; WPO='6A4FC7'; WSUB='2F6FC6'; FS='Georgia'      # 5_Web colours (--tx, --mu, --line, .L, --red, .ppx, .sbx)
     look={'M':'MATERIAL','S':'STORE \u00b7 stock','C':'COVER \u00b7 production','Z':'SHORTAGE','W':'WAREHOUSE \u00b7 supply',
@@ -144,7 +155,7 @@ def _dms_weekly_style(w, hr, last):
         else: g[c]=grp_.get(h,'M' if c==1 else g.get(c-1,'M'))
         if h=='Item name': seen_name=True
     wid={'Item name':39,BOMD_HEAD:34,'Item Category':18,'UOM':6,'Estimated stock today':11,'SAP stock (MB52)':11,'Physical count':11,'Count date':10,
-         'Days of cover (stock only)':10,SUB_HEAD:44,'Usage/Day (module plan)':11,'First stock-zero day':11,'Arrival at plant (Final AtA)':48,
+         'Days of cover (stock only)':10,SUB_HEAD:44,'Usage/Day (module plan)':11,'In transit':11,'Days of cover (+ all in transit)':10,'First stock-zero day':11,'Arrival at plant (Final AtA)':48,
          PO_HEAD:42,PR_HEAD:42,PGRN_HEAD:11,POD_HEAD:14,STS_HEAD:40,GRR_HEAD:11,GRL_HEAD:16}
     for c,h in heads.items():
         if wk(h): w.column_dimensions[L(c)].width=9
@@ -190,6 +201,9 @@ def _dms_weekly_style(w, hr, last):
             elif h=='Days of cover (stock only)':
                 bold=True; sz=11; fn=FS
                 if isinstance(v,(int,float)) and v<COV_RED_DAYS: col=WRED
+            elif h=='Days of cover (+ all in transit)':                # the check result (user 1-Dec-2026): bold, red under COV_RED_DAYS like 'Days of cover'
+                bold=True
+                if isinstance(v,(int,float)) and v<COV_RED_DAYS: col=WRED
             elif h=='First stock-zero day' or h.startswith('Stock zero from'):
                 if v not in (None,'','-'): col=WRED; bold=h=='First stock-zero day'
             elif h==PO_HEAD: col=WPO
@@ -233,7 +247,8 @@ def _drop_alert_col(w, hr):
 def _dms_two_rows(w, ck, d0, hr=2):
     """4_Status 'BOM Material Dashboard - Weekly' = TWO rows per material, the 5_Web Summary layout C (user 27-Nov-2026: "each header is its own
        column, too wide to print on A4"). LAST step of the sheet (rows shift; `ck` = row -> code as captured for the web page).
-       Row 1 = the numbers: Item name, UOM, Estimated stock today, Days of cover (stock only), the week chips. Row 2 = detail line merged over
+       Row 1 = the numbers: Item name, UOM, `DMS_CHECK` (Estimated stock today, In transit, Days of cover (stock only), Usage/Day, Days of cover
+       (+ all in transit); user 1-Dec-2026), the week chips. Row 2 = detail line merged over
        the table width: 'Stock zero from -> to' in red (the cell text of that column) + 'next: <Arrival at plant text>' in grey (`next_arrival_text` =
        the web page's `nxl`, = the 'Arrival at plant' column text). Every other column stays on the sheet with its values (check_align reads them) as ONE collapsed Excel
        outline group (+ button above the columns). The < PRINT_MAX_COVER filter moves to a hidden key column that carries the days of cover on
@@ -251,7 +266,7 @@ def _dms_two_rows(w, ck, d0, hr=2):
     wkc=[c for c in range(1,last+1) if isw(heads[c])]
     mat=sorted(r_ for r_ in ck if r_>hr)
     if not (mat and jn and jc and wkc and jz): return 0
-    lastwk=max(wkc); keep={c for c in (jn,ju,js,jc) if c}|set(wkc)
+    lastwk=max(wkc); keep={c for c in (jn,ju,js,jc) if c}|set(wkc)|{c for c in range(1,last+1) if heads[c] in DMS_CHECK}   # + the check columns (user 1-Dec-2026)
     WRED='C9372C'; WMUT='5C5C5C'; WLINE='DCDCDC'; WAMB='F5A623'; FN='Segoe UI'      # = `_dms_weekly_style` / 5_Web
     hid={r_:bool(w.row_dimensions[r_].hidden) for r_ in range(hr+1,w.max_row+1)}
     per={r_:w.cell(r_,jz).value for r_ in mat}; days={r_:w.cell(r_,jc).value for r_ in mat}
@@ -304,12 +319,16 @@ def _dms_two_rows(w, ck, d0, hr=2):
             w.row_dimensions[q].height=14; w.row_dimensions[q].hidden=h_
     for r_,h_ in hid.items():
         if r_ not in ck: w.row_dimensions[f(r_)].hidden=h_         # group band rows keep their shown / hidden state
-    hc=last+1; w.cell(hr,hc,'Cover (filter key)')._style=_cp.copy(w.cell(hr,jc)._style)
+    hc=last+1; hm=last+2; w.cell(hr,hc,'Cover (filter key)')._style=_cp.copy(w.cell(hr,jc)._style)
+    w.cell(hr,hm,'Material (filter key)')._style=_cp.copy(w.cell(hr,jc)._style)
     for r_ in mat:
-        v=days[r_]
+        v=days[r_]; nm_=w.cell(f(r_),jn).value
         for n in range(f(r_),f(r_)+2+len(SUB_[r_])):                 # material, detail and supplier rows hide / show together
             y=w.cell(n,hc,v if isinstance(v,(int,float)) and not isinstance(v,bool) else None); y.number_format='0.0'
-    w.column_dimensions[L(hc)].hidden=True
+            y=w.cell(n,hm,nm_); y.font=Font(name=FN,size=8,color='FF'+WMUT); y.alignment=Alignment(horizontal='left',vertical='center')
+    w.column_dimensions[L(hc)].width=9; w.column_dimensions[L(hm)].width=30     # VISIBLE keys (user 1-Dec-2026 "difficult when I want to filter 1 material"):
+    # 'Cover' = the < PRINT_MAX_COVER filter (clear it from its own header), 'Material' = the item name on every row of the material, so
+    # picking one name shows the material row + its detail row + its supplier rows; right of the weeks, outside the print area
     for c in range(1,last+1):                                     # every column that is not row 1: one collapsed outline group
         cd=w.column_dimensions[L(c)]
         if c in keep: cd.outline_level=0; cd.hidden=False; continue
@@ -322,7 +341,7 @@ def _dms_two_rows(w, ck, d0, hr=2):
             t_=w.cell(1,m_.min_col).value
             if isinstance(t_,str) and 0<vis<len(t_)*1.25: w.cell(1,m_.min_col).value=t_.split(' ')[0]
     end=max(f(r_)+1+len(SUB_[r_]) for r_ in mat)
-    w.auto_filter.ref=f'A{hr}:{L(hc)}{end}'
+    w.auto_filter.ref=f'A{hr}:{L(hm)}{end}'
     w.auto_filter.filterColumn=[FilterColumn(colId=hc-1,customFilters=CustomFilters(customFilter=[CustomFilter(operator='lessThan',val=str(PRINT_MAX_COVER))]))]
     if miss: print(f"NOTE: {HEAT_NAME} (4_Status) detail row: no ALERT row for {', '.join(sorted(set(miss)))} - 'next:' shows '-'",flush=True)
     return len(mat)

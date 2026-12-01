@@ -140,7 +140,7 @@ def build_alert_rows(A, d0, nd):
                 fut=[(dts[k],T[k]) for k in range(nd) if T[k]>0]
                 ata='\n'.join('   |   '.join(f"{d_:%a %d-%b}: {q_:,.0f}" for d_,q_ in fut[i_:i_+2]) for i_ in range(0,min(len(fut),ATA_SHOW),2)) or None
                 r=alert_eval(b.get('common') or m,m,b.get('uom'),st,S,T,nd_,lt,sum(T),d0,where=g['sheet'],why=alert_why(S,nd_,d0,lt,T=T),ata=ata)
-                if r: r.update(P=list(P),Tp=list(T),vlock=(VL_ if any(VL_) else None)); out.append(r)
+                if r: r.update(P=list(P),Tp=list(T),vlock=(VL_ if any(VL_) else None),up=usage_parts(P,lt_of(b))); out.append(r)   # up = the parts of Usage/Day (4_Status)
             continue
         nx=x.get('nx') or {}
         dst_,dT_,dn_=vp_dead(m)                                          # Settings ALLOWED VENDORS: stock / arrivals no customer may use are out
@@ -159,6 +159,7 @@ def build_alert_rows(A, d0, nd):
             dc_=(VP_MRP.get(m) or {}).get('dead_cum') if (vl_ and dn_) else None     # dead stock / arrivals are already out of stock / Tp: only the rest is a lock
             if dc_: vl_=[max(0.0,v_-(dc_[k_] if k_<len(dc_) else 0.0)) for k_,v_ in enumerate(vl_)]
             r['vlock']=list(vl_)[:nd] if vl_ and any(v_>1e-6 for v_ in vl_) else None
+            r.update(up=(None if x.get('no_demand') else usage_parts(b.get('plan') or [],lt_of(b))))   # the parts of x['pl_need'] (4_Status, user 1-Dec-2026)
             r.update(P=([0.0]*nd if x.get('no_demand') else list(b.get('plan') or [])[:nd]),
                      Tp=[a_+c_-(dT_[k_] if dT_ and k_<len(dT_) else 0.0) for k_,(a_,c_) in enumerate(zip(b['transit'],b.get('adhoc') or [0.0]*nd))][:nd])
             out.append(r)

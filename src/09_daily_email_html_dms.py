@@ -791,6 +791,104 @@ def _ms_count_date(w, hr=2):
     for m_ in list(w.merged_cells.ranges):                         # the band over 'Physical count' covers the new column too
         if m_.min_row<hr and m_.max_col==jp:
             r1,c1,r2=m_.min_row,m_.min_col,m_.max_row; w.unmerge_cells(str(m_)); w.merge_cells(start_row=r1,start_column=c1,end_row=r2,end_column=j)
+def _ms_dashboard_cols(w, item_of, hr=2):
+    """4_Status Material Status (user 1-Dec-2026 "copy Item Category, Estimated stock today from 01 to 03"): 'Item Category' right after
+       'Category' (= the sheet 01 value: PPC Count Item, `item_of` of `make_daily_material_status`; supplier sub-rows blank) and the 'Stock'
+       header reads 'Estimated stock today' (the column IS that number, = sheet 01 / ALERT `stock_show`; no second column). Presentation only."""
+    from copy import copy as _cp
+    hd={str(w.cell(hr,j).value or '').strip():j for j in range(1,w.max_column+1)}
+    if hd.get('Stock'): w.cell(hr,hd['Stock']).value='Estimated stock today'
+    jk,jc=hd.get('Category'),hd.get('Item code')
+    if not jk or not jc: return
+    j=jk+1; _ins_cols(w,j,1); w.column_dimensions[L(j)].width=18
+    for r_ in range(1,w.max_row+1):
+        w.cell(r_,j)._style=_cp(w.cell(r_,jk)._style)
+        if r_==hr: w.cell(r_,j).value='Item Category'
+        elif r_>hr and w.cell(r_,jc).value: w.cell(r_,j).value=item_of.get(' '.join(str(w.cell(r_,jc).value).split()),'-') or '-'
+    for m_ in list(w.merged_cells.ranges):                         # a band ending at 'Category' covers the new column too
+        if m_.min_row<hr and m_.max_col==jk:
+            r1,c1,r2=m_.min_row,m_.min_col,m_.max_row; w.unmerge_cells(str(m_)); w.merge_cells(start_row=r1,start_column=c1,end_row=r2,end_column=j)
+UP_HEADS=('Usage/Day window (transit lead time)','Production days in window (plan > 0)','Module plan in window (modules)','Module plan per day (modules ÷ production days)',
+          'Modules × usage per module (by customer)','Plan need in window (module plan × usage per module)')
+def usage_by_customer(r):
+    """The module plan behind an ALERT row's Usage/Day (user 1-Dec-2026 "I dont see module plan?"): its verified plan lines `r['plan_l']`
+       (customer x line x day: modules x usage per module, OEM out; they add up to the row's plan P day by day, `alert_lines`) on the
+       production days of the `usage_parts` window. Returns (modules, [text per customer + usage per module], plan need) or None.
+       A MIS-requirement line is a quantity, not modules: it is in the plan need, not in the modules (its text says so)."""
+    up=r.get('up'); P=list(r.get('P') or [])
+    if not up or not up.get('days'): return None
+    win={k for k in range(up['k0'],up['k0']+up['n']) if k<len(P) and P[k]>0}
+    agg={}; mods=0.0
+    for l_ in r.get('plan_l') or []:
+        if l_['k'] not in win: continue
+        mis=l_['rate']==1.0 and not str(l_.get('src') or '').startswith(('your BOM','MIS '))
+        key=(l_['cu'],round(l_['rate']*l_['f'],10),mis,str(l_.get('src') or ''))
+        a_=agg.setdefault(key,[0.0,0.0]); a_[0]+=l_['mods']; a_[1]+=l_['mods']*l_['rate']*l_['f']
+        if not mis: mods+=l_['mods']
+    u=r.get('uom') or ''; txt=[]; tot=0.0
+    for (cu,rate,mis,src),(m_,q_) in sorted(agg.items(),key=lambda kv:-kv[1][1]):
+        tot+=q_; sr=re.sub(r'\s*\(.*$','',src) if src.startswith('your BOM') else src
+        txt.append(f"{cu}: {q_:,.0f} {u} ({sr})" if mis else f"{cu}: {m_:,.0f} modules ({m_/up['days']:,.0f}/day) × {rate:,.6g} {u} = {q_:,.0f} {u} ({sr})")   # per day = ÷ production days (user 1-Dec-2026)
+    return mods,txt,tot
+def usage_part_cols(w, hr, ucol, codes):
+    """4_Status, both sheets (user 1-Dec-2026 "to calc usage/day, what calculation you need, I want that next to usage/day" + "I dont see
+       module plan?"): `UP_HEADS` right after the Usage/Day column `ucol`, from the ALERT row: window = stock date .. + transit lead time - 1
+       and production days (plan > 0) = `usage_parts` (the SAME call that made Usage/Day); module plan in window + modules x usage per
+       module per customer = `usage_by_customer` (the verified plan lines); module plan per day = modules ÷ production days (user 1-Dec-2026
+       "I want module plan per day also"; per customer too, '(N/day)' in the customer text); plan need = `usage_parts` tot (= the sum of the customer
+       lines). Usage/Day = Plan need ÷ Production days. codes = {row: code}; the ALERT row of a row = same code and the same Usage/Day
+       (333 has one row per WSA sheet). Values only, no new number. Returns the rows filled."""
+    from copy import copy as _cp
+    hd={str(w.cell(hr,j).value or '').strip():j for j in range(1,w.max_column+1)}
+    ju=hd.get(ucol); d0=ALERT_D0[0]
+    if not ju or d0 is None: return 0
+    d0=pd.Timestamp(d0).normalize()
+    by={}
+    for r_ in ALERT_ROWS: by.setdefault(str(r_.get('code') or '').strip().upper(),[]).append(r_)
+    n=len(UP_HEADS); _ins_cols(w,ju+1,n); filled=0; bad=[]
+    for k_,(h_,wd_) in enumerate(zip(UP_HEADS,(16,11,12,12,60,14)),1):
+        j=ju+k_; w.column_dimensions[L(j)].width=wd_
+        for r_ in range(1,w.max_row+1): w.cell(r_,j)._style=_cp(w.cell(r_,ju)._style)
+        w.cell(hr,j).value=h_
+    for r_,code in codes.items():
+        u_=w.cell(r_,ju).value
+        if r_<=hr or not isinstance(u_,(int,float)) or isinstance(u_,bool): continue
+        cand=[x for k_ in re.split(r'\s*(?:/|,|\+|\n)\s*',str(code or '').strip().upper()) for x in by.get(k_,[]) if x.get('up') and x['up'].get('ud')]
+        ar=min(cand,key=lambda x: abs(x['up']['ud']-u_),default=None)
+        if ar is None or abs(ar['up']['ud']-u_)>max(0.06,abs(u_)*0.001): continue      # not the same Usage/Day: left blank, never guessed
+        up=ar['up']; a_=d0+pd.Timedelta(days=up['k0']); b_=a_+pd.Timedelta(days=up['n']-1); bc=usage_by_customer(ar)
+        if bc and abs(bc[2]-up['tot'])>max(0.5,up['tot']*1e-6): bad.append(ar['code']); bc=None      # lines do not add up: no module text
+        for k_,(v_,f_) in enumerate(((f"{a_:%d-%b} → {b_:%d-%b} ({up['n']} d)",None),(up['days'],'0'),((bc[0] if bc else '-'),'#,##0'),
+                                     ((bc[0]/up['days'] if bc else '-'),'#,##0'),((' | '.join(bc[1]) if bc else '-'),None),(up['tot'],'#,##0')),1):
+            c_=w.cell(r_,ju+k_,v_); c_.alignment=Alignment(horizontal=('left' if k_ in (1,5) else 'center'),vertical='center',wrap_text=False)
+            if f_: c_.number_format=f_
+        filled+=1
+    if bad: print(f"NOTE: 4_Status '{w.title}': module lines do not add up to the plan need for {', '.join(sorted(set(bad)))} - module columns '-'",flush=True)
+    for m_ in list(w.merged_cells.ranges):                         # a band ending at Usage/Day covers the new columns too
+        if m_.min_row<hr and m_.max_col==ju:
+            r1,c1,r2=m_.min_row,m_.min_col,m_.max_row; w.unmerge_cells(str(m_)); w.merge_cells(start_row=r1,start_column=c1,end_row=r2,end_column=ju+n)
+    return filled
+def check_notes(w, hr, code_col='Item code', codes=None):
+    """4_Status, every sheet (user 1-Dec-2026 "add columns ... so that I could check" the Usage/Day and Days of cover (+ all in transit) rule):
+       Excel note `CHECK_DEF` on the 'Usage/Day' and 'Days of cover (+ all in transit)' headers, and on 'Estimated stock today' of a row whose
+       material has stock / in transit of a supplier no customer may use (`vp_nc`: shown, not counted - the one case where
+       (stock + in transit) / Usage/Day of the shown numbers is not the days of cover). Text only."""
+    from openpyxl.comments import Comment
+    for c_ in w[hr]:
+        h_=str(c_.value or '').strip()
+        if h_ in ('Usage/Day','Usage/Day (module plan)','Days of cover (+ all in transit)'):
+            cm=Comment(CHECK_DEF+CHECK_NC,'update_inbound'); cm.width=360; cm.height=120; c_.comment=cm
+    hd={str(w.cell(hr,j).value or '').strip():j for j in range(1,w.max_column+1)}
+    js,jc=hd.get('Estimated stock today'),hd.get(code_col)
+    if not js or not (jc or codes): return
+    code_of=(lambda r_: codes.get(r_,'')) if codes else (lambda r_: w.cell(r_,jc).value or '')     # codes = {row: code} (BOM Weekly has no code column)
+    nc_={}
+    for r_ in ALERT_ROWS:
+        t_=(r_.get('nc') or {}).get('txt')
+        if t_: nc_.setdefault(str(r_.get('code') or '').strip().upper(),t_)
+    for r_ in range(hr+1,w.max_row+1):
+        t_=next((nc_[k_] for k_ in re.split(r'\s*(?:/|,|\+|\n)\s*',str(code_of(r_)).strip().upper()) if k_ in nc_),None)
+        if t_: cm=Comment(t_+'. Shown here, left out of every days of cover / stock-zero number.','update_inbound'); cm.width=300; cm.height=90; w.cell(r_,js).comment=cm
 def make_daily_material_status(out_path, src_wb, AL_ORDER, bom, cnt_hdr, cnt_rows, d0, mis_path, ships=None):
     """4_Status_<date>.xlsx (user, Nov 2026) - 2 sheets: 'Materials Status' = (1) + (2) in ONE table (user, Nov 2026: "combine
        direct materials and other material then rename to Materials Status") + 'ALERT' (copy of the 1_MRP ALERT, without the 4 class cards).
@@ -1032,14 +1130,6 @@ def make_daily_material_status(out_path, src_wb, AL_ORDER, bom, cnt_hdr, cnt_row
             wc=wb.create_sheet(n_); sc_=src_wb[n_]; _copy_sheet_to(sc_,wc); wc.freeze_panes=sc_.freeze_panes
             for cf_ in sc_.conditional_formatting:                  # the daily sheet's colour rules
                 for rl_ in cf_.rules: wc.conditional_formatting.add(str(cf_.sqref),rl_)
-    if 'RM Issues' in src_wb.sheetnames:                           # user, 19-Nov-2026: "move sheet RM Issues from daily MRP to daily materials status" (table, Status list, frozen header kept)
-        from openpyxl.worksheet.table import Table as _Tb
-        wi=wb.create_sheet('RM Issues'); si=src_wb['RM Issues']; _copy_sheet_to(si,wi); wi.freeze_panes=si.freeze_panes
-        for cf_ in si.conditional_formatting:
-            for rl_ in cf_.rules: wi.conditional_formatting.add(str(cf_.sqref),rl_)
-        for t_ in si.tables.values(): wi.add_table(_Tb(displayName=t_.displayName,ref=t_.ref,tableStyleInfo=t_.tableStyleInfo))
-        for dv_ in si.data_validations.dataValidation: wi.data_validations.append(dv_)
-        web_news_sheet(wi,4,None,(1,2))                           # 5_Web news-app look, = 1_MRP sheets 1-5 (user 29-Nov-2026 '4_Status too')
     # In transit supplier name (qty) on EVERY sheet (user, Nov 2026: "Add in transit supplier name in all sheet of daily material status"):
     # right after 'In transit' (Materials Status, ALERT, BOM Weekly), 
     def _col_of(w,hr,t_): return next((c.column for c in w[hr] if isinstance(c.value,str) and c.value.strip().startswith(t_)),None)
@@ -1094,25 +1184,33 @@ def make_daily_material_status(out_path, src_wb, AL_ORDER, bom, cnt_hdr, cnt_row
                     if j: _add_it_sup_col(w,2,j+1,_code_rows(w,3,1),1,2,head=h_,fn=f_)
             jc_=_col_of(w,2,'Code'); ck_={r_:str(w.cell(r_,jc_).value or '').strip() for r_ in _code_rows(w,3,jc_)} if jc_ else {}
             _bom_weekly_keep(wb[HEAT_NAME])
+            usage_part_cols(wb[HEAT_NAME],2,'Usage/Day (module plan)',ck_)     # the parts of Usage/Day next to it (user 1-Dec-2026; 5_Web Details show them too)
             _dms_info_capture(wb[HEAT_NAME],ck_)                # the web page shows every column of this sheet (user 25-Nov-2026)
+            check_notes(wb[HEAT_NAME],2,codes=ck_)              # Usage/Day + Days of cover (+ all in transit) rule on the headers (user 1-Dec-2026)
             _dms_two_rows(wb[HEAT_NAME],ck_,d0)                 # LAST step: two rows per material (user 27-Nov-2026, 5_Web Summary layout); rows shift, so after the capture above
     except Exception as ex_:
         import traceback; traceback.print_exc(); print(f'NOTE: coverage-page look not applied to every dashboard ({type(ex_).__name__}: {ex_})')
     for n_ in (WATCH_NAME,'Materials Status','ALERT'):               # user, 15-Nov-2026: "delete shortage watch, materials status, alert sheet from output daily material status" (built above only to feed the dashboards)
         if n_ in wb.sheetnames: del wb[n_]
-    if 'RM Issues' in wb.sheetnames: wb.move_sheet('RM Issues',offset=(wb.sheetnames.index(HEAT_NAME)+1 if HEAT_NAME in wb.sheetnames else 0)-wb.sheetnames.index('RM Issues'))
     ms_=wb.create_sheet('Material Status')                         # user 30-Nov-2026: "Move Material Status sheet from 1_MRP to 4_Status" - the finished 1_MRP sheet, as it was
     _copy_sheet_to(src_wb['Material Status'],ms_)
     _ms_count_date(ms_)                                            # 'Count date' after 'Physical count' (user 30-Nov-2026, `count_date` = BOM Weekly)
+    _ms_dashboard_cols(ms_,item_of)                                # 'Item Category' + 'Estimated stock today' = sheet 01 (user 1-Dec-2026)
+    jc_=next((c_.column for c_ in ms_[2] if str(c_.value or '').strip()=='Item code'),None)
+    if jc_ and usage_part_cols(ms_,2,'Usage/Day',{r_:ms_.cell(r_,jc_).value for r_ in range(3,ms_.max_row+1) if ms_.cell(r_,jc_).value}):   # the parts of Usage/Day next to it (user 1-Dec-2026)
+        ju_=next(c_.column for c_ in ms_[2] if str(c_.value or '').strip()=='Usage/Day')
+        for c_ in range(ju_+1,ju_+len(UP_HEADS)+1): ms_.column_dimensions[L(c_)].outline_level=1; ms_.column_dimensions[L(c_)].hidden=True   # one collapsed group (user 1-Dec-2026 "sheet 02 group column P to U")
+        ms_.column_dimensions[L(ju_+len(UP_HEADS)+1)].collapsed=True; ms_.column_dimensions.max_outline=1
+    check_notes(ms_,2)                                             # Usage/Day + Days of cover (+ all in transit) rule on the headers (user 1-Dec-2026)
     web_news_sheet(ms_,2,1,())                                     # same 5_Web news-app look it had in 1_MRP
-    for w_ in wb.worksheets:                                       # user, 18-Nov-2026: "hide all sheets except BOM Material Dashboard - Weekly" (+ RM Issues 19-Nov, Material Status 30-Nov-2026)
-        if w_.title not in (HEAT_NAME,'RM Issues','Material Status'): w_.sheet_state='hidden'
+    for w_ in wb.worksheets:                                       # user, 18-Nov-2026: "hide all sheets except BOM Material Dashboard - Weekly" (+ Material Status 30-Nov-2026; RM Issues -> 1_MRP 1-Dec-2026)
+        if w_.title not in (HEAT_NAME,'Material Status'): w_.sheet_state='hidden'
     vis=[i_ for i_,w_ in enumerate(wb.worksheets) if w_.sheet_state=='visible']
     wb.active=vis[0] if vis else 0                                 # the first VISIBLE sheet opens (a hidden active sheet = Excel repair)
     for i_,w_ in enumerate(wb.worksheets): w_.sheet_view.tabSelected=(i_==wb.index(wb.active))
     if wb.views: wb.views[0].firstSheet=wb.index(wb.active)   # first tab shown = a visible sheet (checker note)
     _safe_save(wb,out_file)
-    print(f"Daily Material Status saved: {out_file} - {HEAT_NAME} + RM Issues (the only visible sheets, {len(DMS_WEEKLY_KEEP)} info columns + weeks; the other sheets of the file are not built any more) (Shortage Watch / Materials Status / ALERT are not in this file, user 15-Nov-2026; {len(d1)} BOM materials); other materials ({len(ind)} Count materials not in the BOM: {ncount} counted, {nsap} with MB52 stock, {nneed} with a Usage/Day)"
+    print(f"Daily Material Status saved: {out_file} - {HEAT_NAME} + Material Status (the only visible sheets, {len(DMS_WEEKLY_KEEP)} info columns + weeks; the other sheets of the file are not built any more) (Shortage Watch / Materials Status / ALERT are not in this file, user 15-Nov-2026; {len(d1)} BOM materials); other materials ({len(ind)} Count materials not in the BOM: {ncount} counted, {nsap} with MB52 stock, {nneed} with a Usage/Day)"
           +(f"; left out of Other Materials because they are alias / substitute codes of a BOM material: {', '.join(skipped)}" if skipped else ''),flush=True)
     if watch_: print(f"  Coverage: {watch_[0]} materials - {watch_[1]} short today, {watch_[2]} more short within their transit lead time",flush=True)
     if nsup: print(f"  '{IT_SUP_HEAD}' added: "+', '.join(f'{k} {v} rows' for k,v in nsup.items()),flush=True)
@@ -1129,14 +1227,15 @@ def make_daily_material_status(out_path, src_wb, AL_ORDER, bom, cnt_hdr, cnt_row
 # ===================== 5_Web 'Review' tab (was 8_Review): management challenge of 4_Status (user 28-Nov-2026) =====================
 REVIEW_WEEKS=4     # S&OP question 1: 'can we commit the plan for the next N weeks' (DEFAULT)
 REVIEW_GAP=0.5     # Production question 3: SAP MB52 and the physical count differ by more than this share (DEFAULT)
-def _review_status_read(path):
-    """The finished 4_Status file as the managers see it: BOM Weekly stock columns per Item name + RM Issues rows (dicts by header)."""
+def _review_status_read(path, mrp_path=None):
+    """The finished 4_Status file as the managers see it: BOM Weekly stock columns per Item name + RM Issues rows (dicts by header;
+       RM Issues = 1_MRP `mrp_path` since 1-Dec-2026)."""
     wk={}; iss=[]
     import openpyxl
     try: w=openpyxl.load_workbook(path,read_only=True,data_only=True)
     except Exception: return wk,iss
-    def rows_of(name, key):
-        n_=next((x_ for x_ in (sheet_new('dms',name),name) if x_ in w.sheetnames),None)
+    def rows_of(name, key, key_out='dms'):
+        n_=next((x_ for x_ in (sheet_new(key_out,name),name) if x_ in w.sheetnames),None)
         if not n_: return []
         R=list(w[n_].iter_rows(values_only=True)); h=next((i_ for i_,r_ in enumerate(R[:12]) if r_ and key in r_),None)
         if h is None: return []
@@ -1145,8 +1244,11 @@ def _review_status_read(path):
         return [{k_:(r_[j_] if j_<len(r_) else None) for k_,j_ in ix.items()} for r_ in R[h+1:] if r_ and any(v_ is not None for v_ in r_)]
     for r_ in rows_of('BOM Material Dashboard - Weekly','Estimated stock today'):
         if isinstance(r_.get('Estimated stock today'),(int,float)) and r_.get('Item name') and not str(r_['Item name']).lstrip().startswith('↳'): wk.setdefault(str(r_['Item name']).strip(),r_)
-    iss=[r_ for r_ in rows_of('RM Issues','Issue ID') if r_.get('Issue ID')]
-    w.close(); return wk,iss
+    w.close()
+    try: w=openpyxl.load_workbook(mrp_path,read_only=True,data_only=True) if mrp_path else None
+    except Exception: w=None
+    if w is not None: iss=[r_ for r_ in rows_of('RM Issues','Issue ID','mrp') if r_.get('Issue ID')]; w.close()
+    return wk,iss
 class _RvIt(str):
     """A Review line that keeps its ALERT row(s) (`rs`), so the 5_Web material page shows the Review lines of that material only. Text unchanged."""
 def _rv_it(r, s):
@@ -1173,7 +1275,7 @@ def review_panel_html(rows, d0, out_dir):
     def arr(r):
         t_=ata_show(r.get('ata'),[r['code']],r.get('need'),r.get('uom') or '')
         return ' | '.join(x_.strip() for x_ in str(t_).split('\n') if x_.strip()) if t_ else ''
-    st_path=os.path.join(out_dir,outfile_name('dms','xlsx')); wk,iss=_review_status_read(st_path)
+    st_path=os.path.join(out_dir,outfile_name('dms','xlsx')); wk,iss=_review_status_read(st_path,os.path.join(out_dir,outfile_name('mrp','xlsx')))
     crit=[r for r in rows if r['cls']==0]
     rm_=[r for r in rows if _heat_grp(r)==0]; crit_rm=[r for r in rm_ if r['cls']==0]   # S&OP + Supply chain = raw materials only, Production = all (user 28-Nov-2026)
     QA={'sop':[],'pm':[],'scm':[]}; XP={}                           # XP = extra per-material lines (material page only, not on the Review tab)
@@ -1332,7 +1434,7 @@ def review_panel_html(rows, d0, out_dir):
     body=[f"<p class=kick>S&amp;OP brief · stock as of {t0:%d %b %Y}</p>"
           +(f"<p class=tops><a href='#{top[1]}' onclick=\"var d=document.getElementById('{top[1]}');if(d)d.open=true\">{E(top[2])}</a></p>" if top else '<p class=tops>No raw material threatens the plan today</p>')
           +f"<p class=lede>{_pl(nr['red'],'issue needs','issues need')} a decision, {nr['amber']} to watch, {nr['ok']} under control. "
-          f"Every number is from {E(os.path.basename(st_path))} (BOM Material Dashboard - Weekly + RM Issues); each manager's 3 questions sit under the headline.</p>"
+          f"Every number is from {E(os.path.basename(st_path))} (BOM Material Dashboard - Weekly) + {E(outfile_name('mrp','xlsx'))} (RM Issues); each manager's 3 questions sit under the headline.</p>"
           f"<p class=lg><i style='background:{CL['red'][0]}'></i>At risk {nr['red']}<i style='background:{CL['amber'][0]}'></i>Watch {nr['amber']}"
           f"<i style='background:{CL['ok'][0]}'></i>OK {nr['ok']}<span>Red stories are open; tap any headline to open or close it.</span></p>"
           f"<div class=gl><h3>Headlines</h3>{''.join(gl)}</div>"]+cards
