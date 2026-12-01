@@ -808,7 +808,7 @@ def _ms_dashboard_cols(w, item_of, hr=2):
     for m_ in list(w.merged_cells.ranges):                         # a band ending at 'Category' covers the new column too
         if m_.min_row<hr and m_.max_col==jk:
             r1,c1,r2=m_.min_row,m_.min_col,m_.max_row; w.unmerge_cells(str(m_)); w.merge_cells(start_row=r1,start_column=c1,end_row=r2,end_column=j)
-UP_HEADS=('Usage/Day window (transit lead time)','Production days in window (plan > 0)','Module plan in window (modules)',
+UP_HEADS=('Usage/Day window (transit lead time)','Production days in window (plan > 0)','Module plan in window (modules)','Module plan per day (modules ÷ production days)',
           'Modules × usage per module (by customer)','Plan need in window (module plan × usage per module)')
 def usage_by_customer(r):
     """The module plan behind an ALERT row's Usage/Day (user 1-Dec-2026 "I dont see module plan?"): its verified plan lines `r['plan_l']`
@@ -828,13 +828,14 @@ def usage_by_customer(r):
     u=r.get('uom') or ''; txt=[]; tot=0.0
     for (cu,rate,mis,src),(m_,q_) in sorted(agg.items(),key=lambda kv:-kv[1][1]):
         tot+=q_; sr=re.sub(r'\s*\(.*$','',src) if src.startswith('your BOM') else src
-        txt.append(f"{cu}: {q_:,.0f} {u} ({sr})" if mis else f"{cu}: {m_:,.0f} modules × {rate:,.6g} {u} = {q_:,.0f} {u} ({sr})")
+        txt.append(f"{cu}: {q_:,.0f} {u} ({sr})" if mis else f"{cu}: {m_:,.0f} modules ({m_/up['days']:,.0f}/day) × {rate:,.6g} {u} = {q_:,.0f} {u} ({sr})")   # per day = ÷ production days (user 1-Dec-2026)
     return mods,txt,tot
 def usage_part_cols(w, hr, ucol, codes):
     """4_Status, both sheets (user 1-Dec-2026 "to calc usage/day, what calculation you need, I want that next to usage/day" + "I dont see
        module plan?"): `UP_HEADS` right after the Usage/Day column `ucol`, from the ALERT row: window = stock date .. + transit lead time - 1
        and production days (plan > 0) = `usage_parts` (the SAME call that made Usage/Day); module plan in window + modules x usage per
-       module per customer = `usage_by_customer` (the verified plan lines); plan need = `usage_parts` tot (= the sum of the customer
+       module per customer = `usage_by_customer` (the verified plan lines); module plan per day = modules ÷ production days (user 1-Dec-2026
+       "I want module plan per day also"; per customer too, '(N/day)' in the customer text); plan need = `usage_parts` tot (= the sum of the customer
        lines). Usage/Day = Plan need ÷ Production days. codes = {row: code}; the ALERT row of a row = same code and the same Usage/Day
        (333 has one row per WSA sheet). Values only, no new number. Returns the rows filled."""
     from copy import copy as _cp
@@ -845,7 +846,7 @@ def usage_part_cols(w, hr, ucol, codes):
     by={}
     for r_ in ALERT_ROWS: by.setdefault(str(r_.get('code') or '').strip().upper(),[]).append(r_)
     n=len(UP_HEADS); _ins_cols(w,ju+1,n); filled=0; bad=[]
-    for k_,(h_,wd_) in enumerate(zip(UP_HEADS,(16,11,12,60,14)),1):
+    for k_,(h_,wd_) in enumerate(zip(UP_HEADS,(16,11,12,12,60,14)),1):
         j=ju+k_; w.column_dimensions[L(j)].width=wd_
         for r_ in range(1,w.max_row+1): w.cell(r_,j)._style=_cp(w.cell(r_,ju)._style)
         w.cell(hr,j).value=h_
@@ -858,8 +859,8 @@ def usage_part_cols(w, hr, ucol, codes):
         up=ar['up']; a_=d0+pd.Timedelta(days=up['k0']); b_=a_+pd.Timedelta(days=up['n']-1); bc=usage_by_customer(ar)
         if bc and abs(bc[2]-up['tot'])>max(0.5,up['tot']*1e-6): bad.append(ar['code']); bc=None      # lines do not add up: no module text
         for k_,(v_,f_) in enumerate(((f"{a_:%d-%b} → {b_:%d-%b} ({up['n']} d)",None),(up['days'],'0'),((bc[0] if bc else '-'),'#,##0'),
-                                     ((' | '.join(bc[1]) if bc else '-'),None),(up['tot'],'#,##0')),1):
-            c_=w.cell(r_,ju+k_,v_); c_.alignment=Alignment(horizontal=('left' if k_ in (1,4) else 'center'),vertical='center',wrap_text=False)
+                                     ((bc[0]/up['days'] if bc else '-'),'#,##0'),((' | '.join(bc[1]) if bc else '-'),None),(up['tot'],'#,##0')),1):
+            c_=w.cell(r_,ju+k_,v_); c_.alignment=Alignment(horizontal=('left' if k_ in (1,5) else 'center'),vertical='center',wrap_text=False)
             if f_: c_.number_format=f_
         filled+=1
     if bad: print(f"NOTE: 4_Status '{w.title}': module lines do not add up to the plan need for {', '.join(sorted(set(bad)))} - module columns '-'",flush=True)
