@@ -178,6 +178,7 @@ not shown there, user 29-Nov-2026 'no'). Planner's 'Glass G12R Topcon Subanci' s
 updated yet. DMS 'Other Materials' mostly 'No demand' (PPC Count col K XLOOKUP).
 
 ## Open points (ask the user; remove when answered)
+- '-DCR' codes (MB52 RMEVA00000122-DCR / RMEPE00000053-DCR 104,439 M2): count their stock on the base code (same material for planning)? Today not counted; a -DCR code in the PPC BOM = WARNING.
 - Substitute RTV drum RMRTV00000006-DCR (DR) / RMRTV00000013 (ML): no KG conversion known -> substitute cover blank. Ask: KG per DR / per ML (PPC Count row).
 - A counted material whose SAP GR is posted BEFORE its count date is also in stock twice (count + pending line). Not in 5 A. Ask: drop those too?
 - Speed (~70 s): which outputs are opened daily + 'Timing:' line from user's PC - not answered.

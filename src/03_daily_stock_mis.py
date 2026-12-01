@@ -276,6 +276,8 @@ def build_daily_stock(mis_path, start=None, ndays=None):
     # raw materials of YOUR BOM (MRP.xlsx) that the MIS list does not have (e.g. labels): planned too
     ubm_=load_user_bom_rm(SETTINGS_SRC[0]) if SETTINGS_SRC and SETTINGS_SRC[0] else {}
     for c_,mt_ in (ubm_.items() if UBOM_DEMAND else []):     # (only when your BOM drives demand)
+        if not CODE.match(c_) and re.match(r'^RM[A-Z]{3,5}\d+-[A-Z]+$',c_.upper()) and c_ not in known_ and (BOM_ALIAS[0] or {}).get(c_) not in known_:   # rule 8: never drop BOM demand silently
+            print(f"WARNING: PPC BOM code {c_} ({str(mt_.get('desc') or '')[:40]}) is not a material code the script plans (e.g. '-DCR' suffix) - its demand is NOT counted. Use the base code in the PPC BOM.",flush=True)
         if not CODE.match(c_) or c_ in known_ or c_ in extra_: continue
         nm_=str((cn_.get(c_) or [None]*4)[3] or '').strip()
         if nm_ and nm_.lower() in dash_names_: continue           # alternate code of a listed material
