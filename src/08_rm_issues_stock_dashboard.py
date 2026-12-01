@@ -241,7 +241,7 @@ def add_stock_check_sheet(path, AL_ORDER, d0, mlog=None):
 
 # ===================== ONE STYLE FOR THE WHOLE WORKBOOK + DEFINITIONS sheet =====================
 CHECK_DEF=("Usage/Day = module plan × usage per module, average per production day over the material's transit lead time (OEM left out; each substitute "
-           "code on its own) - the same number as the ALERT; Days of cover (+ all in transit) = (stock + in transit) ÷ Usage/Day.")   # user 1-Dec-2026: one text (Definitions, 4_Status header notes)
+           "code on its own) - the same number as the ALERT: Usage/Day = Plan need in window ÷ Production days in window (the columns next to it); Days of cover (+ all in transit) = (stock + in transit) ÷ Usage/Day.")   # user 1-Dec-2026: one text (Definitions, 4_Status header notes)
 CHECK_NC=(" Stock / in transit of a supplier no customer with demand may use (e.g. 312 FLAT) is SHOWN but not counted in the days of cover "
           "(note on that row's 'Estimated stock today').")
 DEFINITIONS=[

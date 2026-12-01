@@ -5,7 +5,9 @@ SUB_HEAD='Covered by substitute'      # Settings SUBSTITUTES (sub_cover, user 25
 DMS_WEEKLY_KEEP=('Item name',BOMD_HEAD,'Item Category','UOM','Estimated stock today','In transit','SAP stock (MB52)','Physical count','Count date','Days of cover (stock only)',SUB_HEAD,
                  'Usage/Day (module plan)','Days of cover (+ all in transit)','First stock-zero day',DMS_NAME2,'Stock zero from \u2192 to (\u26a0 = starts inside the transit lead time)',
                  'Arrival at plant (Final AtA)',PO_HEAD,PR_HEAD,PGRN_HEAD,POD_HEAD,STS_HEAD,GRR_HEAD,GRL_HEAD)
-DMS_CHECK=('Estimated stock today','In transit','Days of cover (stock only)','Usage/Day (module plan)','Days of cover (+ all in transit)')   # row 1 of the two-row
+DMS_CHECK=('Estimated stock today','In transit','Days of cover (stock only)','Usage/Day (module plan)','Usage/Day window (transit lead time)',
+           'Production days in window (plan > 0)','Plan need in window (module plan × usage per module)','Usage per module by customer (source: your BOM / MIS Standard BOM)',
+           'Days of cover (+ all in transit)')   # row 1 of the two-row
                  # layout = the check of Days of cover (+ all in transit) = (stock + in transit) / Usage/Day (user 1-Dec-2026 "add column ... so that I could check")
 DMS_ORDER=[]     # (code, item name) in the row order of the DMS BOM Weekly sheet (web page list order, user 25-Nov-2026)
 DMS_INFO={}      # (code, item name) -> [(header, text)] of every info column of the DMS BOM Weekly sheet (filled by _dms_info_capture; read by the web page)

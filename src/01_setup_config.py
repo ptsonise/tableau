@@ -482,11 +482,16 @@ def tgt_days(lt):
     """Days threshold of a material = its transit lead time (user rule, Nov 2026: Settings rows 6-19 'change all values to transit
        lead time'): target days, ALERT 'under N days' / 'below N days from', safety stock days and look-ahead all use it."""
     return max(1,int(lt or LEAD_TIME_RM or 1))
+def usage_parts(P, lt, k0=0):
+    """The parts of Usage/Day (user 1-Dec-2026 "to calc usage/day, what calculation you need, I want that next to usage/day"): n = window
+       days (= transit lead time, days k0 .. k0 + n - 1), days = production days in it (plan > 0), tot = plan need in it (module plan x usage
+       per module, BOM unit), ud = tot / days (None = no production). ONE calculation: `usage_day` returns its ud."""
+    n=max(1,int(lt or LEAD_TIME_RM or 1)); nz=[v for v in list(P or [])[k0:k0+n] if v>0]
+    return dict(k0=k0,n=n,days=len(nz),tot=float(sum(nz)),ud=(sum(nz)/len(nz)) if nz else None)
 def usage_day(P, lt, k0=0):
     """Usage/Day (user rule, Nov 2026: 'only Usage/Day and Inv. Days'): average plan usage per production day (plan > 0) over the
        material's transit lead time, days k0 .. k0 + lt - 1. None = no production in that window. Inv. Days = stock / Usage/Day."""
-    n=max(1,int(lt or LEAD_TIME_RM or 1)); nz=[v for v in list(P or [])[k0:k0+n] if v>0]
-    return (sum(nz)/len(nz)) if nz else None
+    return usage_parts(P,lt,k0)['ud']
 # SAFETY STOCK / REORDER POINT (user 28-Nov-2026, option A 'service level', replaces 'safety stock = lead time of usage' everywhere):
 #   SS = z(service level of the ABC x XYZ class) x sqrt(LT x sd_day^2 + Usage/Day^2 x sd_LT^2) ; ROP = Usage/Day x LT + SS
 SS_SL={'AX':98,'AY':97,'AZ':95,'BX':95,'BY':95,'BZ':92,'CX':90,'CY':90,'CZ':90,'PM':90}   # service level % per class - Settings table SAFETY STOCK

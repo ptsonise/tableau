@@ -808,6 +808,41 @@ def _ms_dashboard_cols(w, item_of, hr=2):
     for m_ in list(w.merged_cells.ranges):                         # a band ending at 'Category' covers the new column too
         if m_.min_row<hr and m_.max_col==jk:
             r1,c1,r2=m_.min_row,m_.min_col,m_.max_row; w.unmerge_cells(str(m_)); w.merge_cells(start_row=r1,start_column=c1,end_row=r2,end_column=j)
+UP_HEADS=('Usage/Day window (transit lead time)','Production days in window (plan > 0)','Plan need in window (module plan × usage per module)',
+          'Usage per module by customer (source: your BOM / MIS Standard BOM)')
+def usage_part_cols(w, hr, ucol, codes):
+    """4_Status, both sheets (user 1-Dec-2026 "to calc usage/day, what calculation you need, I want that next to usage/day"): `UP_HEADS`
+       right after the Usage/Day column `ucol` = the ALERT row's `usage_parts` (the SAME call that made Usage/Day): window = stock date ..
+       + transit lead time - 1, production days = days with plan > 0 in it, plan need = their plan (module plan x usage per module, BOM
+       unit), usage per module by customer (`usage_src`). Usage/Day = Plan need ÷ Production days. codes = {row: code}; the ALERT row of a
+       row = same code and the same Usage/Day (333 has one row per WSA sheet). Values only, no new number. Returns the rows filled."""
+    from copy import copy as _cp
+    hd={str(w.cell(hr,j).value or '').strip():j for j in range(1,w.max_column+1)}
+    ju=hd.get(ucol); d0=ALERT_D0[0]
+    if not ju or d0 is None: return 0
+    d0=pd.Timestamp(d0).normalize()
+    by={}
+    for r_ in ALERT_ROWS: by.setdefault(str(r_.get('code') or '').strip().upper(),[]).append(r_)
+    n=len(UP_HEADS); _ins_cols(w,ju+1,n); filled=0
+    for k_,(h_,wd_) in enumerate(zip(UP_HEADS,(16,11,14,40)),1):
+        j=ju+k_; w.column_dimensions[L(j)].width=wd_
+        for r_ in range(1,w.max_row+1): w.cell(r_,j)._style=_cp(w.cell(r_,ju)._style)
+        w.cell(hr,j).value=h_
+    for r_,code in codes.items():
+        u_=w.cell(r_,ju).value
+        if r_<=hr or not isinstance(u_,(int,float)) or isinstance(u_,bool): continue
+        cand=[x for k_ in re.split(r'\s*(?:/|,|\+|\n)\s*',str(code or '').strip().upper()) for x in by.get(k_,[]) if x.get('up') and x['up'].get('ud')]
+        ar=min(cand,key=lambda x: abs(x['up']['ud']-u_),default=None)
+        if ar is None or abs(ar['up']['ud']-u_)>max(0.06,abs(u_)*0.001): continue      # not the same Usage/Day: left blank, never guessed
+        up=ar['up']; a_=d0+pd.Timedelta(days=up['k0']); b_=a_+pd.Timedelta(days=up['n']-1)
+        for k_,(v_,f_) in enumerate(((f"{a_:%d-%b} → {b_:%d-%b} ({up['n']} d)",None),(up['days'],'0'),(up['tot'],'#,##0'),(ar.get('usage_src') or '-',None)),1):
+            c_=w.cell(r_,ju+k_,v_); c_.alignment=Alignment(horizontal=('left' if k_ in (1,4) else 'center'),vertical='center',wrap_text=False)
+            if f_: c_.number_format=f_
+        filled+=1
+    for m_ in list(w.merged_cells.ranges):                         # a band ending at Usage/Day covers the new columns too
+        if m_.min_row<hr and m_.max_col==ju:
+            r1,c1,r2=m_.min_row,m_.min_col,m_.max_row; w.unmerge_cells(str(m_)); w.merge_cells(start_row=r1,start_column=c1,end_row=r2,end_column=ju+n)
+    return filled
 def check_notes(w, hr, code_col='Item code', codes=None):
     """4_Status, every sheet (user 1-Dec-2026 "add columns ... so that I could check" the Usage/Day and Days of cover (+ all in transit) rule):
        Excel note `CHECK_DEF` on the 'Usage/Day' and 'Days of cover (+ all in transit)' headers, and on 'Estimated stock today' of a row whose
@@ -1124,6 +1159,7 @@ def make_daily_material_status(out_path, src_wb, AL_ORDER, bom, cnt_hdr, cnt_row
                     if j: _add_it_sup_col(w,2,j+1,_code_rows(w,3,1),1,2,head=h_,fn=f_)
             jc_=_col_of(w,2,'Code'); ck_={r_:str(w.cell(r_,jc_).value or '').strip() for r_ in _code_rows(w,3,jc_)} if jc_ else {}
             _bom_weekly_keep(wb[HEAT_NAME])
+            usage_part_cols(wb[HEAT_NAME],2,'Usage/Day (module plan)',ck_)     # the parts of Usage/Day next to it (user 1-Dec-2026; 5_Web Details show them too)
             _dms_info_capture(wb[HEAT_NAME],ck_)                # the web page shows every column of this sheet (user 25-Nov-2026)
             check_notes(wb[HEAT_NAME],2,codes=ck_)              # Usage/Day + Days of cover (+ all in transit) rule on the headers (user 1-Dec-2026)
             _dms_two_rows(wb[HEAT_NAME],ck_,d0)                 # LAST step: two rows per material (user 27-Nov-2026, 5_Web Summary layout); rows shift, so after the capture above
@@ -1135,6 +1171,8 @@ def make_daily_material_status(out_path, src_wb, AL_ORDER, bom, cnt_hdr, cnt_row
     _copy_sheet_to(src_wb['Material Status'],ms_)
     _ms_count_date(ms_)                                            # 'Count date' after 'Physical count' (user 30-Nov-2026, `count_date` = BOM Weekly)
     _ms_dashboard_cols(ms_,item_of)                                # 'Item Category' + 'Estimated stock today' = sheet 01 (user 1-Dec-2026)
+    jc_=next((c_.column for c_ in ms_[2] if str(c_.value or '').strip()=='Item code'),None)
+    if jc_: usage_part_cols(ms_,2,'Usage/Day',{r_:ms_.cell(r_,jc_).value for r_ in range(3,ms_.max_row+1) if ms_.cell(r_,jc_).value})   # the parts of Usage/Day next to it (user 1-Dec-2026)
     check_notes(ms_,2)                                             # Usage/Day + Days of cover (+ all in transit) rule on the headers (user 1-Dec-2026)
     web_news_sheet(ms_,2,1,())                                     # same 5_Web news-app look it had in 1_MRP
     for w_ in wb.worksheets:                                       # user, 18-Nov-2026: "hide all sheets except BOM Material Dashboard - Weekly" (+ Material Status 30-Nov-2026; RM Issues -> 1_MRP 1-Dec-2026)
