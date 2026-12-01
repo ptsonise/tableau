@@ -38,7 +38,7 @@ Every file swap = `_mv` (retries ~30 s, `MV_WAITS`: OneDrive / antivirus hold a 
 (only `7_Summary_<date>_FAILED.txt`). New output code: write to `out_dir()`, read previous files from `OUTDIR`; never delete outputs yourself.
 
 **Output numbers** (one table `OUT_NAME` in `src/01`; the planner says "fix 3 ..."): 1_MRP (.xlsx) | 2_WSA (.xlsx) | 3_Inbound (.xlsx) |
-4_Status (.xlsx, BOM Weekly + RM Issues + Material Status) | 5_Web (.html) | 6_Email (.eml/.html) | 7_Summary (.txt) (8 = retired: 8_Review is the 5_Web 'Review' tab, `RETIRED_KINDS` moves old files to backup). Each ends `_<run date>`. Old long names are still cleaned up.
+4_Status (.xlsx, 01 Dashboard (BOM Weekly) + 02 Status (Material Status)) | 5_Web (.html) | 6_Email (.eml/.html) | 7_Summary (.txt) (8 = retired: 8_Review is the 5_Web 'Review' tab, `RETIRED_KINDS` moves old files to backup). Each ends `_<run date>`. Old long names are still cleaned up.
 **Sheet numbers** (table `OUT_SHEETS` in `src/01`, priority order = tab order, e.g. '1_MRP 02' = `02 ETD`): the code builds with the long sheet names
 (the sheet names written in this file are the long ones); `finalize_sheet_names` renames the finished files (formulas follow). Previous-day files are read
 back through `old_names_copy`. New sheet = add it to the table. 2_WSA keeps the planner's own sheet names.
@@ -80,17 +80,18 @@ back through `old_names_copy`. New sheet = add it to the table. 2_WSA keeps the 
 ## Output layout rules (detail: RULES_DETAIL 'ALERT', 'Dashboards', '2_WSA', 'Daily email')
 - **1_MRP**: ALERT first tab (Material Status moved to 4_Status, user 30-Nov-2026); ALERT (formulas) / Calc / line sheets; ETD alert; NO dashboard sheets;
   no hidden sheets. ALERT = band row 1, header row 2, data from row 3 (`ALERT_HR`=2; NO summary boxes, class cards or note, user 27-Nov-2026). No 'Action' column on any sheet. No INVENTORY / QUALITY on ALERT / Material Status.
-- **1_MRP sheets 1-4** (ALERT, ETD alert, Action List, ALERT (formulas)) = 5_Web look (`web_style_mrp`, user 27-Nov-2026; news-app look 29-Nov-2026: red tab, Georgia red title, red group labels over a black rule, Georgia item names); presentation only.
+- **1_MRP sheets 1-5** (ALERT, ETD alert, Action List, ALERT (formulas), RM Issues = '05 Issues', moved back from 4_Status user 1-Dec-2026) = 5_Web look (`web_style_mrp`, user 27-Nov-2026; news-app look 29-Nov-2026: red tab, Georgia red title, red group labels over a black rule, Georgia item names); presentation only.
 - **Inbound**: no ALERT sheets (only 'ETD alert').
 - **Excel font** (user 30-Nov-2026): EVERY cell of every .xlsx output (1_MRP, 2_WSA, 3_Inbound, 4_Status) = Calibri 9 (`OUT_FONT`, `xlsx_font`: zip edit of the
   font table at the end, so bold / italic / colours and cached values stay; overrides the Georgia / Segoe names of the web look in Excel).
-- **4_Status** = exactly 3 sheets (Weekly, RM Issues, Material Status), all in the 5_Web news-app look (user 29-Nov-2026 '4_Status too': red tab, red group labels over a black rule, Georgia names; RM Issues + Material Status via `web_news_sheet`, yellow input columns kept).
-  **Count date** (user 30-Nov-2026) after 'Physical count' on sheets 01 + 03 = `count_date` (Stock Check count date, else PPC Count date; only next to a counted qty).
+- **4_Status** = exactly 2 sheets ('01 Dashboard' = BOM Weekly, renamed from '01 Weekly' user 1-Dec-2026; '02 Status' = Material Status), all in the 5_Web news-app look (user 29-Nov-2026 '4_Status too': red tab, red group labels over a black rule, Georgia names; Material Status via `web_news_sheet`). RM Issues = 1_MRP (user 1-Dec-2026; `load_rmi_prev` = newest 1_MRP / 4_Status; 5_Web Review reads it from 1_MRP).
+  **Check columns** (user 1-Dec-2026 'so that I could check'): both sheets show Estimated stock today, In transit, Usage/Day, Days of cover (+ all in transit) (01: `DMS_CHECK` = visible row 1, In transit next to stock); headers carry `CHECK_DEF` as an Excel note; a dead-supplier row (`vp_nc`) has the not-counted note on its stock (the only row where the shown numbers do not divide out). 02 Status: 'Item Category' after Category (= 01) and 'Stock' reads 'Estimated stock today' (`_ms_dashboard_cols`).
+  **Count date** (user 30-Nov-2026) after 'Physical count' on sheets 01 + 02 = `count_date` (Stock Check count date, else PPC Count date; only next to a counted qty).
   **Material Status** (user 30-Nov-2026): moved from 1_MRP (built there, copied in `make_daily_material_status`, then deleted from 1_MRP); table only, NO summary boxes / cards / notes under it (deleted, do not rebuild).
   Sheet 1: 'BOM Material Dashboard - Weekly' (columns = `DMS_WEEKLY_KEEP`, 5_Web look (user 27-Nov-2026),
-  TWO rows per material (user 27-Nov-2026, 5_Web Summary layout C; the only sheet allowed two rows; + supplier sub-rows): row 1 = Item name, UOM, Estimated stock today,
+  TWO rows per material (user 27-Nov-2026, 5_Web Summary layout C; the only sheet allowed two rows; + supplier sub-rows): row 1 = Item name, UOM, Estimated stock today, In transit, Usage/Day, Days of cover (+ all in transit) (`DMS_CHECK`, 1-Dec-2026),
   Days of cover, week chips; row 2 = merged detail line 'Stock zero from → to' (red) + 'next: <the Arrival at plant column text>' (grey, = `ata_show`: days of cover, next 4 dates + '+N more'; same text on 5_Web Summary); all other columns stay as ONE collapsed
-  outline group; filter Days of cover < 22 on hidden key column (detail row hides with its material), print rows-fit A4 = `_dms_two_rows`) + 'RM Issues'.
+  outline group; filter Days of cover < 22 on hidden key column (detail row hides with its material), print rows-fit A4 = `_dms_two_rows`).
 - **2_WSA.xlsx**: one layout per sheet (rows 1-6 info, header row 7, columns A..AL), past rows = values, today on = formulas with
   cached values; must read back before replacing.
 - **5_Web.html** = only web page; news-app look (user 29-Nov-2026, Economist app screenshot: white, serif headlines, red kicker, top section tabs with red underline, bottom icon bar; own title, no brand copied); light theme; shows every BOM Weekly row and column (`DMS_INFO`), PO / PR ETA,

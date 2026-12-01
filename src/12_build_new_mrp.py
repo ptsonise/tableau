@@ -830,7 +830,7 @@ def build_new_mrp(DS, BW, mis_path, out_path, prev_path=None, TD=None, old_mrp=N
             ('- WSA planning file: Open PO lines without vessel, supplier / PO / ETD history (lead times, unless you typed one on Settings TRANSIT LEAD TIME).',False),
             ('- PPC file sheet MB52 (else your MB52.xlsx): the stock quantities (Unrestricted + Quality Inspection); MIS MB52 only adds plant name, final material code, dashboard key, company and categories.',False),
             ('- Your MRP.xlsx (read only): Settings, Material Group, Batch Master. Module plan (Plan + Revised Plan), BOM and Stock Count come from the PPC workbook (sheets Plan, Revised Plan, BOM, Count) when it is in the folder; MRP.xlsx Production Plan / BOM only without a PPC file.',False),
-            ('- RM Issues (now in 4_Status): one issue per raw material at risk (required date, qty, supplier / PO / ETA, delay, MW impact); your Owner / Status / Date Closed / Action are kept run to run.',False),
+            ('- RM Issues (sheet 05 of 1_MRP): one issue per raw material at risk (required date, qty, supplier / PO / ETA, delay, MW impact); your Owner / Status / Date Closed / Action are kept run to run.',False),
             ('- Customer_Tracker_*.xlsx: no longer used (SCM Dashboard removed).',False),
             ('',False),('Stock',True),
             ('- Counted materials: the physical count is used; a count older than today is rolled forward: count - usage per day x days since count + received since count (PPC GRN). Usage per day = Production Plan demand, next 7 days.',False),
@@ -911,11 +911,10 @@ def build_new_mrp(DS, BW, mis_path, out_path, prev_path=None, TD=None, old_mrp=N
     except Exception as ex_: print(f'NOTE: active sheet not set ({type(ex_).__name__}: {ex_})')
     try: make_daily_material_status(out_path,post_wb(out_path),AL_ORDER,bom,cnt_hdr,cnt_rows,d0,MIS_PATH_[0],ships)     # 4_Status_<date>.xlsx: Materials Status (BOM + other materials) + ALERT
     except Exception as ex_: import traceback; traceback.print_exc(); print(f'NOTE: Daily Material Status workbook not written ({type(ex_).__name__}: {ex_})')
-    try:                                                           # RM Issues (user, 19-Nov-2026) and Material Status (user 30-Nov-2026) live in 4_Status - out of 1_MRP
+    try:                                                           # Material Status lives in 4_Status (user 30-Nov-2026) - out of 1_MRP; RM Issues stays here (back in 1_MRP, user 1-Dec-2026)
         wb_=post_wb(out_path)
-        for n_ in ('RM Issues','Material Status'):
-            if n_ in wb_.sheetnames: del wb_[n_]
-    except Exception as ex_: print(f'NOTE: RM Issues / Material Status not removed from 1_MRP ({type(ex_).__name__}: {ex_})')
+        if 'Material Status' in wb_.sheetnames: del wb_['Material Status']
+    except Exception as ex_: print(f'NOTE: Material Status not removed from 1_MRP ({type(ex_).__name__}: {ex_})')
     try:                                                           # user 21-Nov-2026: "Daily mrp, delete all dashboard sheet" - built for 4_Status only, then out of 1_MRP
         wb_=post_wb(out_path)
         for n_ in (HEAT_NAME,):
@@ -923,7 +922,7 @@ def build_new_mrp(DS, BW, mis_path, out_path, prev_path=None, TD=None, old_mrp=N
     except Exception as ex_: print(f'NOTE: dashboard sheets not removed from 1_MRP ({type(ex_).__name__}: {ex_})')
     try: write_etd_late_sheet(post_wb(out_path),ETD_LATE,'This is the 1_MRP copy (the same rows as the Inbound file).')   # ETD passed, not in transit (user, Nov 2026)
     except Exception as ex_: import traceback; traceback.print_exc(); print(f'NOTE: ETD late sheet not added to 1_MRP ({type(ex_).__name__}: {ex_})')
-    try: web_style_mrp(out_path,{'ALERT':(ALERT_HR,ALERT_HR-1,()),'ETD alert':(4,None,(1,2,3)),'Action List':(4,None,(1,2)),ALERT_FX:(2,1,())})   # sheets 1-4 = 5_Web Summary look (user 27-Nov-2026)
+    try: web_style_mrp(out_path,{'ALERT':(ALERT_HR,ALERT_HR-1,()),'ETD alert':(4,None,(1,2,3)),'Action List':(4,None,(1,2)),ALERT_FX:(2,1,()),'RM Issues':(4,None,(1,2))})   # sheets 1-5 = 5_Web Summary look (user 27-Nov-2026; RM Issues = sheet 05 since 1-Dec-2026)
     except Exception as ex_: import traceback; traceback.print_exc(); print(f'NOTE: web look not applied to sheets 1-5 ({type(ex_).__name__}: {ex_})')
     try: post_flush(out_path)                                      # ONE save for all finishing steps
     except Exception as ex_: stop_run('saving the finished 1_MRP (ALERT, Material Status and the finishing steps)',ex_,file=out_path,why='close it in Excel')

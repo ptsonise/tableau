@@ -1,16 +1,20 @@
 # ===================== RM ISSUES log (one issue per raw material at risk; your entries are carried over each run) =====================
 RMI_PREV={}
 def load_rmi_prev(paths):
-    """Your RM Issues entries from the newest existing 4_Status (else 1_MRP of an older run; same-day re-runs included) - read before it is overwritten."""
+    """Your RM Issues entries from the newest existing 1_MRP / 4_Status (RM Issues: 1_MRP until 19-Nov-2026, 4_Status 19-Nov .. 30-Nov-2026,
+       1_MRP again since 1-Dec-2026; newest run date first, same date: 1_MRP first; same-day re-runs included) - read before it is overwritten."""
     RMI_PREV.clear()
-    dirs_={os.path.dirname(os.path.abspath(q)) for q in paths if q}|{OUTDIR}   # since 19-Nov-2026 RM Issues lives in 4_Status (older runs: 1_MRP); OUTDIR = the real folder (new files are staged)
-    dms_=sorted([os.path.join(d_,n_) for d_ in dirs_ if os.path.isdir(d_) for n_ in os.listdir(d_) if re.fullmatch(out_rx('dms')+r'_\d{4}-\d{2}-\d{2}\.xlsx',n_)],
-                key=lambda f_: os.path.basename(f_),reverse=True)
+    dirs_={os.path.dirname(os.path.abspath(q)) for q in paths if q}|{OUTDIR}   # OUTDIR = the real folder (new files are staged)
+    rx_=re.compile('(?:'+out_rx('mrp')+'|'+out_rx('dms')+r')_(\d{4}-\d{2}-\d{2})\.xlsx')
+    dms_=sorted([(m_.group(1),0 if re.match(out_rx('mrp'),n_) else 1,os.path.join(d_,n_)) for d_ in dirs_ if os.path.isdir(d_) for n_ in os.listdir(d_) for m_ in [rx_.fullmatch(n_)] if m_],
+                key=lambda t_: (t_[0],-t_[1]),reverse=True)
+    dms_=[t_[2] for t_ in dms_]
     for p_ in [q for q in dms_+list(paths) if q and os.path.exists(q)]:
         try:
             pw=load_workbook(old_names_copy(p_),read_only=True,data_only=True)
-            if 'RM Issues' not in pw.sheetnames: continue
-            rows_=list(pw['RM Issues'].iter_rows(values_only=True))
+            sn_=next((n_ for n_ in pw.sheetnames if n_=='RM Issues' or re.fullmatch(r'\d{2} Issues',n_)),None)   # '02 Issues' = a 4_Status of 19-Nov .. 30-Nov-2026 (no longer in OUT_SHEETS 'dms')
+            if not sn_: continue
+            rows_=list(pw[sn_].iter_rows(values_only=True))
             hi=next((i for i,r in enumerate(rows_[:8]) if r and 'Issue ID' in r),None)
             if hi is None: continue
             h_=list(rows_[hi])
@@ -236,12 +240,16 @@ def add_stock_check_sheet(path, AL_ORDER, d0, mlog=None):
 
 
 # ===================== ONE STYLE FOR THE WHOLE WORKBOOK + DEFINITIONS sheet =====================
+CHECK_DEF=("Usage/Day = module plan × usage per module, average per production day over the material's transit lead time (OEM left out; each substitute "
+           "code on its own) - the same number as the ALERT; Days of cover (+ all in transit) = (stock + in transit) ÷ Usage/Day.")   # user 1-Dec-2026: one text (Definitions, 4_Status header notes)
+CHECK_NC=(" Stock / in transit of a supplier no customer with demand may use (e.g. 312 FLAT) is SHOWN but not counted in the days of cover "
+          "(note on that row's 'Estimated stock today').")
 DEFINITIONS=[
  ('ALERT','Alert','One simple list, strong alert (first tab of 1_MRP and of the Inbound file - the same rows)','STOCK-OUT IN LEAD TIME (red) = a stock-zero day before a new order can arrive: expedite / use an alternative · STOCK-OUT LATER (orange) = order by the date (first stock-zero day − lead time) · UNDER LEAD TIME (yellow) = under the lead time of stock but in transit covers the plan: watch the arrivals'),
  ('ALERT','Item name / Category','What the material is','Item name = MIS Common Name; a material and its Settings substitute = one row each with its own numbers (2nd line = when / how much the substitute covers, sub_cover), back glass 333 = one row per WSA sheet · Category = your MRP.xlsx Material Group name (column E) > MIS Standard BOM Understanding Name > your Material Group column A (Packaging / Label ...)'),
  ('ALERT','Inv. Days / Days of cover (+ all in transit)','Cover today','Stock today (MB52 / PPC count rolled forward, JW at the OEM left out) ÷ Usage/Day (module plan, average per production day over the transit lead time); incl. in transit = (stock + all in transit) ÷ Usage/Day. Listed when Inv. Days < 21 or a stock-zero day falls inside the lead time'),
  ('ALERT','Stock-zero days inside the lead time / Stock zero from → to','Days without stock','A stock-zero day = that day\'s need is not covered: stock + in transit arrived − plan < 0. Counted from today to today + lead time − 1; every period of the plan is listed, ⚠ = it starts inside the lead time. Back glass 333: one row per WSA sheet (customer project, own supplier stock + PPC arrivals)'),
- ('Substitute Advice','Usage/Day (module plan) / Days of cover (+ all in transit)','Module plan need','Usage/Day = module plan × usage per module, average per production day over the material\'s transit lead time (OEM left out; each substitute code on its own) - the same number as the ALERT; Days of cover (+ all in transit) = (stock + in transit) ÷ Usage/Day.'),
+ ('Substitute Advice','Usage/Day (module plan) / Days of cover (+ all in transit)','Module plan need',CHECK_DEF),
  ('All sheets','Usage / day (plan)','Production Plan demand','Modules in the Production Plan on that day × usage per module, per customer / line, OEM customers left out. Drives the projection: stock, shortage dates, planned orders, Inv. Days, risk lists. Plan usage/day of a count = average of the next 7 days.'),
  ('MRP Daily / Weekly','Inv. Days','How long the projected stock lasts','Projected stock at the end of the day (stock + in transit by arrival date − plan usage) ÷ Usage/Day from that day (average plan per production day over the material\'s transit lead time). Blank when no production in that window.'),
  ('All sheets','OEM','Left out of the calculations','Customers with OEM = Yes (CUSTOMER DAILY TARGET): their plan and the JW stock at the OEM are not part of any projection, shortage date, planned order or risk list. The JW stock stays visible as data (Stock Data "to OEM" lines, Movement Log, No Demand).'),

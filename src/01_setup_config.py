@@ -9,7 +9,7 @@ WHAT IT DOES
     - 1_MRP_<today>.xlsx   (ALERT, ETD alert, Action List, Stock Check, MRP Daily, MRP by Line,
                                 MRP Weekly, In Transit Status, Substitute Advice, Check, Settings, ...)
     - 3_Inbound_<today>.xlsx     (deliveries, to-chase, changes, ETD alert; no ALERT sheets - the ALERT is on 1_MRP)
-    - 4_Status_<today>.xlsx  (BOM Material Dashboard - Weekly, RM Issues, Material Status = every material, moved from 1_MRP 30-Nov-2026)
+    - 4_Status_<today>.xlsx  (BOM Material Dashboard - Weekly, Material Status = every material, moved from 1_MRP 30-Nov-2026; RM Issues = 1_MRP since 1-Dec-2026)
     - 6_Email_<today>.eml / .html   (the daily email to top management: double-click the .eml = an Outlook draft with the
                                          4_Status file attached; add the To line, check and Send)
 
@@ -87,14 +87,14 @@ def is_output_file(n): return n.startswith(tuple(v+'_' for v in OUT_NAME.values(
 # order: the tab order and the number in front follow it ('01 ALERT' = sheet 1 of that file). The files are built with the long names (formulas,
 # readers); once a file is finished `rename_sheets` renames it (formulas, print areas, links follow). 2_WSA keeps the planner's own sheet names.
 OUT_SHEETS={
- 'mrp':[('ALERT','ALERT'),('ETD alert','ETD'),('Action List','Actions'),('ALERT (formulas)','AlertFormulas'),('Stock Check','StockCheck'),
+ 'mrp':[('ALERT','ALERT'),('ETD alert','ETD'),('Action List','Actions'),('ALERT (formulas)','AlertFormulas'),('RM Issues','Issues'),('Stock Check','StockCheck'),
         ('In Transit Status','Transit'),('Substitute Advice','Substitutes'),('MRP Daily','Daily'),('MRP Weekly','Weekly'),('MRP by Line','ByLine'),('Check','Check'),
         ('No Demand','NoDemand'),('Settings','Settings'),('Movement Log','Moves'),('Module Plan','ModulePlan'),('BOM','BOM'),('Stock Count','Count'),
         ('Stock Data','StockData'),('ALERT Calc','AlertCalc'),('ALERT Plan lines','AlertPlan'),('ALERT Arrival lines','AlertArrivals'),('How it works','HowItWorks'),
         ('MIS Layout','MISLayout'),('Definitions','Definitions')],
  'inb':[('ETD alert','ETD'),('Summary','Summary'),('Below zero','BelowZero'),('To chase','Chase'),('Inbound','Inbound'),('PPC In Transit','PPCTransit'),
         ('Other materials','Other'),('By Week','ByWeek'),('Changes','Changes'),('Read me','ReadMe')],
- 'dms':[('BOM Material Dashboard - Weekly','Weekly'),('RM Issues','Issues'),('Material Status','Status')]}
+ 'dms':[('BOM Material Dashboard - Weekly','Dashboard'),('Material Status','Status')]}      # user 1-Dec-2026: '01 Weekly' -> '01 Dashboard', RM Issues -> 1_MRP
 def sheet_new(key,old):
     return next((f'{i_+1:02d} {s_}' for i_,(o_,s_) in enumerate(OUT_SHEETS[key]) if o_==old),old)
 def rename_sheets(path,key,out=None,back=False):
