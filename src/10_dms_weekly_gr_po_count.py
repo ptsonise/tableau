@@ -1124,10 +1124,11 @@ def estimate_counted_stock(blocks, mis_path, d0):
     except Exception as _e_: stop_run('reading the SAP stock for the count estimate',_e_,file=USER_MB52[0] or mis_path,sheet='MB52')
     for b in blocks:
         m=b['mat']; cnt=None; date=None
+        dcr_=(COUNTED_RM.get(m) or {}).get('dcr') or 0.0          # '-DCR' stock next to the count (not on it): in the estimate
         if m in COUNTED_RM: cnt=COUNTED_RM[m]['qty']; date=COUNTED_RM[m].get('date')
         elif b.get('count_stock') and m in pc: cnt=float(b.get('st_main') if b.get('st_main') is not None else b['stock']); date=pc[m].get('date')
         alts_=[a_ for a_,s_ in CSPM_ALT.items() if s_==m]                # CS / PM '_Alt' codes = the same material (cspm_alt_fold)
-        sv_=[sap[c_] for c_ in [m]+alts_ if c_ in sap]
+        sv_=[sap[c_] for c_ in [m]+alts_+[d_ for d_,t_ in DCR_OF.items() if t_==m] if c_ in sap]     # '-DCR' codes = this material (user 1-Dec-2026)
         e=dict(sap=(sum(sv_) if sv_ else None),count=cnt,date=date,days=None,use_day=None,use=0.0,rec=0.0,est=None,src='SAP (MB52) - not counted' if cnt is None else 'Physical count')
         if cnt is not None and date is not None:
             days=max(0,(d0-pd.Timestamp(date).normalize()).days)
@@ -1142,8 +1143,8 @@ def estimate_counted_stock(blocks, mis_path, d0):
                 est=max(0.0,cnt-ud*days+rc); delta=est-cnt
                 b['stock']=float(b['stock'])+delta
                 if b.get('st_main') is not None: b['st_main']=float(b['st_main'])+delta
-                e.update(est=est,src=f'Physical count {pd.Timestamp(date):%d-%b}, rolled forward {days} d')
-            else: e.update(est=cnt,src='Physical count today')
+                e.update(est=est+dcr_,src=f'Physical count {pd.Timestamp(date):%d-%b}, rolled forward {days} d'+(f' + {dcr_:,.0f} -DCR stock' if dcr_ else ''))
+            else: e.update(est=cnt+dcr_,src='Physical count today'+(f' + {dcr_:,.0f} -DCR stock' if dcr_ else ''))
         if cnt is None and mis_age>=1 and not b.get('count_stock'):   # SAP stock from an old MIS file: roll forward like a count
             own=float(b['stock'])-float(b.get('st_jw') or 0)
             P=list(b.get('plan') or []); ud=(sum(P[:7])/min(7,len(P))) if P else 0.0

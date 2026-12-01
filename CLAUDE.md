@@ -50,7 +50,7 @@ back through `old_names_copy`. New sheet = add it to the table. 2_WSA keeps the 
 - **BOM vs MIS BOM** (user 1-Dec-2026 'always check my BOM and MIS BOM and ask me'): every run, `bom_mis_questions` compares each customer's PPC BOM with its
   MIS BOM ON THE SAME LINE (line variants '_IM'); same MIS group + other code = BOM QUESTION (Check sheet + 7_Summary + Settings rows). Answer = Settings
   **BOM SWAP** (Customer | Line blank = all | PPC code | MIS code | Use MIS / PPC / code) = `swap_codes`, applied per customer AND line in RM + CS/PM (1_MRP + 2_WSA). Plan customer -> MRP customer only via LINKS / Settings MIS LINK.
-- **Stock** = MB52 (Unrestricted + QI) + JW stock at the OEM (negative JW = 0 + WARNING), MB52 replaced by PPC Count (main table, 'Physical Count Qty_BOM' + 'Count date') rolled forward
+- **Stock** = MB52 (Unrestricted + QI) + JW stock at the OEM (negative JW = 0 + WARNING) + **'-DCR' codes on their material** (user 1-Dec-2026 'count -dcr', `DCR_OF`: Common Name link, factor 1, same unit only - other unit = WARNING, not counted; also next to a physical count), MB52 replaced by PPC Count (main table, 'Physical Count Qty_BOM' + 'Count date') rolled forward
   (count - usage + PPC GRN receipts since count). BASE DATE = MB52 file date when older than today. Count by supplier: usage by count share
   of the suppliers a customer with demand may use; a DEAD supplier (312 FLAT) keeps its count (`count_dead_sup`, user 28-Nov-2026).
 - **PPC GR sheet = reference only**, ONE exception (user 29-Nov-2026 '5 A', `gr_in_stock`): the part of a pending In Transit line whose invoice
@@ -178,7 +178,6 @@ not shown there, user 29-Nov-2026 'no'). Planner's 'Glass G12R Topcon Subanci' s
 updated yet. DMS 'Other Materials' mostly 'No demand' (PPC Count col K XLOOKUP).
 
 ## Open points (ask the user; remove when answered)
-- '-DCR' codes (MB52 RMEVA00000122-DCR / RMEPE00000053-DCR 104,439 M2): count their stock on the base code (same material for planning)? Today not counted; a -DCR code in the PPC BOM = WARNING.
 - Substitute RTV drum RMRTV00000006-DCR (DR) / RMRTV00000013 (ML): no KG conversion known -> substitute cover blank. Ask: KG per DR / per ML (PPC Count row).
 - A counted material whose SAP GR is posted BEFORE its count date is also in stock twice (count + pending line). Not in 5 A. Ask: drop those too?
 - Speed (~70 s): which outputs are opened daily + 'Timing:' line from user's PC - not answered.

@@ -452,6 +452,18 @@ def build_daily_stock(mis_path, start=None, ndays=None):
         dropped=0.0
         if a0>0 and abs(a0-conv)<=max(1.0,0.02*max(a0,conv)) and d_ in adh: adh[d_][0]=max(0.0,adh[d_][0]-a0); dropped=a0
         tape_note[d_]=dict(conv=conv,adhoc=a0,dropped=dropped,lens={c_:tape_len.get(c_) for c_ in tape_factor if alias.get(c_)==d_},len=tape_len.get(d_))
+    # '-DCR' codes (user 1-Dec-2026 'count -dcr'): the same material under its own SAP code (domestic content) - its MB52 + JW stock is counted
+    # directly on the material it is linked to (Common Name), factor 1, only in the SAME unit (other unit = not counted + WARNING, e.g. RTV drum DR vs KG)
+    DCR_OF.clear(); dcr_q={}
+    for c_,d_ in list(alias.items()):
+        if not c_.upper().endswith('-DCR') or c_ in tape_factor or c_ in alias_factor: continue
+        u1_=_usyn(uom_raw.get(c_,'')); u2_=_usyn(uom.get(d_) or uom_raw.get(d_) or uom_all_.get(d_) or '')
+        if u1_ and u2_ and u1_!=u2_:
+            if stock.get(c_,0)>0: print(f"WARNING: {c_} stock {stock[c_]:,.1f} {uom_raw.get(c_,'')} NOT counted on {d_} (unit {u2_}, no conversion known)",flush=True)
+            continue
+        DCR_OF[c_]=d_; alias_factor[c_]=1.0
+        for t_ in (stock,st_main,st_wh,jw): t_[d_]=t_.get(d_,0.0)+t_.get(c_,0.0)
+        dcr_q[d_]=dcr_q.get(d_,0.0)+stock.get(c_,0.0)
     # alternate codes holding stock that MIS does NOT convert (no matching Adhoc row) - reported on Check, not counted
     alt_uncounted={}
     for c_,d_ in alias.items():
@@ -499,7 +511,8 @@ def build_daily_stock(mis_path, start=None, ndays=None):
         if b['mat'] in pcb_:
             q_,parts_,d_,_=pcb_[b['mat']]
             COUNTED_RM[b['mat']]=dict(qty=q_,parts=parts_,date=d_,mis=b['st_main']+b['st_wh'],by_sup=(pc_.get(b['mat']) or {}).get('by_sup') or {})
-            b['stock']=q_+b['st_jw']; b['st_main']=q_; b['st_wh']=0.0
+            b['stock']=q_+dcr_q.get(b['mat'],0.0)+b['st_jw']; b['st_main']=q_+dcr_q.get(b['mat'],0.0); b['st_wh']=0.0     # '-DCR' stock is not on the count: added
+            COUNTED_RM[b['mat']]['dcr']=dcr_q.get(b['mat'],0.0)
     # STOCK DATA: every source line behind each material's stock, so the workbook can show stock as a formula (Stock Data sheet)
     stock_lines=[]; bmats={b['mat'] for b in blocks if b['mat'] not in COUNTED_RM}
     for m_,e_ in COUNTED_RM.items():
@@ -510,6 +523,7 @@ def build_daily_stock(mis_path, start=None, ndays=None):
         c_=str(r_[2] or '').strip(); q_=r_[14] if isinstance(r_[14],(int,float)) else 0.0
         if c_ in bmats: tgt_,f_=c_,1.0
         elif alias.get(c_) in bmats and c_ in tape_factor: tgt_,f_=alias[c_],tape_factor[c_]
+        elif c_ in DCR_OF and DCR_OF[c_] in {b['mat'] for b in blocks}: tgt_,f_=DCR_OF[c_],1.0      # '-DCR' stock: counted (also next to a physical count)
         else: continue
         if not q_: continue
         stock_lines.append(dict(code=tgt_,type='Stock',source='MIS MB52 (Total Stock)',src=c_,batch=r_[3],sloc=' '.join(str(x) for x in (r_[4],r_[8]) if x),
@@ -521,7 +535,7 @@ def build_daily_stock(mis_path, start=None, ndays=None):
         c_=str(r_[1] or '').strip(); q_=r_[11] if len(r_)>11 and isinstance(r_[11],(int,float)) else 0.0
         if not q_ or c_ in jw_neg: continue                             # negative JW total: not counted (= jw above)
         if c_ in bmats_all: tgt_,f_=c_,1.0
-        elif alias.get(c_) in bmats_all and c_ in tape_factor: tgt_,f_=alias[c_],tape_factor[c_]
+        elif alias.get(c_) in bmats_all and (c_ in tape_factor or c_ in DCR_OF): tgt_,f_=alias[c_],(tape_factor.get(c_) or 1.0)
         else: continue
         stock_lines.append(dict(code=tgt_,type='to OEM',source="MIS RM Status for OEM JW (JW WSA to OEM)",src=c_,batch=None,sloc=None,loc='JW at OEM',qty=float(q_),uom=uom.get(c_,''),factor=f_))
     tot_={}
