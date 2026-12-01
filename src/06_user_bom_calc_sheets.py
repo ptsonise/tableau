@@ -300,7 +300,7 @@ def bom_rate_checks(mis_path, bom, DS_rm, TD=None):
         conv=q
         if mr and abs(conv/mr-1)>0.05:
             ratio=conv/mr; P=[x*ratio for x in b['plan']]; T=[a+x for a,x in zip(b['transit'],b['adhoc'])]
-            cv0=cover_days(own_stock(b),b['plan'],T,b.get('openpo') or [0.0]*len(P))[1]; cv1=cover_days(own_stock(b),P,T,b.get('openpo') or [0.0]*len(P))[1]
+            cv0=cover_days(float(b['stock']),b['plan'],T,b.get('openpo') or [0.0]*len(P))[1]; cv1=cover_days(float(b['stock']),P,T,b.get('openpo') or [0.0]*len(P))[1]
             I.append(dict(area='Plan',check='Usage per module: MIS BOM vs your BOM',sev='High' if (cv1<tgt_days(b.get('lt_used'))<=cv0 or (cv1<tgt_days(b.get('lt_used')) and cv1<cv0)) else 'Medium',
                           material=b['common'],code=c,a_lab=f'MIS per module ({mu})',a=round(mr,6),b_lab=f'Your BOM per module ({mu})',b=round(conv,6),diff=round(conv-mr,6),
                           detail=(f"{bn}: your BOM {q:.4g} {u}"+(f" ({cu_})" if cu_ else '')+
@@ -451,7 +451,7 @@ def make_no_demand_xlsx(DS, mis_path, bom, modplan, BW, path):
     wb=Workbook(); ws=wb.active; ws.title='No Demand'
     ws['A1']='Materials with no demand plan - stock or supply but nothing planned to use it'; ws['A1'].font=Font(name=AR,size=14,bold=True,color=NAVY)
     ws['A2']=(f'Horizon {d0:%d-%b-%Y} to {dN:%d-%b-%Y}. Demand = MIS plan (Total Plan Req) or your BOM for a planned model (your Production Plan). '
-              'Stock = MB52 (or the PPC Count when counted); JW = RM Status for OEM JW (shown only, in no calculation); CS / PM stock = PPC Count. Use it to stop new orders, re-use or return slow stock.')
+              'Stock = MB52 (or the PPC Count when counted); JW = RM Status for OEM JW (counted in the stock); CS / PM stock = PPC Count. Use it to stop new orders, re-use or return slow stock.')
     ws['A2'].font=Font(name=AR,size=9,italic=True); ws.merge_cells('A2:J2'); ws['A2'].alignment=Alignment(wrap_text=True); ws.row_dimensions[2].height=28
     H=['Group','Type','Material','Code','UOM','Stock','JW at OEM','In transit (PPC)','Open PO (WSA)','Why no demand']
     for j,h in enumerate(H,1):

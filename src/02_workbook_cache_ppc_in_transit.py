@@ -525,15 +525,16 @@ def normalize_in_transit(rows, wbc):
         fixed[k]=tuple(r)
     return fixed
 
-PPC_SRC=[None]     # PPC workbook (sheets 'Count' + 'BOM' + 'Plan'): the ONLY source of physical stock counts; BOM and plan (else MRP.xlsx)
+PPC_SRC=[None]     # PPC workbook (sheets 'Count' + 'BOM' + 'WSA_Arizona_OEM Prod Plan'): the ONLY source of physical stock counts; BOM and plan (else MRP.xlsx)
 PP_HDR=('Date','Production Line','Wp','Customer','Qty','MW','Plant','Module Model')
 def _cu_clean(x): return ' '.join(str(x or '').split())
-def read_revised_plan(ws):
-    """PPC 'Revised Plan': blocks side by side, one per production line (line name above the block, then Wp / Customer / Qty / MW),
-       one row per date. A month block further down (new header row) is read the same way.
-       Returns [(date, line, wp, customer, qty, mw)] for every cell with a Qty (0 included = line not running that day)."""
+def read_block_plan(ws):
+    """PPC 'WSA_Arizona_OEM Prod Plan' (user 1-Dec-2026: WSA + OEM + Arizona lines in ONE sheet): blocks side by side, one per production
+       line (line name above the block, then Wp / Customer / Qty / MW), one row per date. A new header row starts a new set of blocks.
+       The daily table ends where the dates stop going forward (the monthly MW summary under it is not plan).
+       Returns [(date, line, wp, customer, qty, mw)] for every cell with a Qty and a customer name."""
     rows=[list(r) for r in ws.iter_rows(values_only=True)]
-    out=[]; blocks=None; dcol=None
+    out=[]; blocks=None; dcol=None; last=None
     for i,r in enumerate(rows):
         hl=[' '.join(str(x or '').split()).lower() for x in r]
         if 'customer' in hl and 'qty' in hl:                      # header row: one block per 'Customer' column
@@ -550,99 +551,59 @@ def read_revised_plan(ws):
                     if isinstance(v,str) and v.strip(): ln=_cu_clean(v); break
                     if blocks and k<=blocks[-1]['end']: break             # do not take the previous block's name
                 blocks.append(dict(line=ln,wp=w,cu=j,qty=q,mw=m,end=(m if m is not None else q)))
-            dcol=None; continue
+            dcol=None; last=None; continue
         if not blocks: continue
         if dcol is None:
             dcol=next((k for k,v in enumerate(r) if isinstance(v,(dt.datetime,dt.date))),None)
         d=r[dcol] if dcol is not None and dcol<len(r) else None
         if not isinstance(d,(dt.datetime,dt.date)): continue
+        d=pd.Timestamp(d).normalize()
+        if last is not None and d<=last: blocks=None; continue     # dates restart = end of the daily table (monthly summary below)
+        last=d
         for b in blocks:
             if not b['line']: continue
             q=r[b['qty']] if b['qty']<len(r) else None
             if not isinstance(q,(int,float)) or isinstance(q,bool): continue
             g=lambda k: (r[k] if k is not None and k<len(r) else None)
-            out.append((pd.Timestamp(d).normalize(),b['line'],g(b['wp']),_cu_clean(g(b['cu'])),float(q),g(b['mw'])))
+            cu=g(b['cu'])
+            if not isinstance(cu,str) or not cu.strip(): continue
+            out.append((d,b['line'],g(b['wp']),_cu_clean(cu),float(q),g(b['mw'])))
     return out
 PLAN_NOTE=[None]
-def _has_ppc_plan(names):
-    """PPC workbook has a module plan: sheet 'Plan' or 'WSA Plan' (PPC of 20-Nov-2026 has only 'WSA Plan' + 'OEM Plan' + 'Revised Plan')."""
-    return any(str(n).strip().lower() in ('plan','wsa plan') for n in (names or []))
-def ppc_plan_sheet(ppc):
-    """Module plan = PPC 'Plan' with PPC 'Revised Plan' on top: for every date + production line in the Revised Plan, its rows
-       replace the 'Plan' rows of that date + line; all other dates and lines stay as on 'Plan'.
-       Revised Plan customer names are matched to the 'Plan' names (same line first) so the BOM and MIS links keep working.
-       Returned in the Production Plan layout (Date, Production Line, Wp, Customer, Qty, MW, Plant, Module Model)."""
-    import difflib
+def ppc_plan_name(names):
+    """The PPC module-plan sheet: 'WSA_Arizona_OEM Prod Plan' (any sheet whose name holds 'Prod Plan'), None = not there."""
+    return next((n for n in (names or []) if 'prod plan' in ' '.join(str(n).replace('_',' ').split()).lower()),None)
+def _has_ppc_plan(names): return ppc_plan_name(names) is not None
+def index_models(base):
+    """MRP.xlsx 'Index' table 'Customer | OA | Module Model': plan customer (lower case) -> Module Model (BIN-...). The PPC plan sheet has
+       no model (1-Dec-2026); the model links a plan customer to the PPC BOM rows of that FG Material (`bom_rows_std`). {} = no table."""
+    if base is None or 'Index' not in base.sheetnames: return {}
+    rows=[list(r) for r in base['Index'].iter_rows(values_only=True)]
+    for i,r in enumerate(rows[:10]):
+        hl=[' '.join(str(x or '').split()).lower() for x in r]
+        if 'module model' not in hl: continue
+        jm=hl.index('module model'); jc=max((j for j,h in enumerate(hl[:jm]) if h=='customer'),default=None)   # the Customer column of that table
+        if jc is None: return {}
+        return {_cu_clean(r2[jc]).lower():str(r2[jm]).strip() for r2 in rows[i+1:]
+                if len(r2)>jm and r2[jc] and isinstance(r2[jm],str) and r2[jm].strip().upper().startswith('BIN')}
+    return {}
+def ppc_plan_sheet(ppc, base=None):
+    """Module plan = PPC 'WSA_Arizona_OEM Prod Plan': EVERY line on it (USA Line 1-4, OEM lines Imperial / Runergy, Arizona) counts
+       (user 1-Dec-2026 "dont ignore OEM production plan"). Returned in the Production Plan layout
+       (Date, Production Line, Wp, Customer, Qty, MW, Plant, Module Model); Module Model = MRP.xlsx 'Index' by customer (`index_models`)."""
     hit=getattr(ppc,'_pp_merged',None)
     if hit is not None: return hit
-    base=[r for r in pp_rows_std(ppc['Plan']) if r and isinstance(r[0],(dt.datetime,dt.date))] if 'Plan' in ppc.sheetnames else []
-    wsa_=next((n for n in ppc.sheetnames if n.strip().lower()=='wsa plan'),None)
-    if wsa_:                                                       # user, 19-Nov-2026: "WSA plan is correct. Use WSA plan" - lines 1-4 from 'WSA Plan' (one column per line); Wp / model from the 'Plan' row of the same day + line + customer
-        info={(pd.Timestamp(r[0]).normalize(),_line_key(r[1]),_cu_clean(r[3])):r for r in base}
-        wb_rows=[]; rows_=[list(r) for r in ppc[wsa_].iter_rows(values_only=True)]
-        hi=next((i for i,r in enumerate(rows_[:10]) if r and any(str(x or '').strip().lower()=='date' for x in r) and any(str(x or '').strip().lower().startswith('usa line') for x in r)),None)
-        if hi is not None:
-            hl=[' '.join(str(x or '').split()).lower() for x in rows_[hi]]; jd=hl.index('date'); jc=hl.index('customer') if 'customer' in hl else None
-            jw=next((j for j,h in enumerate(hl) if h.startswith('watt')),None); jwp=hl.index('wp') if 'wp' in hl else None
-            jm=hl.index('module model') if 'module model' in hl else None     # no 'Plan' sheet (PPC 20-Nov-2026): Wp / model from WSA Plan itself
-            lj=[(j,' '.join(str(rows_[hi][j]).split())) for j,h in enumerate(hl) if h.startswith('usa line')]
-            for r in rows_[hi+1:]:
-                if not r or jd>=len(r) or not isinstance(r[jd],(dt.datetime,dt.date)) or jc is None: continue
-                d_=pd.Timestamp(r[jd]).normalize(); cu_=_cu_clean(r[jc])
-                for j,ln in lj:
-                    q=r[j] if j<len(r) else None
-                    if not isinstance(q,(int,float)) or isinstance(q,bool) or not q: continue
-                    o=info.get((d_,_line_key(ln),cu_)); wp=o[2] if o else None
-                    if wp is None and jwp is not None and jwp<len(r) and isinstance(r[jwp],(int,float)) and not isinstance(r[jwp],bool): wp=r[jwp]
-                    if wp is None and jw is not None and jw<len(r):
-                        m_=re.search(r'\d+',str(r[jw] or '')); wp=int(m_.group()) if m_ else None
-                    wb_rows.append((d_.to_pydatetime(),ln,wp,cu_,float(q),(float(q)*wp/1e6 if isinstance(wp,(int,float)) else None),(o[6] if o else 'USA'),(o[7] if o else (r[jm] if jm is not None and jm<len(r) else None))))
-            if wb_rows: base=wb_rows
-    # PPC of 19-Nov-2026: 'Plan' = USA lines 1-4 only, the OEM plan is its own sheet 'OEM Plan' (same columns); 'WSA Plan' = a combined
-    # print of lines 1-4 (not read). Old PPC: OEM rows were inside 'Plan'. OEM rows without a quantity are left out.
-    oem_=next((n for n in ppc.sheetnames if n.strip().lower()=='oem plan'),None)
-    OEM_PLAN_CUST.clear()
-    if oem_:
-        orows_=[r for r in pp_rows_std(ppc[oem_]) if r and isinstance(r[0],(dt.datetime,dt.date)) and isinstance(r[4],(int,float)) and not isinstance(r[4],bool)]
-        own_={_cu_clean(r[3]).lower() for r in base if r and r[4]}            # customers on the plant's own plan (WSA Plan / Plan)
-        both_=sorted({_cu_clean(r[3]) for r in orows_ if r[4] and _cu_clean(r[3]).lower() in own_})
-        OEM_PLAN_CUST.update(c_ for c_ in {_cu_clean(r[3]) for r in orows_ if r[4]} if c_ and c_ not in both_)   # every 'OEM Plan' customer = OEM (user 28-Nov-2026)
-        if both_: print(f"NOTE: customer(s) on both PPC 'WSA Plan' and 'OEM Plan' are NOT treated as OEM (their plant lines need the stock): {', '.join(both_)}",flush=True)
-        base+=orows_
-    rev=read_revised_plan(ppc['Revised Plan']) if 'Revised Plan' in ppc.sheetnames else []
-    names={}; models={}; plants={}
-    for r in base:
-        cu=_cu_clean(r[3])
-        if not cu or not isinstance(r[4],(int,float)) or not r[4]: continue
-        names.setdefault(cu,set()).add(_line_key(r[1]))
-        mdl=str(r[7] or '').strip()
-        if mdl.upper().startswith('BIN'): models.setdefault(cu,{}); models[cu][mdl]=models[cu].get(mdl,0)+r[4]
-        if r[6]: plants.setdefault(_line_key(r[1]),r[6])
-    ren={}
-    def canon(cu,lk):
-        if not cu: return cu
-        n=cu.lower()
-        for c in names:
-            if c.lower()==n: return c
-        best,sc=None,0.0
-        for c in names:
-            s=difflib.SequenceMatcher(None,n,c.lower()).ratio()
-            if c.lower().startswith(n) or n.startswith(c.lower()): s=max(s,0.9)
-            if lk in names[c]: s+=0.1
-            if s>sc: best,sc=c,s
-        if best and sc>=0.75: ren[cu]=best; return best
-        return cu
-    rkeys={(d,_line_key(ln)) for d,ln,*_ in rev}
-    merged=[r for r in base if (pd.Timestamp(r[0]).normalize(),_line_key(r[1])) not in rkeys]
-    for d,ln,wp,cu,q,mw in rev:
-        c=canon(cu,_line_key(ln)); mdl=max(models[c].items(),key=lambda kv:kv[1])[0] if models.get(c) else None
-        merged.append((d.to_pydatetime(),ln,wp,c,q,mw,plants.get(_line_key(ln),'USA'),mdl))
+    sn=ppc_plan_name(ppc.sheetnames); rows=read_block_plan(ppc[sn]); mdl=index_models(base)
+    merged=[(d.to_pydatetime(),ln,wp,cu,q,(mw if isinstance(mw,(int,float)) and not isinstance(mw,bool) else (q*wp/1e6 if isinstance(wp,(int,float)) else None)),'USA',mdl.get(cu.lower()))
+            for d,ln,wp,cu,q,mw in rows]
+    nomod=sorted({r[3] for r in merged if r[4] and not r[7]})
+    if nomod and not PLAN_NOTE[0]: print(f"NOTE: plan customer(s) with no Module Model on MRP.xlsx 'Index' (BOM by customer name, else MIS Standard BOM; no packaging BOM): {', '.join(nomod)}",flush=True)
     merged.sort(key=lambda r:(pd.Timestamp(r[0]),str(r[1])))
-    if rev:
-        ds=sorted({d for d,_ in rkeys}); lns=sorted({ln for _,ln,*_ in rev})
-        PLAN_NOTE[0]=(f"Module plan from PPC: "+("'WSA Plan'" if wsa_ else "'Plan'")+(" + 'OEM Plan'" if oem_ else '')+f" + 'Revised Plan' ({ds[0]:%d-%b} to {ds[-1]:%d-%b}, {', '.join(lns)} replaced)"
-                      +(' - Revised Plan names matched: '+'; '.join(f"'{a}' -> '{b}'" for a,b in sorted(ren.items())) if ren else ''))
-    else: PLAN_NOTE[0]="Module plan from PPC "+("'WSA Plan'" if wsa_ else "'Plan'")+(" + 'OEM Plan'" if oem_ else '')+" (no 'Revised Plan' sheet)"
+    tot={}
+    for r in merged: tot[r[1]]=tot.get(r[1],0.0)+r[4]
+    ds=[r[0] for r in merged]
+    PLAN_NOTE[0]=(f"Module plan from PPC '{sn}' ({min(ds):%d-%b-%y} to {max(ds):%d-%b-%y}; every line counts, OEM included): "
+                  +', '.join(f"{ln} {q:,.0f}" for ln,q in tot.items())+' modules') if merged else f"Module plan from PPC '{sn}': no rows with a quantity"
     print(PLAN_NOTE[0],flush=True)
     sh=_CachedSheet([PP_HDR]+[tuple(r) for r in merged],'Production Plan')
     try: ppc._pp_merged=sh
@@ -651,7 +612,7 @@ def ppc_plan_sheet(ppc):
 
 class _RedirWB:
     """Your MRP.xlsx as the script sees it: 'BOM' and 'Stock Count' come from the PPC workbook ('BOM', 'Count'), all else from MRP.xlsx.
-       When the PPC workbook has a 'Plan' sheet, 'Production Plan' = PPC 'Plan' + 'Revised Plan' (see ppc_plan_sheet)."""
+       When the PPC workbook has its plan sheet, 'Production Plan' = PPC 'WSA_Arizona_OEM Prod Plan' (see ppc_plan_sheet)."""
     MAP={'BOM':'BOM','Stock Count':'Count'}
     def __init__(self,base,ppc): self._b=base; self._p=ppc
     def _has_plan(self): return _has_ppc_plan(self._p.sheetnames)
@@ -659,7 +620,7 @@ class _RedirWB:
     def sheetnames(self): return list(dict.fromkeys(list(self._b.sheetnames)+list(self.MAP)+(['Production Plan'] if self._has_plan() else [])))
     def __contains__(self,n): return n in self.sheetnames
     def __getitem__(self,n):
-        if n=='Production Plan' and self._has_plan(): return ppc_plan_sheet(self._p)
+        if n=='Production Plan' and self._has_plan(): return ppc_plan_sheet(self._p,self._b)
         if n=='Stock Count': return _count_main_table(self._p)
         return self._p[self.MAP[n]] if n in self.MAP else self._b[n]
     def __getattr__(self,a): return getattr(self._b,a)
@@ -852,7 +813,7 @@ if USER_MRP: print(f'Your MRP workbook (read only): {USER_MRP}')
 else: print('NOTE: no MRP.xlsx (with BOM and Production Plan sheets) found - 1_MRP uses the MIS plan only.')
 _PPC_DIRS=list(dict.fromkeys([os.path.dirname(os.path.abspath(USER_MRP)) if USER_MRP else os.getcwd(),OUTDIR,os.path.abspath(os.getcwd()),os.path.dirname(os.path.abspath(__file__))]))
 PPC_SRC[0]=find_ppc(_PPC_DIRS)
-if PPC_SRC[0]: print(f'BOM and Stock Count read from: {os.path.basename(PPC_SRC[0])} (sheets BOM, Count'+(", module plan from Plan / WSA Plan + Revised Plan)" if _has_ppc_plan(_sheetnames(PPC_SRC[0])) else ')'))
+if PPC_SRC[0]: print(f'BOM and Stock Count read from: {os.path.basename(PPC_SRC[0])} (sheets BOM, Count'+(", module plan from '"+str(ppc_plan_name(_sheetnames(PPC_SRC[0])))+"')" if _has_ppc_plan(_sheetnames(PPC_SRC[0])) else ')'))
 else: print('WARNING: no PPC workbook (sheets Count + BOM) in the folder - physical stock counts come ONLY from the PPC Count sheet, so this run uses MB52 stock for every material; BOM is read from MRP.xlsx')
 USER_MB52_SHEET[0]=ppc_mb52_sheet(PPC_SRC[0]) if PPC_SRC[0] else None      # user 20-Nov-2026: "Find MB52 sheet from PPC from now on"
 if USER_MB52_SHEET[0]: USER_MB52[0]=PPC_SRC[0]
@@ -1060,7 +1021,7 @@ def other_materials_calc(AD, covered):
     """The WSA-sheet calculation for every MRP material WITHOUT a WSA planning sheet (nothing is written to the WSA file):
        Balance(day) = stock today - demand of the days before; Plant Days = Balance / Demand;
        Plant + Port Days (PPC In Transit) = (Balance + arrivals of the PPC In_Transit sheet up to that day) / Demand.
-       Stock = the stock 1_MRP uses (MB52 / PPC count, JW at the OEM left out), Demand = module plan x BOM (OEM plan left out)."""
+       Stock = the stock 1_MRP uses (MB52 / PPC count, JW at the OEM included), Demand = module plan x BOM (every line, OEM included)."""
     dates=AD['dates']; nd=len(dates); arr=(AD.get('ppc') or {}).get('arr') or {}; out=[]
     for m,b in AD['blocks'].items():
         if m in covered: continue
@@ -1090,8 +1051,8 @@ def add_other_materials(path, rows, ppc, wsa_of=None):
     ws=wb.create_sheet('Other materials',pos); ws.sheet_view.showGridLines=False
     ws['A1']='Other materials - the WSA calculation for the BOM materials that have no WSA planning sheet (calculated by the script, not written to the WSA file)'
     ws['A1'].font=Font(name=AR,size=12,bold=True)
-    ws['A2']=('Same rules as the WSA sheets: Balance = stock today (MB52 / PPC count, JW at the OEM left out) minus the demand of the days before; '
-              'Demand = module plan x BOM (OEM plan left out); Plant Days = Balance / Demand; Plant + Port Days (PPC In Transit) = (Balance + arrivals of your '
+    ws['A2']=('Same rules as the WSA sheets: Balance = stock today (MB52 / PPC count + JW at the OEM) minus the demand of the days before; '
+              'Demand = module plan x BOM (every line, OEM included); Plant Days = Balance / Demand; Plant + Port Days (PPC In Transit) = (Balance + arrivals of your '
               f"PPC In_Transit sheet up to that day) / Demand{(' - ' + ppc['src']) if ppc and ppc.get('src') else ' - no PPC In_Transit sheet found'}. "
               'Solar cells are not in the MRP, so they are not listed.'); ws['A2'].font=bf
     hd=['Material','Code','Type','UOM','Stock today','Demand next 7 days','Demand next 30 days','Plant Days today','Plant + Port Days (PPC In Transit) today',

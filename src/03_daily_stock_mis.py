@@ -297,6 +297,10 @@ def build_daily_stock(mis_path, start=None, ndays=None):
     mbk=mb[pl.isin([plant.upper(),plant.upper()+' WAREHOUSE'])]
     stock=num(bycol(mbk,14)).groupby(bycol(mbk,2).astype(str).str.strip()).sum().to_dict()
     jw=num(bycol(rs,11)).groupby(bycol(rs,1).astype(str).str.strip()).sum().to_dict()
+    jw_neg={c_:q_ for c_,q_ in jw.items() if q_<-0.005}            # JW counts since 1-Dec-2026: a negative JW total is not stock - not counted (0)
+    if jw_neg: print("WARNING: MIS 'RM Status for OEM JW' has a NEGATIVE JW at the OEM for "+', '.join(f"{c_} ({q_:,.1f})" for c_,q_ in sorted(jw_neg.items()))
+                     +" - counted as 0 (fix it in MIS)",flush=True)
+    jw={c_:(0.0 if c_ in jw_neg else q_) for c_,q_ in jw.items()}
     raw_stock=dict(stock); raw_jw=dict(jw)          # untouched copies, for the 'raw stock (own unit)' text
     # Alternate codes: other material codes with the same MIS Common Name as a dashboard material (e.g. Cell Fixation Tape T50:
     # dashboard RMTTT00000010 = 50 m rolls, stock and shipments on RMTTT00000018 = 100 m rolls). MIS converts their STOCK through
@@ -419,7 +423,7 @@ def build_daily_stock(mis_path, start=None, ndays=None):
         it=it[[it_status_group(v_)=='In transit' for v_ in bycol(it,22)]].reset_index(drop=True)
     itq=it.copy(); itq[itq.columns[34]]=[(q_*alias_factor.get(str(c_).strip(),1.0)) if isinstance(q_,(int,float)) else q_ for q_,c_ in zip(bycol(it,34),bycol(it,39))]
     trans=daily(itq,34,39,35,clamp=True,remap=alias); adh=daily(ad,3,1,4,clamp=True)
-    # supplier detail: stock by Make (RM Status for OEM JW: USA + USA Warehouse; the JW stock at the OEM is in no calculation) and in transit by Supplier Name
+    # supplier detail: stock by Make (RM Status for OEM JW: USA + USA Warehouse; the JW stock at the OEM counts in the total, not in a supplier row) and in transit by Supplier Name
     mk_stock={}
     for mk,cd,a_,b_ in zip(bycol(rs,0),bycol(rs,1),num(bycol(rs,5)),num(bycol(rs,7))):
         if not isinstance(mk,str) or not mk.strip(): continue
@@ -512,7 +516,7 @@ def build_daily_stock(mis_path, start=None, ndays=None):
     bmats_all={b['mat'] for b in blocks}
     for r_ in rs.itertuples(index=False):
         c_=str(r_[1] or '').strip(); q_=r_[11] if len(r_)>11 and isinstance(r_[11],(int,float)) else 0.0
-        if not q_: continue
+        if not q_ or c_ in jw_neg: continue                             # negative JW total: not counted (= jw above)
         if c_ in bmats_all: tgt_,f_=c_,1.0
         elif alias.get(c_) in bmats_all and c_ in tape_factor: tgt_,f_=alias[c_],tape_factor[c_]
         else: continue
@@ -696,13 +700,13 @@ def make_daily_stock_xlsx(DS, path, title='MRP Daily', table='MRPDaily', weekly_
     c=ws.cell(1,2,DS['plant']); c.font=Font(name=V,size=10,bold=True,color=Color(theme=1)); c.fill=tfill(5,0.5999938962981048); c.border=bthin; c.alignment=ctr
     for j,mt in enumerate(DS['modtypes'][:4]):
         c=ws.cell(2,2+j,mt); c.font=Font(name=V,size=10,bold=True,color='FFFF0000'); c.border=bthin; c.alignment=ctr
-    plan_src=("Plan = module plan (PPC Plan + Revised Plan; without a PPC file the Production Plan of MRP.xlsx) x usage per module (PPC BOM, else MIS Standard BOM), OEM plan left out. ")
+    plan_src=("Plan = module plan (PPC WSA_Arizona_OEM Prod Plan, every line incl. OEM; without a PPC file the Production Plan of MRP.xlsx) x usage per module (PPC BOM, else MIS Standard BOM). ")
     if weekly_of: plan_src=(f"Weekly view of '{weekly_of}' (live formulas). Plan / Intransit / Open PO / Adhoc = week totals; Stock and Inv. Days = end of week. "+plan_src)
     c=ws.cell(1,4,f"Updated {dt.date.today():%d-%b-%Y} from {DS['src']}. Line rows (Customer + Production Line): column I = where that line is supplied from, red cells = days that line is not covered. "+plan_src+f"Stock (RM) = MB52 {DS['plant']} + {DS['plant']} Warehouse + MIS code conversions (JW stock at the OEM left out), replaced by the PPC Count (rolled forward to today) when counted; CS / PM = PPC Count. "
               "Stock row = projected stock including in transit and adhoc. Open PO (no vessel yet, WSA) is NOT in the Stock row; "
               f"'Inv. Days (stock + in transit + Open PO)' adds it. Safety stock = Usage/Day x z(service level of the ABC x XYZ class, Settings SAFETY STOCK) x SQRT(lead time x usage variation^2 + lead-time std^2); Reorder point = Usage/Day x lead time + safety stock; amber = projected balance under the reorder point. "
               f"Inv. Days = projected stock / Usage/Day (average plan per production day over the material's transit lead time, from that day); colours: 0 red, half the target yellow, target green. "
-              "Glass: supplier rows show each supplier's stock (PPC Count by supplier when counted, else MB52 batches / MIS RM Status by Make; JW at the OEM left out), in transit and Open PO.")
+              "Glass: supplier rows show each supplier's stock (PPC Count by supplier when counted, else MB52 batches / MIS RM Status by Make; JW at the OEM is in the total, not in a supplier row), in transit and Open PO.")
     c.font=Font(name=V,size=8,italic=True,color=NAVY)
     ws.row_dimensions[1].height=34.5; ws.row_dimensions[2].height=36
     dates=DS['dates']; SD=GRID_SD; C0=GRID_C0
@@ -1209,7 +1213,7 @@ def attach_wsa(DS, BW, extra=()):
         sup={}
         def S(k): return sup.setdefault(k,dict(name=k,stock=0.0,transit=[0.0]*nd,openpo=[0.0]*nd))
         for mk_,qv in makes.items(): S(mk_)['stock']+=qv
-        gap=own_stock(b)-sum(makes.values())                 # own stock only: JW at the OEM never goes into a supplier row
+        gap=plant_stock(b)-sum(makes.values())                 # own stock only: JW at the OEM never goes into a supplier row
         if abs(gap)>max(0.5,0.005*abs(b['stock'])): S('Unassigned')['stock']+=gap   # ignore rounding-size gaps
         for sn,v in DS['trans_sup'].get(b['mat'],{}).items():
             t_=S(_sup_key(sn,makes,sup))['transit']

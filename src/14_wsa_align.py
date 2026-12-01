@@ -197,7 +197,7 @@ VP_UNKNOWN=('','?','UNASSIGNED','OTHER / UNASSIGNED'); VP_WSA={}; VP_MRP={}
 def vendor_pools(dem, stock, arr, nd, vend):
     """Settings ALLOWED VENDORS on one projection - ONE rule for the WSA daily (planning sheet) and 1_MRP (user rule, Nov 2026:
        "WSA output must follow settings, e.g. allowed vendors by customer ... all output workbooks must follow settings").
-       dem   = {customer name or None: [demand per day]} (OEM left out; None = not split by customer = any vendor)
+       dem   = {customer name or None: [demand per day]} (every line incl. OEM; None = not split by customer = any vendor)
        stock = {supplier name: qty today}; arr = {supplier name: [arrivals per day]}; vend(customer) = its allowed vendors, preferred first (list; a plain name = one vendor) or None.
        Pools: one per vendor a customer with demand is tied to (that vendor's stock + arrivals), FREE = stock / arrivals of unknown
        vendor (Settings: 'always allowed'), ANY = other vendors (only customers without a vendor rule may use them).
@@ -460,7 +460,7 @@ def _wsa_shared(blocks, AD, label_of, since=None):
     for m,js in shared.items():
         a=AD['blocks'][m]; first=js[0]
         vend=lambda key: (rules.get((key[0],m)) or [None])[0]
-        dem={key:sum(v) for key,v in a['cl'].items() if key not in a['oem']}
+        dem={key:sum(v) for key,v in a['cl'].items()}
         of={}
         for key in a['cl']:
             mo=AD['mods'].get(key); dn=a['disp'].get(key,key)
@@ -474,12 +474,11 @@ def _wsa_shared(blocks, AD, label_of, since=None):
         claim={}; anyw={}; cust={j:{} for j in js}
         for key,j in of.items():
             v=vend(key); w_=dem.get(key,0.0)+1e-9
-            if key not in a['oem']:
-                if v: claim.setdefault(v,{})[j]=claim.get(v,{}).get(j,0.0)+w_
-                else: anyw[j]=anyw.get(j,0.0)+w_
-                nm_=(AD['mods'].get(key) or {}).get('mis') or a['disp'].get(key,key)[0]     # OEM customers are in no calculation: not listed
-                lst=cust[j].setdefault(v or '',[])
-                if nm_ and nm_ not in lst: lst.append(nm_)
+            if v: claim.setdefault(v,{})[j]=claim.get(v,{}).get(j,0.0)+w_
+            else: anyw[j]=anyw.get(j,0.0)+w_
+            nm_=(AD['mods'].get(key) or {}).get('mis') or a['disp'].get(key,key)[0]
+            lst=cust[j].setdefault(v or '',[])
+            if nm_ and nm_ not in lst: lst.append(nm_)
         def tied(name):
             out={}
             for v,wd in claim.items():
@@ -492,7 +491,7 @@ def _wsa_shared(blocks, AD, label_of, since=None):
             for j,w_ in wts.items(): st[j]+=q*w_/s_; by_v[j][name]=by_v[j].get(name,0.0)+q*w_/s_
         named=[(n,q) for n,q in (a.get('sup') or []) if n and n.upper()!='UNASSIGNED' and abs(q)>1e-9]
         tn=sum(q for _,q in named); stock=a['stock']
-        if tn>stock+0.5 and tn>0: named=[(n,q*stock/tn) for n,q in named]; tn=stock     # JW at the OEM left out / count: the MRP stock is the total
+        if tn>stock+0.5 and tn>0: named=[(n,q*stock/tn) for n,q in named]; tn=stock     # count: the MRP stock is the total
         for n,q in named: put(q,n,tied(n) or anyw or {first:1.0})
         if abs(stock-tn)>1e-6: put(stock-tn,'other / unassigned',anyw or {first:1.0})
         arr={j:[0.0]*nd for j in js}; sup={j:{} for j in js}; arr_v={j:{} for j in js}
@@ -579,7 +578,7 @@ def align_wsa(src, AD, today=None, name_from=None):
     STY=_Styles(z.read('xl/styles.xml')); yellow=STY.yellow_xfs()
     report=[]; skipped=[]; unmatched=Counter(); misonly=Counter(); other=Counter(); unit_notes=[]; dropped=set(); arch_new=[]
     # ---------- 1) the plan table rows of every block (module plan x BOM) and the customer columns ----------
-    work=[]; tab=[]; lab_tot=Counter(); lab_oem=set(); hist_lab={}
+    work=[]; tab=[]; lab_tot=Counter(); hist_lab={}
     SHR=_wsa_shared(blocks,AD,label_of,keep_from)   # a material on 2+ sheets: customers, stock and arrivals by Settings ALLOWED VENDORS
     VRULES=_vendor_rules(AD); VP_WSA.clear()
     for jb,B in enumerate(blocks):
@@ -590,23 +589,21 @@ def align_wsa(src, AD, today=None, name_from=None):
         if B['uom'] and U_ and _ug(B['uom'])!=_ug(U_) and not ({_ug(B['uom']),_ug(U_)}=={'pc','roll'}):
             unit_notes.append(f"{B['label']}: unit '{B['uom']}' -> '{U_}'")
         bid=B['label']; dropped.update(f"{B['sheet']}: {h}" for h in B['dropped'])
-        stock=sum((SHR[m]['stock'][jb] if m in SHR else AD['blocks'][m]['stock'])
-                  +(AD['blocks'][m]['jw'] if WSA_OEM_IN_BALANCE and (m not in SHR or SHR[m]['first']==jb) else 0.0) for m in mats)
+        stock=sum((SHR[m]['stock'][jb] if m in SHR else AD['blocks'][m]['stock']) for m in mats)   # JW at the OEM included (user 1-Dec-2026)
         def want_m(m,i):                                      # MRP plan of the material; shared: its customers on this sheet (+ the unsplit rest on the first sheet)
-            a_=AD['blocks'][m]; tot_=a_['plan'][i]+(a_['plan_oem'][i] if WSA_OEM_IN_BALANCE else 0.0)
+            a_=AD['blocks'][m]; tot_=a_['plan'][i]
             if m not in SHR: return tot_
-            ks_=[k_ for k_ in a_['cl'] if WSA_OEM_IN_BALANCE or k_ not in a_['oem']]
+            ks_=list(a_['cl'])
             return (sum(a_['cl'][k_][i] for k_ in ks_ if mine(m,k_))
                     +((tot_-sum(a_['cl'][k_][i] for k_ in ks_)) if SHR[m]['first']==jb else 0.0))
         want=[sum(want_m(m,i) for m in mats) for i in range(nd)]
-        oemk=set().union(*[AD['blocks'][m]['oem'] for m in mats])
-        keys=sorted(set().union(*[{k_ for k_ in AD['blocks'][m]['cl'] if mine(m,k_)} for m in mats]),key=lambda k:(k in oemk,k))
+        keys=sorted(set().union(*[{k_ for k_ in AD['blocks'][m]['cl'] if mine(m,k_)} for m in mats]))
         brow=[]; got=[0.0]*nd
         for key in keys:
             per={m:AD['blocks'][m]['cl'].get(key) for m in mats if mine(m,key) and any(AD['blocks'][m]['cl'].get(key) or [])}
             use=[sum(v[i] for v in per.values()) for i in range(nd)]
             if not any(u>1e-12 for u in use): continue
-            is_oem=key in oemk; inbal='No' if (is_oem and not WSA_OEM_IN_BALANCE) else 'Yes'
+            inbal='Yes'                                       # every line counts (OEM included, user 1-Dec-2026)
             mo=AD['mods'].get(key)
             dn=next((AD['blocks'][m]['disp'][key] for m in per if key in AD['blocks'][m]['disp']),key)
             mis_d=mo['mis'] if mo else dn[0]; line_d=mo['line'] if mo else dn[1]
@@ -629,7 +626,6 @@ def align_wsa(src, AD, today=None, name_from=None):
                                  req=want[i]-got[i],mw=None,unit=U_ or B['uom'],codes='+'.join(mats),src='MRP plan'))
         for x in brow:
             lab_tot[x['col']]+=x['mods'] or 0.0
-            if x['inbal']=='No': lab_oem.add(x['col'])
         for d,r in B['dates'].items():                        # customers with numbers on the rows kept before today
             if keep_from<=d<d0:
                 for c,lab_ in B['cust']:
@@ -643,7 +639,7 @@ def align_wsa(src, AD, today=None, name_from=None):
         if len(mats)==1 and any(k_[1]==mats[0] for k_ in VRULES):
             m=mats[0]; a_=AD['blocks'][m]; dem_={}; nvend={}
             for k_ in a_['cl']:
-                if not mine(m,k_) or (k_ in a_['oem'] and not WSA_OEM_IN_BALANCE): continue
+                if not mine(m,k_): continue
                 mo=AD['mods'].get(k_); nm_=(mo['mis'] if mo else a_['disp'].get(k_,k_)[0]) or k_[0]
                 v_=dem_.setdefault(nm_,[0.0]*nd)
                 for i in range(nd): v_[i]+=a_['cl'][k_][i]
@@ -671,8 +667,7 @@ def align_wsa(src, AD, today=None, name_from=None):
         work.append(dict(B=B,mats=mats,bid=bid,stock=stock,brow=brow,U=U_ or str(B['uom']).upper(),jb=jb,ufix=ufix,mfix=mfix,vp=vp,
                          shr=' | '.join(f"{m} {_shared_txt(SHR[m],jb,blocks)}" for m in mats if m in SHR)))
     seen=set(); slots=[]
-    for lab in (sorted([l for l in lab_tot if l not in lab_oem and l!='(not split by customer)'],key=lambda l:(-lab_tot[l],l))
-                +sorted([l for l in lab_tot if l in lab_oem],key=lambda l:(-lab_tot[l],l))+list(hist_lab.values())):
+    for lab in (sorted([l for l in lab_tot if l!='(not split by customer)'],key=lambda l:(-lab_tot[l],l))+list(hist_lab.values())):
         if _norm(lab) not in seen: seen.add(_norm(lab)); slots.append(lab)
     while len(slots)<WSA_SLOTS: slots.append('')
     canon={_norm(s_):s_ for s_ in slots if s_}
@@ -762,7 +757,7 @@ def align_wsa(src, AD, today=None, name_from=None):
         r1=_xcell('A1',f'{bid}  -  {title}'+(f"  {B['note']}" if B.get('note') else ''),SX['title'])
         SCH=XL('sch'); ARC=f'SUMIFS({ARCHIVE_SHEET}!$D:$D,{ARCHIVE_SHEET}!$A:$A,"{q(bid)}",{ARCHIVE_SHEET}!$O:$O,"Not delivered")'
         r2=(_xcell('A2',f'Stock on {d0:%d-%b-%y}',SX['label'])+_xcell('C2',round(w['stock'],3),STOT,f'C{t}')+
-            _xcell('E2','MB52 + PPC count'+('' if WSA_OEM_IN_BALANCE else ', JW at OEM excluded')+(f" - {w['shr']}" if w['shr'] else ''),SX['note'])+
+            _xcell('E2','MB52 + PPC count + JW at OEM'+(f" - {w['shr']}" if w['shr'] else ''),SX['note'])+
             _xcell(f"{XL('actmod')}2",f'Open deliveries dated before {keep_from:%d-%b-%y} (Archive, State = Not delivered):',SX['note'])+
             _xcell(f'{SCH}2',carried,STOT,ARC))
         r2=''.join(sorted(re.findall(r'<c [^>]*?(?:/>|>.*?</c>)',r2),key=CX_order))
@@ -903,9 +898,9 @@ def align_wsa(src, AD, today=None, name_from=None):
     tab.sort(key=lambda x:(x['serial'],str(x['block']),x['inbal']!='Yes',str(x['col']),str(x['line'])))
     def plan_xml(rows):
         hdr='<row r="1">'+''.join(_xcell(f'{L(j+1)}1',h_,SX['t_head']) for j,h_ in enumerate(ALIGN_COLS))+_xcell('P1',
-            f"Built by update_inbound.py on {dt.date.today():%d-%b-%Y}"+(f" (base date {d0:%d-%b-%Y} = your MB52 date)" if d0<pd.Timestamp(dt.date.today()).normalize() else '')+": module plan (PPC Plan + Revised Plan) x quantity per module (PPC BOM, else MIS BOM). "
+            f"Built by update_inbound.py on {dt.date.today():%d-%b-%Y}"+(f" (base date {d0:%d-%b-%Y} = your MB52 date)" if d0<pd.Timestamp(dt.date.today()).normalize() else '')+": module plan (PPC WSA_Arizona_OEM Prod Plan, every line) x quantity per module (PPC BOM, else MIS BOM). "
             "The planning sheets read this table with SUMIFS (customer columns, Planned modules, Demand, MW), so a change here updates them at once. "
-            "Counted in Balance = No: OEM plan (made at the OEM from JW stock, not from our warehouse). Rebuilt from today on every run.",SX['info'])+'</row>'
+            "Every line counts in Balance, OEM lines included (user 1-Dec-2026). Rebuilt from today on every run.",SX['info'])+'</row>'
         body=[]
         for i,x in enumerate(rows,2):
             c=[_xcell(f'A{i}',x['date'].to_pydatetime(),SX['t_date']),_xcell(f'B{i}',x['line']),_xcell(f'C{i}',x['cust']),_xcell(f'D{i}',x['mis']),
@@ -1206,8 +1201,8 @@ def align_wsa(src, AD, today=None, name_from=None):
         for w_ in PPC.get('why') or []: print('  NOTE (PPC In Transit): '+w_)
     else: print("  PPC In Transit: NOT READ - "+'; '.join(PPC.get('why') or ['no PPC file with an In_Transit sheet'])+" - the PPC columns stay empty")
     print(f"  From today: live formulas on the sheet {T} ({len(tab):,} rows = module plan x BOM); Balance = stock typed on today's row (yellow), then Balance - Actual + Delivered")
-    print("  Balance on today's row = stock 1_MRP uses (MB52, PPC count rolled forward)"+('' if WSA_OEM_IN_BALANCE else ', JW stock at the OEM left out')+
-          "; Demand = module plan x BOM"+('' if WSA_OEM_IN_BALANCE else ' without the OEM plan (OEM columns still show their modules)'))
+    print("  Balance on today's row = stock 1_MRP uses (MB52, PPC count rolled forward, JW stock at the OEM)"
+          "; Demand = module plan x BOM, every line (OEM included)")
     print(f"  Rows before {keep_from:%d-%b-%y} deleted; {len(arch_add)} delivery records from them moved to the sheet {ARCHIVE_SHEET}"
           +(f" ({len(oct_open)} of {keep_from-pd.Timedelta(days=1):%b-%y} with no Delivered quantity and not cancelled)" if oct_open else ''))
     splits=[f"{B['sheet']} -> {o}" for o,_,_,B in plan_sheets if o!=B['sheet'] and not B.get('src_label')]

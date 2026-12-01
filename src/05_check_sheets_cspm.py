@@ -30,7 +30,7 @@ def build_checks(DS, BW, mis_path, mrp_path=None, LIMIT_DAYS=30):
         unc=b.get('alt_uncounted') or {}
         if unc:
             tot=sum(unc.values()); ap=avgplan.get(m,0)
-            add('Stock','Same-name stock NOT counted (alternate code)','High' if ap and tot>=ap*3 else 'Medium',b['common'],m,'Stock counted',own_stock(b),'Not counted',tot,
+            add('Stock','Same-name stock NOT counted (alternate code)','High' if ap and tot>=ap*3 else 'Medium',b['common'],m,'Stock counted',float(b['stock']),'Not counted',tot,
                 ', '.join(f'{c} {q:,.1f}' for c,q in unc.items())+f' has the same MIS Common Name (alternate code, other unit) - not counted (MIS Adhoc is not used); if usable for {m}, that is'+(f' {tot/ap:.1f} more days' if ap else ' more stock'),
                 'Confirm with production: if usable, add it on Settings > Substitutes (MRP material, substitute, factor) so the MRP counts it')
         for c_,nm_,r_,q_ in (b.get('conv_unlinked') or []):
@@ -40,8 +40,8 @@ def build_checks(DS, BW, mis_path, mrp_path=None, LIMIT_DAYS=30):
                 f"Add / correct the row on the MIS Common Name sheet: {c_} -> Common Name '{b['common']}'")
         ao=(b.get('adhoc_other') or 0)-sum(q_ for _,_,_,q_ in (b.get('conv_unlinked') or []))
         if ao>0.5:
-            add('Stock','MIS Adhoc quantity counted today (not a code conversion)','High' if ao>own_stock(b) else 'Medium',b['common'],m,'MB52 stock (JW at OEM out)',own_stock(b),'Adhoc today',ao,
-                f'MIS Adhoc adds {ao:,.0f} on day 1 ({ao/max(own_stock(b),1):.1f}x the stock) - counted as in MIS; the WSA sheet balance may not include it',
+            add('Stock','MIS Adhoc quantity counted today (not a code conversion)','High' if ao>float(b['stock']) else 'Medium',b['common'],m,'MB52 stock (+ JW at OEM)',float(b['stock']),'Adhoc today',ao,
+                f'MIS Adhoc adds {ao:,.0f} on day 1 ({ao/max(float(b["stock"]),1):.1f}x the stock) - counted as in MIS; the WSA sheet balance may not include it',
                 'Confirm what this Adhoc quantity is (stock elsewhere? receipt?) - if not real, ask MIS to remove it')
 
     # 1 MIS stock vs WSA sheet balance on the sheet stock date (pooled sheets compared as a whole; sheets sharing a material together)
@@ -49,7 +49,7 @@ def build_checks(DS, BW, mis_path, mrp_path=None, LIMIT_DAYS=30):
         mems=[m for m in sh['members'] if m in n2c]
         if not mems or sh['bal'] is None: continue
         est_=lambda c: STOCK_EST[c]['est'] if (c in STOCK_EST and STOCK_EST[c].get('count') is not None and STOCK_EST[c].get('est') is not None) else None   # counted = count rolled forward (= ALERT stock)
-        mis_st=sum(est_(n2c[m]) if est_(n2c[m]) is not None else own_stock(blocks[n2c[m]]) for m in mems)  # own stock (JW at the OEM in no calculation); pooled sheet (e.g. glass front + back): WSA balance = total of the materials
+        mis_st=sum(est_(n2c[m]) if est_(n2c[m]) is not None else float(blocks[n2c[m]]['stock']) for m in mems)  # stock incl. JW at the OEM (user 1-Dec-2026); pooled sheet (e.g. glass front + back): WSA balance = total of the materials
         wsa=float(sh['bal']); d=mis_st-wsa; ap=sum(avgplan[n2c[m]] for m in mems)
         days=abs(d)/ap if ap else None
         if abs(d)>max(1,0.02*max(abs(wsa),abs(mis_st))):
@@ -63,7 +63,7 @@ def build_checks(DS, BW, mis_path, mrp_path=None, LIMIT_DAYS=30):
     for m,b in blocks.items():
         for sp in b.get('sup') or []:
             if sp['name']=='Unassigned':
-                add('Stock','Glass stock without supplier (RM Status vs MB52)','Low',b['common'],m,'MB52 total',own_stock(b),'Sum by Make (RM Status)',own_stock(b)-sp['stock'],
+                add('Stock','Glass stock without supplier (RM Status vs MB52)','Low',b['common'],m,'MB52 total',plant_stock(b),'Sum by Make (RM Status)',plant_stock(b)-sp['stock'],
                     'Batches in MB52 that MIS RM Status does not assign to a Make','Ask MIS owner to map these batches to a supplier')
     # 5 RM unit: WSA sheet UOM vs MIS MB52 unit
     misu={}
@@ -83,7 +83,7 @@ def build_checks(DS, BW, mis_path, mrp_path=None, LIMIT_DAYS=30):
         mems=[m for m in sh['members'] if m in n2c]
         if not mems or not sh['dem']: continue
         wsa=sum(v for d,v in sh['dem'].items() if today<=pd.Timestamp(d)<today+pd.Timedelta(days=H))
-        mis_p=sum(sum(_plan_without_oem(blocks[n2c[m]])[:H]) for m in mems)     # OEM plan out on both sides (`oem_names`, user 28-Nov-2026)
+        mis_p=sum(sum((blocks[n2c[m]].get('plan') or [])[:H]) for m in mems)     # every line, OEM included on both sides (user 1-Dec-2026)
         if abs(mis_p-wsa)>max(1,0.10*max(mis_p,wsa)):
             add('Plan',f'MIS plan vs WSA sheet demand (next {H} days)','High' if abs(mis_p-wsa)>0.25*max(mis_p,wsa,1) else 'Medium',' / '.join(mems),', '.join(n2c[m] for m in mems),
                 'WSA demand',wsa,'MIS plan',mis_p,f"WSA sheet{'s' if sh.get('n',1)>1 else ''} '{sh['sheet']}' Demand column vs MIS Total Plan Req"+(' (pooled sheet, MIS = total of its materials)' if len(mems)>1 else '')

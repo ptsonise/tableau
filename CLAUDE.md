@@ -27,8 +27,8 @@ changing that area. New rule = one line here + detail there. Old history: `git l
    number / date wrong) = stop; WARNING (info sheet, duplicate key, file age, row not read) = go on. A new input / column the code reads = one line in `INPUT_SPEC`.
 
 ## Inputs / outputs / run
-Inputs (script folder): `WSA - Raw Material planning per day.xlsx`, `MRP.xlsx` (Settings sheet), `MIS RM Dashboard - WSA.xlsx`,
-`PPC*.xlsx` (WSA Plan, OEM Plan, Revised Plan, BOM, Count, GR (new layout 30-Nov-2026: 'Quantity' + 'Unit of Entry' + 'Movement Type', `gr_cols`), MB52, PR / PO, Pending GR, PM_CS_Usage), MB52.xlsx only
+Inputs (script folder): `WSA - Raw Material planning per day.xlsx`, `MRP.xlsx` (Settings + Index sheet), `MIS RM Dashboard - WSA.xlsx`,
+`PPC*.xlsx` (WSA_Arizona_OEM Prod Plan, BOM, Count, GR (new layout 30-Nov-2026: 'Quantity' + 'Unit of Entry' + 'Movement Type', `gr_cols`), MB52, PR / PO, Pending GR, PM_CS_Usage), MB52.xlsx only
 when PPC has no MB52 sheet. Outputs: 1_MRP, Inbound, 4_Status, 2_WSA (.xlsx), 6_Email (.eml/.html),
 7_Summary, 5_Web (.html = the ONLY web page). Run `python update_inbound.py` (Python 3.9+, ~60 s);
 `--no-align`, `--keep-old`, `--check-only` (input check only, exit 1 = ERROR), `--max-age N`.
@@ -44,15 +44,17 @@ Every file swap = `_mv` (retries ~30 s, `MV_WAITS`: OneDrive / antivirus hold a 
 back through `old_names_copy`. New sheet = add it to the table. 2_WSA keeps the planner's own sheet names.
 
 ## Calculation rules (detail: RULES_DETAIL 'Key rules')
-- **Demand** = module plan (PPC WSA Plan + Revised Plan on top, OEM plan out) x qty per module (PPC BOM, else MIS Standard BOM).
-  Plan customer -> MRP customer only via LINKS / Settings MIS LINK.
-- **Stock** = MB52 (Unrestricted + QI), replaced by PPC Count (main table, 'Physical Count Qty_BOM' + 'Count date') rolled forward
+- **Demand** = module plan (PPC 'WSA_Arizona_OEM Prod Plan', user 1-Dec-2026: EVERY line counts - USA Line 1-4, OEM Imperial / Runergy, Arizona;
+  `read_block_plan` stops at the monthly summary) x qty per module (PPC BOM via the customer's Module Model from MRP.xlsx 'Index', `index_models`;
+  else MIS Standard BOM). Plan customer -> MRP customer only via LINKS / Settings MIS LINK.
+- **Stock** = MB52 (Unrestricted + QI) + JW stock at the OEM (negative JW = 0 + WARNING), MB52 replaced by PPC Count (main table, 'Physical Count Qty_BOM' + 'Count date') rolled forward
   (count - usage + PPC GRN receipts since count). BASE DATE = MB52 file date when older than today. Count by supplier: usage by count share
   of the suppliers a customer with demand may use; a DEAD supplier (312 FLAT) keeps its count (`count_dead_sup`, user 28-Nov-2026).
 - **PPC GR sheet = reference only**, ONE exception (user 29-Nov-2026 '5 A', `gr_in_stock`): the part of a pending In Transit line whose invoice
   ('Reference') + material is posted on GR on / before the MB52 date leaves in transit, for an MB52-stock material only (counted material keeps it). A receipt goes to ITS OWN supplier.
-- **OEM**: OEM plan and JW stock at OEM are in NO calculation (stay visible as data). Subtract JW once (`own_stock` before the OEM step).
-  OEM customer = Settings OEM = Yes + every PPC 'OEM Plan' customer + its MIS link (`oem_names` / `is_oem_cust`, one rule).
+- **OEM COUNTS** (user 1-Dec-2026 "dont ignore OEM production plan", replaces 'OEM in NO calculation'): OEM plan AND JW stock at the OEM are in every
+  calculation (plan, stock, 2_WSA Balance). Supplier rows never hold JW (`plant_stock`). Only the Action List also shows a without-OEM scenario
+  (USA Lines 1-4, Stock - 'to OEM Stock') as presentation.
 - **In transit = MIS 'In Transit' ONLY** (user 30-Nov-2026, was PPC In_Transit; PPC In_Transit not read; `it_src`; labels still say 'PPC In Transit'). A line counts only with ETD + ETA + BL# + Final AtA; qty = Final Pending Qty;
   date = Final ATA2 only when Final AtA has a date. In Transit dates are the latest; never move the planner's WSA rows unless asked.
 - **Material of a shipment**: supplier + description first (PPC Final RM Code overridden + CHECK if it doesn't fit); WSA PO + BL#;
@@ -171,6 +173,8 @@ not shown there, user 29-Nov-2026 'no'). Planner's 'Glass G12R Topcon Subanci' s
 updated yet. DMS 'Other Materials' mostly 'No demand' (PPC Count col K XLOOKUP).
 
 ## Open points (ask the user; remove when answered)
+- Plan customers Banita, Rowdy Creek, PGR Ho-fel have NO Module Model on MRP.xlsx 'Index' -> raw materials from the MIS Standard BOM (MIS LINK), no packaging (CS / PM) demand. Ask: add their Module Model (BIN-...) on Index, or is that right?
+- Arizona-1 / -2 (plan 0 today) are planned on USA plant stock like every line. Ask: does Arizona use its own stock (MIS 'USA ARIZONA' column)?
 - Substitute RTV drum RMRTV00000006-DCR (DR) / RMRTV00000013 (ML): no KG conversion known -> substitute cover blank. Ask: KG per DR / per ML (PPC Count row).
 - A counted material whose SAP GR is posted BEFORE its count date is also in stock twice (count + pending line). Not in 5 A. Ask: drop those too?
 - Speed (~70 s): which outputs are opened daily + 'Timing:' line from user's PC - not answered.

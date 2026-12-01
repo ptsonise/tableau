@@ -698,20 +698,6 @@ def link_override(cu, quiet=False):
         _LO_SAID.add(n); print(f"Settings MIS LINK '{k_}' used for plan customer '{cu}' (spelling differs - make them the same to remove this note)",flush=True)
     return LINK_OVERRIDE[k_]
 
-OEM_PLAN_CUST=set()   # customers with modules on the PPC 'OEM Plan' sheet (filled by ppc_plan_sheet): OEM like Settings OEM = Yes (user 28-Nov-2026)
-def _oem_hit(n, ns): return bool(n) and any(n==o_ or n.startswith(o_) or o_.startswith(n) for o_ in ns)
-def oem_names():
-    """THE list of OEM customers (normalised names) - one rule for every calculation (user 28-Nov-2026: OEM plan in NO calculation):
-       Settings CUSTOMER DAILY TARGET OEM = Yes + every customer on the PPC 'OEM Plan' sheet, each with the MIS customer it is linked to
-       (LINKS, e.g. Desri -> Banita (Encap)). A MIS customer that a non-OEM plan customer also links to stays in (it serves the plant lines)."""
-    ns={_norm(cu) for cu,ln,tg,o in CUST_TARGET if str(o).strip().lower()=='yes'}|{_norm(c_) for c_ in OEM_PLAN_CUST}
-    ns.discard('')
-    keep={_norm(L_.get('mis')) for c_,L_ in LINKS.items() if L_.get('mis') and not _oem_hit(_norm(c_),ns)}
-    return ns|{_norm(L_['mis']) for c_,L_ in LINKS.items() if L_.get('mis') and _oem_hit(_norm(c_),ns) and _norm(L_['mis']) not in keep}
-def is_oem_cust(cu, ns=None):
-    """True = customer cu (plan or MIS name) is OEM: its plan is left out of every calculation (`oem_names`)."""
-    return _oem_hit(_norm(cu),oem_names() if ns is None else ns)
-
 def read_supplier_map(prev_path):
     rows=[]
     if not prev_path or not os.path.exists(prev_path): return rows
@@ -826,7 +812,7 @@ def module_plan_from_pp(mrp_path, mis_path, plant, dates):
        so the BOM sheet and the Customer Supplier sheet keep working. Returns (modplan, sheet rows, issues) or None."""
     if not mrp_path or not os.path.exists(mrp_path): return None
     try: wb=wb_ro(mrp_path)
-    except Exception as _e_: stop_run('reading your module plan',_e_,file=mrp_path,sheet='Production Plan (PPC WSA Plan / Revised Plan)')
+    except Exception as _e_: stop_run('reading your module plan',_e_,file=mrp_path,sheet='Production Plan (PPC WSA_Arizona_OEM Prod Plan)')
     if 'Production Plan' not in wb.sheetnames: return None
     idx={pd.Timestamp(d).normalize():k for k,d in enumerate(dates)}; nd=len(dates)
     # MIS customer -> BOM Name (most modules)
@@ -927,7 +913,7 @@ def module_plan_sheet(modplan, dates, path, pp_rows=None, src=None):
     wb=Workbook(); ws=wb.active; ws.title='Module Plan'
     if pp_rows is not None:
         ppc_=os.path.basename(PPC_SRC[0]) if PPC_SRC[0] and _has_ppc_plan(_sheetnames(PPC_SRC[0])) else None
-        ws['A1']=((f"Modules per day from your PPC file ({ppc_}: sheet 'Plan' or 'WSA Plan', with sheet 'Revised Plan' on top) by Production Line and Customer. " if ppc_
+        ws['A1']=((f"Modules per day from your PPC file ({ppc_}: sheet 'WSA_Arizona_OEM Prod Plan', every line incl. OEM) by Production Line and Customer. " if ppc_
                    else f'Modules per day from your Production Plan ({src}, columns A-F) by Production Line and Customer. ')
                   +'MIS Customer / MIS BOM Name = the MIS customer and module BOM the plan customer is linked to (Settings MIS LINK, else the closest name). '
                   +(f"Quantity per module = your PPC 'BOM' sheet; customers it does not list use the MIS Standard BOM. " if ppc_ else 'Quantity per module = your BOM sheet, else the MIS Standard BOM. ')

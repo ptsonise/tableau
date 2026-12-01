@@ -131,28 +131,10 @@ def build_new_mrp(DS, BW, mis_path, out_path, prev_path=None, TD=None, old_mrp=N
         LT_TABLE.append((b_['mat'],(b_.get('desc') if b_.get('count_stock') else b_.get('common')) or b_.get('desc'),'Packaging / CS' if b_.get('count_stock') else 'Raw material',
                          lt_h,len(h_) or None,yo_,b_['lt_used'],'Your lead time' if yo_ else ('WSA history' if lt_h else f"Fallback ({'packaging' if b_.get('count_stock') else 'RM'})"),
                          round(b_['lt_sd'],1) if b_.get('lt_sd') is not None else None))
-    # ---- OEM: its production plan (customers with OEM = Yes) and the JW stock at the OEM are NOT part of any projection,
-    #      shortage date, planned order, dashboard or risk list. The Action List still shows the with-OEM daily target and Inv. days.
-    oem_c_=oem_names()                                                   # Settings OEM = Yes + every PPC 'OEM Plan' customer (user 28-Nov-2026)
-    _is_oem=lambda cu: is_oem_cust(cu,oem_c_)
-    OEM_IS[0]=_is_oem                                                    # ALERT Plan lines leave the OEM lines out (same rule)
-    n_oem=0
-    for b_ in DS['blocks']:
-        cl_=b_.get('cust_line') or {}; ok_=[k_ for k_ in cl_ if _is_oem(k_[0] if isinstance(k_,tuple) else k_)]
-        if ok_:
-            arr_=[sum((cl_[k_][k] if k<len(cl_[k_]) else 0.0) for k_ in ok_) for k in range(nd)]
-            b_['plan_oem']=arr_; b_['plan']=[max(0.0,p_-o_) for p_,o_ in zip(b_['plan'],arr_)]
-            b_['cust_line_oem']={k_:cl_.pop(k_) for k_ in ok_}; n_oem+=1
-        cp_=b_.get('cust_plan')
-        if isinstance(cp_,dict):
-            for k_ in [k_ for k_ in cp_ if _is_oem(k_)]: cp_.pop(k_)
-        if not b_.get('count_stock') and abs(float(b_.get('st_jw') or 0))>0 and not b_.get('jw_out'):   # negative JW too: it was added to b['stock']
-            b_['stock']=float(b_['stock'])-float(b_['st_jw']); b_['jw_out']=True
-            if b_.get('st_main') is not None: pass
     if _sdf and ALIGN_MODE[0]:
         try: json.dump({str(b_['mat']).upper():b_.get('lt_sd') for b_ in DS['blocks']},open(_sdf,'w'))
         except Exception as _e_: _swallow(9302,_e_)
-    for b in DS['blocks']:            # safety stock inputs (`ss_rop`) - before the step-1 capture, so 2_WSA gets them too (OEM plan already out)
+    for b in DS['blocks']:            # safety stock inputs (`ss_rop`) - before the step-1 capture, so 2_WSA gets them too (OEM plan counts, user 1-Dec-2026)
         SS_STATS[str(b['mat']).upper()]=dict(cv=demand_cv(b.get('plan') or [],lt_of(b)),sd_lt=b.get('lt_sd'),n_lt=b.get('lt_n') or 0,
                                              cls='PM' if b.get('abc')=='PM' else f"{b.get('abc') or 'C'}{b.get('xyz') if b.get('xyz') in ('X','Y','Z') else 'Z'}")
     try:
@@ -165,7 +147,6 @@ def build_new_mrp(DS, BW, mis_path, out_path, prev_path=None, TD=None, old_mrp=N
     for b_ in DS['blocks']:                                           # item name of a swapped tape = YOUR BOM code's roll (after the WSA capture: names link sheets there)
         n_=swap_name(b_)
         if n_: b_['common']=n_
-    if oem_c_: print(f"OEM left out of the calculations: plan of {', '.join(sorted({cu for cu,ln,tg,o in CUST_TARGET if str(o).strip().lower()=='yes'}|OEM_PLAN_CUST))} ({n_oem} materials) and JW stock at the OEM - Action List still shows the with-OEM target",flush=True)
     # ---- SUBSTITUTES between two MRP materials (Settings SUBSTITUTES, all lines): NOT pooled (user 25-Nov-2026: "EPE 480 and EPE 420 SEPARATELY on
     #      every sheet and dashboard: each with its own stock, plan, in transit and arrivals"). Every code keeps its own projection; `sub_cover`
     #      (ALERT rows) tells when the substitute covers the main material and with how much. 'Use from / Use until' limit those days.
@@ -430,7 +411,7 @@ def build_new_mrp(DS, BW, mis_path, out_path, prev_path=None, TD=None, old_mrp=N
         if CUSTOMER_TARGETS:                  # customer targets (PPC way) replace the line-target need
             x['tgt_need']=x['tgt_need_c']; x['tgt_lines']=x['tgt_lines_c']; x['tgt_parts']=x['tgt_parts_c']; x['tgt_use']=x['tgt_use_c']
         dst_,dT_,_=vp_dead(b['mat'])                                    # Settings ALLOWED VENDORS: stock / arrivals no customer may use are out
-        x['tgt_days']=(max(0.0,b['stock']-dst_+(x.get('tr_tot') or 0)-sum(dT_ or []))/x['tgt_need']) if x.get('tgt_need') else None   # with OEM target; JW stock at the OEM ignored (user rule, Nov 2026)
+        x['tgt_days']=(max(0.0,b['stock']-dst_+(x.get('tr_tot') or 0)-sum(dT_ or []))/x['tgt_need']) if x.get('tgt_need') else None   # with OEM target; JW stock at the OEM counts (user 1-Dec-2026)
     # ---- days at your DAILY PRODUCTION PLAN (not the targets): need = plan requirement on the first production day from today;
     #      days = how long stock + all in transit lasts when consumed day by day by the plan (calendar days, max = plan horizon)
     for x in A:
@@ -445,8 +426,8 @@ def build_new_mrp(DS, BW, mis_path, out_path, prev_path=None, TD=None, old_mrp=N
         x['plan_days']=dd_
     if CUST_FIX_: print('Customer name matched to your BOM / MIS LINK: '+'; '.join(f"'{a_}' -> '{b_}'" for a_,b_ in CUST_FIX_)+'  (fix the spelling on the Settings sheet to remove this note)',flush=True)
     # ---- NEED PER DAY FROM THE MODULE PLAN (every sheet except the Action List, which keeps the daily targets / OEM):
-    #      pl_need = average plan per production day (> 0) over the material's transit lead time (OEM plan already left out);
-    #      pl_days = (own stock + in transit) / pl_need  (no JW stock at the OEM)
+    #      pl_need = average plan per production day (> 0) over the material's transit lead time (every line, OEM included, user 1-Dec-2026);
+    #      pl_days = (stock incl. JW at the OEM + in transit) / pl_need
     BYC_={x_['b']['mat']:x_['b'] for x_ in A}
     for x in A:
         b=x['b']; P_=b.get('plan') or []
@@ -480,11 +461,11 @@ def build_new_mrp(DS, BW, mis_path, out_path, prev_path=None, TD=None, old_mrp=N
     for x in A:
         b=x['b']; tr_=x.get('tr_tot') or 0
         x['oem_stock']=0.0 if b.get('count_stock') else (b.get('st_jw') or 0.0)
-        x['own_stock']=b['stock'] if b.get('jw_out') else b['stock']-x['oem_stock']      # JW stock is already out of b['stock'] (OEM left out)
+        x['own_stock']=b['stock']                                          # incl. JW at the OEM (user 1-Dec-2026) = 'Estimated stock today'; without-OEM columns subtract 'to OEM Stock'
         dst_,dT_,_=vp_dead(b['mat']); x['own_stock']-=dst_; tr_-=sum(dT_ or [])      # Settings ALLOWED VENDORS: stock / arrivals no customer may use are out (= ALERT)
         x['tr_al']=tr_
         x['tgt_need_wo']=x['tgt_need_wo_c'] if CUSTOMER_TARGETS else sum(v for k,v in (x.get('tgt_parts') or {}).items() if k in NO_OEM_LINES)
-        x['tgt_days_wo']=(max(0.0,x['own_stock']+tr_)/x['tgt_need_wo']) if x['tgt_need_wo'] else None
+        x['tgt_days_wo']=(max(0.0,x['own_stock']-x['oem_stock']+tr_)/x['tgt_need_wo']) if x['tgt_need_wo'] else None
         nd_=len(b.get('plan') or [])
         p_wo=[0.0]*nd_
         for (cu_,ln_),arr_ in (b.get('cust_line') or {}).items():
@@ -492,8 +473,8 @@ def build_new_mrp(DS, BW, mis_path, out_path, prev_path=None, TD=None, old_mrp=N
                 for k in range(min(nd_,len(arr_))): p_wo[k]+=arr_[k]
         avg21=lambda p__: (lambda v__: sum(v__)/len(v__) if v__ else None)([q for q in p__[:PLAN_AVG_DAYS] if q>0])
         x['plan_need_wo']=avg21(p_wo); x['plan_need']=avg21(b.get('plan') or [])
-        x['plan_days_wo']=(max(0.0,x['own_stock']+tr_)/x['plan_need_wo']) if x['plan_need_wo'] else None
-        x['plan_days']=(max(0.0,b['stock']-(b['stock']-x['own_stock']-(0.0 if b.get('jw_out') else x['oem_stock']))+tr_)/x['plan_need']) if x.get('plan_need') else None   # dead (vendor rule) stock out
+        x['plan_days_wo']=(max(0.0,x['own_stock']-x['oem_stock']+tr_)/x['plan_need_wo']) if x['plan_need_wo'] else None
+        x['plan_days']=(max(0.0,x['own_stock']+tr_)/x['plan_need']) if x.get('plan_need') else None   # dead (vendor rule) stock out
         # every PPC arrival date (Final AtA) with its pending quantity; dates already passed = not yet received
         dn_=vp_dead(b['mat'])[2]                                          # Settings ALLOWED VENDORS: shipments no customer may use are left out
         shu_=[s_ for s_ in ships.get(b['mat'],[]) if not (dn_ and dn_(s_.get('sup')))]
@@ -590,7 +571,7 @@ def build_new_mrp(DS, BW, mis_path, out_path, prev_path=None, TD=None, old_mrp=N
           ('Arrival at plant (Final AtA)',lambda x:sup_ata(x,ships,d0),None,42,True),   # ONE rule = ALERT / 4_Status / web / email (user 26-Nov-2026)
           ('Production Daily Target_without OEM',rnd('tgt_need_wo'),'#,##0.0',12,False),
           ('Inv. Days at line daily target_without OEM',rndz('tgt_days_wo'),'0.0',12,False),
-          ('Inv. Days at line daily target_without OEM (stock only, no transit)',lambda x:(round(max(0.0,x['own_stock'])/x['tgt_need_wo'],1) if x.get('tgt_need_wo') else None),'0.0',12,False),
+          ('Inv. Days at line daily target_without OEM (stock only, no transit)',lambda x:(round(max(0.0,x['own_stock']-x['oem_stock'])/x['tgt_need_wo'],1) if x.get('tgt_need_wo') else None),'0.0',12,False),
           ('Production Daily Target_with OEM',rnd('tgt_need'),'#,##0.0',12,False),
           ('Inv. Days at line daily target_with OEM',rndz('tgt_days'),'0.0',12,False),
           ('Usage/Day (module plan)',lambda x:(round(x['pl_need'],1) if x.get('pl_need') else None),'#,##0.0',12,False),
@@ -723,10 +704,10 @@ def build_new_mrp(DS, BW, mis_path, out_path, prev_path=None, TD=None, old_mrp=N
         nc_=x.get('nc') or {}; nS=(f"-{round(nc_.get('st') or 0.0,6)}" if nc_.get('st') else ''); nT=(f"-{round((nc_.get('st') or 0.0)+(nc_.get('it') or 0.0),6)}" if nc_ else '')   # not counted (no customer demand yet)
         tgr=f"SUMIFS('Calc Target'!$F$2:$F$3000,'Calc Target'!$A$2:$A$3000,$A{rr})"; tgr0=f"SUMIFS('Calc Target'!$F$2:$F$3000,'Calc Target'!$A$2:$A$3000,$A{rr},'Calc Target'!$C$2:$C$3000,\"Lines 1-4\")"
         al[f'{J_}{rr}']=f'=IF({tgr}=0,"",{tgr})'; al[f'{N_}{rr}']=f'=IF({tgr0}=0,"",{tgr0})'
-        al[f'{K_}{rr}']=f'=IF(N({J_}{rr})>0,MAX(0,{F_}{rr}+{H_}{rr}{nT})/{J_}{rr},"")'
-        al[f'{O_}{rr}']=f'=IF(N({N_}{rr})>0,MAX(0,{F_}{rr}+{H_}{rr}{nT})/{N_}{rr},"")'
-        al[f"{cl_('Inv. Days at line daily target_without OEM (stock only, no transit)')}{rr}"]=f'=IF(N({N_}{rr})>0,MAX(0,{F_}{rr}{nS})/{N_}{rr},"")'
-        al[f"{cl_('Inv. Days at line daily plan_without OEM (stock only, no transit)')}{rr}"]=f'=IF(N({P_}{rr})>0,MAX(0,{F_}{rr}{nS})/{P_}{rr},"")'
+        al[f'{K_}{rr}']=f'=IF(N({J_}{rr})>0,MAX(0,{F_}{rr}+{H_}{rr}{nT})/{J_}{rr},"")'           # Stock (F) includes JW at the OEM (G) since 1-Dec-2026
+        al[f'{O_}{rr}']=f'=IF(N({N_}{rr})>0,MAX(0,{F_}{rr}-{G_}{rr}+{H_}{rr}{nT})/{N_}{rr},"")'   # without OEM: JW out
+        al[f"{cl_('Inv. Days at line daily target_without OEM (stock only, no transit)')}{rr}"]=f'=IF(N({N_}{rr})>0,MAX(0,{F_}{rr}-{G_}{rr}{nS})/{N_}{rr},"")'
+        al[f"{cl_('Inv. Days at line daily plan_without OEM (stock only, no transit)')}{rr}"]=f'=IF(N({P_}{rr})>0,MAX(0,{F_}{rr}-{G_}{rr}{nS})/{P_}{rr},"")'
         if rm:
             c0,ndx=rm['C0'],rm['ND']; a_,z_=L(c0),L(c0+ndx-1)
             al[f'{H_}{rr}']=f"=SUM('MRP Daily'!${a_}${rm['rt']}:${z_}${rm['rt']})"
@@ -740,7 +721,7 @@ def build_new_mrp(DS, BW, mis_path, out_path, prev_path=None, TD=None, old_mrp=N
             if pr:
                 ce=L(3+ndx-1)
                 navg=TGT_CELL.get('_avg') or str(int(PLAN_AVG_DAYS))
-                for need_c,days_c,prow,stk in ((Lc,M_,pr,f'{F_}{rr}+{G_}{rr}+{H_}{rr}{nT}'),(P_,Q_,pr+1,f'{F_}{rr}+{H_}{rr}{nT}')):
+                for need_c,days_c,prow,stk in ((Lc,M_,pr,f'{F_}{rr}+{H_}{rr}{nT}'),(P_,Q_,pr+1,f'{F_}{rr}-{G_}{rr}+{H_}{rr}{nT}')):
                     al[f'{need_c}{rr}']=f"=IFERROR(AVERAGEIF('Calc Plan'!$C${prow}:INDEX('Calc Plan'!$C${prow}:${ce}${prow},{navg}),\">0\"),\"\")"   # average of the next N days with production (Settings) - no OFFSET
                     al[f'{days_c}{rr}']=f'=IF(N({need_c}{rr})>0,MAX(0,{stk})/{need_c}{rr},"")'
     jat_=[h_ for h_,*_ in COLS].index('Arrival at plant (Final AtA)')+1; jcu_=[h_ for h_,*_ in COLS].index('Lines (share of plan volume)')+1
@@ -751,7 +732,8 @@ def build_new_mrp(DS, BW, mis_path, out_path, prev_path=None, TD=None, old_mrp=N
         for j__ in (jat_,jcu_,jcu_+1): al.cell(rr,j__).alignment=Alignment(wrap_text=True,vertical='center')
         al.row_dimensions[rr].height=max(30,13.5*n_)                    # RM Issues row height (30), more for multi-line cells
     for rr in (range(5,5+len(AL_ORDER)) if not VALUES_ONLY else []):     # stock = the lines on Stock Data (double-check there)
-        al.cell(rr,jst_,f"=SUMIFS('Stock Data'!$L$5:$L$3000,'Stock Data'!$A$5:$A$3000,$A{rr},'Stock Data'!$C$5:$C$3000,\"Stock\")")
+        al.cell(rr,jst_,f"=SUMIFS('Stock Data'!$L$5:$L$3000,'Stock Data'!$A$5:$A$3000,$A{rr},'Stock Data'!$C$5:$C$3000,\"Stock\")"
+                         f"+SUMIFS('Stock Data'!$L$5:$L$3000,'Stock Data'!$A$5:$A$3000,$A{rr},'Stock Data'!$C$5:$C$3000,\"to OEM\")")   # + JW at the OEM (user 1-Dec-2026)
         al.cell(rr,joe_,f"=SUMIFS('Stock Data'!$L$5:$L$3000,'Stock Data'!$A$5:$A$3000,$A{rr},'Stock Data'!$C$5:$C$3000,\"to OEM\")")
     al.add_table(Table(displayName='ActionList',ref=f'A4:{L(len(COLS))}{4+len(AL_ORDER)}',tableStyleInfo=TableStyleInfo(name='TableStyleLight1',showRowStripes=False)))   # = RM Issues
     al.freeze_panes='C5'
@@ -829,13 +811,13 @@ def build_new_mrp(DS, BW, mis_path, out_path, prev_path=None, TD=None, old_mrp=N
             ('- MIS RM Dashboard: SAP stock (MB52), JW stock at OEM, in transit (Final Pending Qty, Final AtA, PPC GRN), Standard BOM.',False),
             ('- WSA planning file: Open PO lines without vessel, supplier / PO / ETD history (lead times, unless you typed one on Settings TRANSIT LEAD TIME).',False),
             ('- PPC file sheet MB52 (else your MB52.xlsx): the stock quantities (Unrestricted + Quality Inspection); MIS MB52 only adds plant name, final material code, dashboard key, company and categories.',False),
-            ('- Your MRP.xlsx (read only): Settings, Material Group, Batch Master. Module plan (Plan + Revised Plan), BOM and Stock Count come from the PPC workbook (sheets Plan, Revised Plan, BOM, Count) when it is in the folder; MRP.xlsx Production Plan / BOM only without a PPC file.',False),
+            ('- Your MRP.xlsx (read only): Settings, Material Group, Batch Master. Module plan, BOM and Stock Count come from the PPC workbook (sheets WSA_Arizona_OEM Prod Plan, BOM, Count) when it is in the folder; MRP.xlsx Production Plan / BOM only without a PPC file.',False),
             ('- RM Issues (sheet 05 of 1_MRP): one issue per raw material at risk (required date, qty, supplier / PO / ETA, delay, MW impact); your Owner / Status / Date Closed / Action are kept run to run.',False),
             ('- Customer_Tracker_*.xlsx: no longer used (SCM Dashboard removed).',False),
             ('',False),('Stock',True),
             ('- Counted materials: the physical count is used; a count older than today is rolled forward: count - usage per day x days since count + received since count (PPC GRN). Usage per day = Production Plan demand, next 7 days.',False),
             ('- Not counted: SAP MB52 Total Stock (+ alternate codes / roll lengths converted); when the MIS file is older than today (its save date) this SAP stock is rolled forward the same way (− usage per day × days since the MIS date) and the console prints a WARNING. JW stock at OEM is added in the with-OEM figures.',False),
-            ('- OEM (customers with OEM = Yes): their plan and the JW stock at the OEM are left out of every calculation; the JW stock stays visible as data (Stock Data, Movement Log, No Demand).',False),
+            ('- OEM lines (Imperial, Runergy): their plan and the JW stock at the OEM COUNT in every calculation (user 1-Dec-2026). Only the Action List also shows a without-OEM scenario (USA Lines 1-4, plant stock only).',False),
             ('- In transit: each shipment is matched to its material by Description + Supplier + RM Code + Final RM Code + PO-line codes (busbar / ribbon width included); changes are listed on Check.',False),
             ('- Usage/Day = average plan per production day over the material\'s transit lead time; Inv. Days = stock ÷ Usage/Day (MRP Daily / Weekly: projected stock ÷ Usage/Day from that day) - see Definitions.',False),
             ('- Data dates (MIS, WSA, counts) are shown on the dashboards, red when older than 2 days. Stock Check sheet shows SAP vs count vs estimate per material.',False),
@@ -946,7 +928,6 @@ def build_new_mrp(DS, BW, mis_path, out_path, prev_path=None, TD=None, old_mrp=N
 # set to the new Plant + Port Days column. Edited at XML level: every other sheet, pivot, query and format stays as it is.
 ALIGN_MODE=[False]
 ALIGN=[None]
-WSA_OEM_IN_BALANCE=False     # False = like 1_MRP: OEM plan + JW stock at the OEM left out of Balance / Demand (OEM columns still show the modules)
 ALIGN_SHEET='PPC_Plan_Req'   # the plan table the rebuilt columns read (added to the aligned WSA file)
 ARCHIVE_SHEET='Archive'      # delivery records of the deleted rows (before the 1st of the current month)
 WSA_HDR=7                    # header row of every planning sheet

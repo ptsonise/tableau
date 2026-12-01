@@ -159,11 +159,11 @@ def make_intransit_xlsx(IT, path, cache=None, compact=False):
     set_print(wb.active,'Supply'); wb.save(path)
     return len({x['name'] for x in IT['rows'] if any(x['w'])})
 
-def own_stock(b):
-    """Stock of the material without the JW stock at the OEM (user rule: JW at the OEM is in no calculation).
-       After the OEM step b['stock'] is already own stock (jw_out); counted packaging (count_stock) never had JW."""
+def plant_stock(b):
+    """Stock at the plant = b['stock'] without the JW stock at the OEM. Only for the split by supplier (JW never goes into a supplier
+       row); every calculation uses b['stock'] WITH the JW (user 1-Dec-2026: OEM plan and JW counted). Counted packaging never had JW."""
     s_=float(b.get('stock') or 0.0)
-    return s_ if (b.get('jw_out') or b.get('count_stock')) else s_-float(b.get('st_jw') or 0.0)
+    return s_ if b.get('count_stock') else s_-float(b.get('st_jw') or 0.0)
 
 def multi_sup(b):
     """Supplier detail is shown only when two or more suppliers have stock, in transit or plan for the material."""
