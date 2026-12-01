@@ -85,6 +85,9 @@ the other output, say why and ask. Shared logic (one source, check both when cha
   Supplier rows never hold JW: the supplier split uses `plant_stock(b)` (= stock - JW). Action List only (presentation): 'Stock' = stock incl. JW
   (formula = Stock Data 'Stock' + 'to OEM'), 'to OEM Stock' = the JW part; with-OEM columns = all lines + Stock; without-OEM columns = USA Lines
   1-4 (`NO_OEM_LINES`) + Stock - to OEM Stock. Settings CUSTOMER DAILY TARGET 'OEM' column = Action List with / without OEM target only.
+  **Line BOM variant** (checker 1-Dec-2026): MIS runs 'Imperial Star' with '500 TC G2G_G12R_USA_35HS_IM' (JB 167, not 072); a plan customer on a
+  line where MIS uses a variant of its linked BOM (same MIS customer + BOM name + a suffix) gets that BOM for that line only (`line_variant`,
+  customer name unchanged = ALLOWED VENDORS still apply). MIS-only requirement rows count only on lines the PPC plan does not have (no double Imperial).
 - **Substitutes = SEPARATE materials on EVERY sheet** (user 25-Nov-2026: "Show material and its substitutions, e.g. EPE 480 and EPE 420,
   SEPARATELY on every sheet and dashboard: each with its own stock, plan, in transit and arrivals ... when calculating inv days show when and
   what quantity is covered by which material and its substitution code"). A Settings SUBSTITUTES code that is itself an MRP material (own

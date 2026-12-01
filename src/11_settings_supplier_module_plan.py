@@ -874,8 +874,21 @@ def module_plan_from_pp(mrp_path, mis_path, plant, dates):
             for c2,L2 in LINKS.items():
                 if c2!=cu and L2['bom'] and mdl in (models.get(c2) or {}): LINKS[cu]=dict(mis=L2['mis'],bom=L2['bom'],how=f'same Module Model as {c2}',conf=None); break
     rows=[]
+    mis_ln={}                                               # MIS plan per line: {line key: {(MIS customer, BOM Name): modules}}
+    for (d_,lk_),es_ in mis_day.items():
+        for mc_,bn_,q_ in es_:
+            if isinstance(q_,(int,float)): t_=mis_ln.setdefault(lk_,{}); t_[(mc_,bn_)]=t_.get((mc_,bn_),0.0)+q_
+    VARIANT_NOTE=[]
+    def line_variant(lk,mc,bn):
+        """The customer's BOM on THIS line: MIS runs a line with a variant of the customer + BOM (same names + a suffix, e.g. 'Imperial Star'
+           = 'Banita (Encap)_IM' / '500 TC G2G_G12R_USA_35HS_IM' = JB 167 instead of 072; checker 1-Dec-2026). Most MIS modules on the line wins."""
+        if not mc or not bn: return mc,bn
+        c_={k_:q_ for k_,q_ in (mis_ln.get(lk) or {}).items() if k_==(mc,bn) or (k_[0].lower().startswith(mc.lower()) and k_[1].startswith(bn))}
+        return max(c_.items(),key=lambda kv:kv[1])[0] if c_ else (mc,bn)
     for (ln,cu),v in lines.items():
         mc=LINKS[cu]['mis']; bn=LINKS[cu]['bom']
+        mc2,bn2=line_variant(_line_key(ln),mc,bn)
+        if bn2!=bn: VARIANT_NOTE.append(f"{ln} / {cu}: {bn2}"); bn=bn2          # BOM only: the customer name stays (Settings ALLOWED VENDORS, WSA columns)
         mdl_=max((models.get(cu) or {}).items(),key=lambda kv:kv[1])[0] if models.get(cu) else ''
         rows.append(dict(line=ln,cust=cu,mis_cust=mc,bom=bn,v=v,model=mdl_,mw=mws.get((ln,cu))))
         if bn: arr=modplan.setdefault(bn,{}).setdefault(mc,[0.0]*nd); [arr.__setitem__(k,arr[k]+v[k]) for k in range(nd)]
@@ -891,6 +904,7 @@ def module_plan_from_pp(mrp_path, mis_path, plant, dates):
         if L_['bom'] and L_['conf'] is not None and L_['conf']<0.6:
             issues.append(dict(area='Plan',check='Customer link to MIS is uncertain',sev='Medium' if L_['conf']<0.4 else 'Low',material=cu,code=L_['bom'],a_lab='Confidence',a=round(L_['conf'],2),b_lab='',b=None,diff=None,
                                detail=f"{cu} -> {L_['mis']} / {L_['bom']} ({L_['how']}, {L_['conf']:.0%} of matching days)",action='Check it, or set it in Settings - MIS LINK'))
+    if VARIANT_NOTE: print("Line BOM variant (MIS plan runs this line with it): "+'; '.join(VARIANT_NOTE),flush=True)
     rows.sort(key=lambda x:(str(x['bom']),x['line'],x['cust']))
     m2b={}                                                  # Module Model -> MIS BOM Name (most modules)
     for x in rows:
