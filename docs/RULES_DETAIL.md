@@ -14,10 +14,10 @@ Trimmed Nov 2026: this file holds the rules that apply TODAY. Change history, pr
 | Input | Used for |
 |---|---|
 | `WSA - Raw Material planning per day.xlsx` | Planner's sheets per material: deliveries (PO, BL, ETD/ETA, status), WSA demand/balance |
-| `MRP.xlsx` | Planner's workbook: **Settings** sheet (targets, OEM customers, substitutes, ALLOWED VENDORS, transit lead times). Settings only is valid (`_is_user_mrp`) |
+| `MRP.xlsx` | Planner's workbook: **Settings** sheet (targets, OEM customers, substitutes, ALLOWED VENDORS, transit lead times) + **Index** sheet (table 'Customer \| OA \| Module Model' = plan customer -> Module Model, `index_models`, 1-Dec-2026). Settings only is valid (`_is_user_mrp`) |
 | `MIS RM Dashboard - WSA.xlsx` | MIS: Total Plan Req, Standard BOM, In Transit, RM Status (OEM JW), master data |
 | PPC sheet `MB52` (else `MB52.xlsx`) | SAP stock (Unrestricted + Quality Inspection). User 20-Nov-2026: "Find MB52 sheet from PPC from now on" (`ppc_mb52_sheet`, `USER_MB52_SHEET`); MB52.xlsx only when the PPC file has no MB52 sheet. MIS MB52 gives names/keys only |
-| `PPC*.xlsx` (optional) | **Module plan** = `WSA Plan` (USA lines 1-4, one column per line; user 19-Nov-2026 "WSA plan is correct"; Wp / model from `Plan` when it exists, else from WSA Plan's own 'Wp' / 'Module Model' columns - PPC of 20-Nov-2026 has NO `Plan` sheet, `_has_ppc_plan`) + `OEM Plan` + `Revised Plan` on top; **qty per module** = `BOM`; physical count = `Count`; `GR` (reference only); `In_Transit`; `PM_CS_Usage` |
+| `PPC*.xlsx` (optional) | **Module plan** = `WSA_Arizona_OEM Prod Plan` (user 1-Dec-2026, replaces WSA Plan / OEM Plan / Revised Plan): blocks side by side, one per line (USA Line 1-4, OEM lines Imperial / Runergy-1 / Runergy-2, Arizona-1 / -2), line name over 'Wp / Customer / Qty / MW', one row per date (`read_block_plan`); the daily table ends where the dates stop going forward (the monthly MW summary under it is NOT plan). EVERY line counts. No Module Model on it: model per customer from MRP.xlsx 'Index' (`index_models`) -> PPC BOM rows of that FG Material (`bom_rows_std` / `PP_MODELS`); a customer with no model = BOM by customer name, else MIS Standard BOM via MIS LINK, no packaging BOM (console NOTE). Missing sheet in a found PPC = ERROR (`INPUT_SPEC`); **qty per module** = `BOM`; physical count = `Count`; `GR` (reference only); `In_Transit`; `PM_CS_Usage` |
 
 Outputs: `1_MRP_<date>.xlsx`, `3_Inbound_<date>.xlsx`, `4_Status_<date>.xlsx`, `2_WSA_<date>.xlsx`,
 `6_Email_<date>.eml` / `.html`, `7_Summary_<date>.txt`, `5_Web_<date>.html` (the ONLY web page). Run: `python update_inbound.py` (Python 3.9+, pandas, openpyxl, lxml),
@@ -35,8 +35,8 @@ the other output, say why and ask. Shared logic (one source, check both when cha
 
 | Logic | WSA daily | 1_MRP |
 |---|---|---|
-| Stock = MB52 + PPC count rolled forward, JW at OEM out | Balance on today's row (`align_capture`) | `b['stock']` |
-| Demand = module plan x BOM, OEM plan out | `PPC_Plan_Req` SUMIFS | `b['plan']` |
+| Stock = MB52 + PPC count rolled forward + JW at the OEM | Balance on today's row (`align_capture`) | `b['stock']` |
+| Demand = module plan x BOM, every line (OEM included) | `PPC_Plan_Req` SUMIFS | `b['plan']` |
 | In transit = PPC In_Transit ONLY, pending qty, plant arrival date (late lines on today) | PPC In_Transit -> column T | PPC In_Transit via `ppc_it_rows` (`ships`) |
 | Material of a shipment = your WSA PO + BL# first, then description + supplier + RM Code | `ppc_arrivals` / `read_ppc_in_transit` | `normalize_in_transit` (both use `map_in_transit`) |
 | Front / back glass = two materials | one sheet per glass (`_glass_split`) | per material |
@@ -47,8 +47,8 @@ the other output, say why and ask. Shared logic (one source, check both when cha
 ## Key rules (how the numbers should behave)
 
 ### Demand, stock, plan
-- **Demand = module plan x qty per module**, by customer and line (not the WSA sheet demand). Plan = PPC `Plan` with `Revised Plan`
-  on top (a Revised row replaces the Plan rows of its date + line; names fuzzy-matched; `ppc_plan_sheet()` / `read_revised_plan()`).
+- **Demand = module plan x qty per module**, by customer and line (not the WSA sheet demand). Plan = PPC `WSA_Arizona_OEM Prod Plan`,
+  every line (`ppc_plan_sheet()` / `read_block_plan()`; see Inputs).
   Without a PPC file: `Production Plan` sheet of MRP.xlsx. Qty per module = PPC `BOM` for the customers it lists, else MIS Standard BOM.
   Plan customer -> MRP customer only through `LINKS` / Settings MIS LINK (`link_override()`), never exact spelling.
 - **Stock = MB52**, replaced by the PPC `Count` sheet ONLY (newest date column with a number; a 0 there is a real 0), rolled forward
@@ -77,16 +77,21 @@ the other output, say why and ask. Shared logic (one source, check both when cha
   row). 21-Nov: FLAT invoice 81117080 (5,400 x 312 + 5,400 x 333) -> FLAT only (312 KIBING 51,219; 333 SB Back 51,981 / Subanci Back 42,700).
 - **BASE DATE = MB52 file date** (= the PPC file save date when MB52 comes from PPC) when older than today (`base_d0()`): everything is calculated from it, a count dated on / after it is
   taken as on it; an old MB52 = today's stock (no roll-forward). File names keep the run date. Console 'BASE DATE ...'.
-- **OEM** (Settings OEM = Yes): OEM plan and **JW stock at the OEM are in NO calculation** ("ignore stock at OEM only"; do NOT remove /
-  zero OEM data or change OEM target / plan logic). JW stays visible as data (Action List 'to OEM Stock', Stock Data, No Demand JW,
-  Movement Log). Code: the OEM step in `build_new_mrp` subtracts `st_jw` from `b['stock']` once and sets `b['jw_out']=True`; code
-  after it must not subtract again; code BEFORE it uses `own_stock(b)`. Supplier 'Make' stock must not read JW (RM Status col L).
-  Action List 'Inv. Days at line daily target_with OEM' = (own stock + in transit) / target with OEM.
-  **Who is OEM = `oem_names()` / `is_oem_cust()` (src/11, ONE rule, user 28-Nov-2026 "8_Review mentions OEM plan customers - I had a rule to
-  ignore OEM")**: Settings OEM = Yes + EVERY customer with modules on the PPC 'OEM Plan' sheet (`OEM_PLAN_CUST`, filled by `ppc_plan_sheet`;
-  e.g. Banita, Desri, Rowdy Creek on Imperial Star / Arizona were in demand before = 38% of the plan) + the MIS customer each links to
-  (LINKS, e.g. Desri -> Banita (Encap); name match also takes 'Banita (Encap)_IM'). Kept IN: a customer also on 'WSA Plan' (NOTE) and a MIS
-  customer that a non-OEM plan customer links to. Used by the OEM step of `build_new_mrp` (-> ALERT Plan lines `OEM_IS`, 2_WSA) and `_plan_without_oem`.
+- **OEM counts** (user 1-Dec-2026 "dont ignore OEM production plan" + "count JW stock too"; replaces the 28-Nov-2026 'OEM in NO calculation' rule):
+  the OEM lines of the plan sheet (Imperial, Runergy-1, Runergy-2) are demand like USA Lines 1-4, and the **JW stock at the OEM** (MIS
+  'RM Status for OEM JW' col L) is in `b['stock']` (= 'Estimated stock today' everywhere, 2_WSA Balance). No OEM step, no `oem_names` / `jw_out`
+  / `WSA_OEM_IN_BALANCE` any more (deleted). Why: OEM is now by LINE, and Banita / Rowdy Creek / Pepper / Lucky 7 run on both USA and OEM lines -
+  the old by-customer rule dropped their USA-line plan too. A NEGATIVE JW total of a code = 0 + WARNING (not stock; RTV -437.4 on 1-Dec-2026).
+  Supplier rows never hold JW: the supplier split uses `plant_stock(b)` (= stock - JW). Action List only (presentation): 'Stock' = stock incl. JW
+  (formula = Stock Data 'Stock' + 'to OEM'), 'to OEM Stock' = the JW part; with-OEM columns = all lines + Stock; without-OEM columns = USA Lines
+  1-4 (`NO_OEM_LINES`) + Stock - to OEM Stock. Settings CUSTOMER DAILY TARGET 'OEM' column = Action List with / without OEM target only.
+  **Line BOM variant** (checker 1-Dec-2026): MIS runs 'Imperial Star' with '500 TC G2G_G12R_USA_35HS_IM' (JB 167, not 072); a plan customer on a
+  line where MIS uses a variant of its linked BOM (same MIS customer + BOM name + a suffix) gets that BOM for that line only (`line_variant`,
+  customer name unchanged = ALLOWED VENDORS still apply). MIS-only requirement rows count only on lines the PPC plan does not have (no double Imperial).
+- **Arizona ignored** (user 1-Dec-2026 "ignore Arizona plant"; replaced the same day's 'Arizona = own plant' + 1_MRP '26 Arizona' sheet, deleted -
+  do not rebuild): `is_az_line(ln)` (= `_line_key` 'Arizona'). PPC Arizona-1 / -2 rows are dropped in `ppc_plan_sheet` (not in any plan, model, link,
+  target, 2_WSA, ALERT); MIS Total Plan Req 'Arizona' rows fail `plan_line_ok` (not in the MIS plan, Check compare, MIS-only requirement or link votes
+  through `tp_ok`). MIS RM Status 'USA ARIZONA' stock is not read (USA stock = MB52 plant 1602 + JW only).
 - **Substitutes = SEPARATE materials on EVERY sheet** (user 25-Nov-2026: "Show material and its substitutions, e.g. EPE 480 and EPE 420,
   SEPARATELY on every sheet and dashboard: each with its own stock, plan, in transit and arrivals ... when calculating inv days show when and
   what quantity is covered by which material and its substitution code"). A Settings SUBSTITUTES code that is itself an MRP material (own
@@ -151,7 +156,7 @@ the other output, say why and ask. Shared logic (one source, check both when cha
   not changed). 3_Inbound 'PPC In Transit': 'Counted on' = arrival date, 'Shown on' + '- not counted in cover / stock-zero: no customer demand yet'.
   Supplier row of a dead-supply material (Action List, e.g. 312 - KIBING) = pooled projection minus `dead_cum` (= ALERT). 3_Inbound 'Shown on' of a
   material on 2+ sheets = the sheet `_wsa_shared` puts the line on (`WSA_PUT`, passed to step 2 by env UPD_WSA_PUT). Check 'MIS plan vs WSA
-  sheet demand': MIS side via `_plan_without_oem` (OEM out both sides). WSA Balance C / Plant Days R / Plant + Port Days S stay pooled (planner's formulas; not asked).
+  sheet demand': both sides every line (OEM included). WSA Balance C / Plant Days R / Plant + Port Days S stay pooled (planner's formulas; not asked).
 - **Tapes: YOUR BOM CODE = THE MATERIAL** (`prepare_mis` `CODE_SWAP`): MIS tape code not in your PPC BOM while the BOM lists ONE other
   roll length of the same tape -> planned under the BOM code (RMTTT00000010 -> 018 x0.5, RMTAP00000025 -> 018 x2.5); MIS plan, In
   Transit and checks converted; the planner's typed WSA rows are already in the BOM code's unit (not converted). Item name = the MIS Common Name
@@ -164,7 +169,7 @@ the other output, say why and ask. Shared logic (one source, check both when cha
 
 ### Usage/Day and day thresholds
 - **Usage/Day** (`x['pl_need']`) = average plan per production day (plan > 0) over the material's TRANSIT LEAD TIME (`usage_day(P, lt_of(b))`);
-  OEM plan out, each substitute code on its own. 'Inv. Days' = stock / Usage/Day; 'Inv. Days incl. in transit' = (own stock + in transit) / Usage/Day
+  every line incl. OEM, each substitute code on its own. 'Inv. Days' = stock / Usage/Day; 'Inv. Days incl. in transit' = (own stock + in transit) / Usage/Day
   (`x['pl_days']`). Names are used everywhere. The 16-week HORIZON of 'below 21 days within 16 weeks' stays.
 - **Every day threshold = the material's TRANSIT LEAD TIME** (`tgt_days(lt)` = `lt_used`): target days `b['td']`, ALERT 'under N days'
   / 'Below lead time from' (class labels UNDER LEAD TIME / UNDER LEAD TIME LATER), reorder = Usage/Day x (lt + lt), look-ahead, daily

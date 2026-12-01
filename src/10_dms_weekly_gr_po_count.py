@@ -580,7 +580,7 @@ def make_stock_data_xlsx(DS, A, path):
     ws['A1']='Stock Data - every line behind the stock of each material'; ws['A1'].font=Font(name=AR,size=14,bold=True,color=NAVY)
     ws['A2']=("Type Stock = MIS MB52 Total Stock (plant + warehouse, blocked stock is not in it) - a counted material uses the PPC Count sheet, rolled forward to today when the count is older (usage / receipts lines below). "
               "Type to OEM = MIS RM Status for OEM JW, column 'JW WSA to OEM'. Qty (MRP unit) = Qty x Factor (alternate tape roll lengths converted to the material's roll). "
-              "MRP Daily (stock today) = the Type Stock lines of the material; the Type to OEM lines are shown for information only - the JW stock at the OEM is in no calculation.")
+              "MRP Daily (stock today) = the Type Stock lines of the material; the Type to OEM lines are shown for information only - the JW stock at the OEM is counted in the stock (user 1-Dec-2026).")
     ws['A2'].font=Font(name=AR,size=9,italic=True); ws.merge_cells('A2:M2'); ws['A2'].alignment=Alignment(wrap_text=True,vertical='top'); ws.row_dimensions[2].height=40
     H=['Component','Material','Type','Source','Source code','Batch','Storage location','Location','Qty (source unit)','Source UOM','Factor','Qty (MRP unit)','MRP UOM']
     for j,h in enumerate(H,1):
@@ -1041,12 +1041,11 @@ def read_count_history(mrp_path, alias=None, fac=None):
 
 def count_dead_sup(b, rules):
     """is_dead(supplier name) of a material BEFORE the projection: a supplier no customer with demand may use (Settings ALLOWED VENDORS) =
-       the `vendor_pools` 'dead' rule (every customer with demand is tied to a vendor and the plan is fully split by customer; OEM out).
+       the `vendor_pools` 'dead' rule (every customer with demand is tied to a vendor and the plan is fully split by customer; every line incl. OEM).
        None = every supplier is usable. Used by the count roll-forward (user 28-Nov-2026: usage since the count is not taken from it)."""
-    m=b['mat']; ns=oem_names(); P=_plan_without_oem(b); nd=len(P); tied=set(); dsum=[0.0]*nd
+    m=b['mat']; P=list(b.get('plan') or []); nd=len(P); tied=set(); dsum=[0.0]*nd
     for k_,v_ in (b.get('cust_line') or {}).items():
         cu=' '.join(str(k_[0] if isinstance(k_,tuple) else k_ or '').split())
-        if ns and is_oem_cust(cu,ns): continue
         for k in range(min(nd,len(v_))): dsum[k]+=float(v_[k] or 0.0)
         if not any(float(x or 0)>1e-9 for x in v_): continue
         vs=rules.get((_norm(cu),m)) or []
@@ -1067,7 +1066,7 @@ def apply_count_by_supplier(blocks, alias=None):
         cnt_=(COUNTED_RM.get(b['mat']) or {}).get('by_sup') or {}
         if not b.get('sup') or not cnt_: continue
         tot_=sum(float(q_[1] or 0) for q_ in cnt_.values())
-        own_=float(b['st_main']) if b.get('st_main') is not None else float(b['stock'])-(0.0 if b.get('jw_out') else float(b.get('st_jw') or 0))
+        own_=float(b['st_main']) if b.get('st_main') is not None else plant_stock(b)
         e_=STOCK_EST.get(b['mat']) or {}
         rs_={k_:v_ for k_,v_ in (e_.get('rec_sup') or {}).items() if v_} if e_.get('est') is not None and e_.get('days') else {}   # receipts in the roll-forward
         left_=max(0.0,own_-sum(rs_.values()))                            # count - usage (plant stock only, JW at the OEM is not in the count);
@@ -1105,23 +1104,10 @@ def apply_count_by_supplier(blocks, alias=None):
         n_+=1
     return n_
 
-def _plan_without_oem(b):
-    """Daily plan of a material WITHOUT the OEM customers (`oem_names`: Settings OEM = Yes + PPC 'OEM Plan'): the OEM builds from its own
-       JW stock, so its plan does not use plant stock. Used by the count roll-forward, which runs before the OEM step of build_new_mrp."""
-    P=list(b.get('plan') or [])
-    if b.get('plan_oem') is not None: return P                     # OEM step already done: plan has no OEM
-    ns_=oem_names()
-    if not ns_: return P
-    cl_=b.get('cust_line') or b.get('cust_plan') or {}                  # MIS plan blocks (Check sheet): by MIS customer
-    ok_=[k_ for k_ in cl_ if is_oem_cust(k_[0] if isinstance(k_,tuple) else k_,ns_)]
-    for k_ in ok_:
-        v_=cl_[k_]; P=[max(0.0,p_-(v_[k] if k<len(v_) else 0.0)) for k,p_ in enumerate(P)]
-    return P
-
 def estimate_counted_stock(blocks, mis_path, d0):
     """A physical count from an earlier day is rolled forward to today:
        estimated stock = count - usage per day x days since the count + goods received (PPC GRN) after the count date.
-       Usage per day = average Production Plan demand of the next 7 days, OEM plan left out. Fills STOCK_EST for the Stock Check sheet."""
+       Usage per day = average Production Plan demand of the next 7 days (every line, OEM included). Fills STOCK_EST for the Stock Check sheet."""
     STOCK_EST.clear()
     pc=read_phys_counts(SETTINGS_SRC[0]) if SETTINGS_SRC and SETTINGS_SRC[0] else {}
     mis_d=file_data_date(USER_MB52[0]) if USER_MB52[0] else file_data_date(mis_path)        # stock date: your MB52 file (else the MIS file)
@@ -1145,7 +1131,7 @@ def estimate_counted_stock(blocks, mis_path, d0):
         e=dict(sap=(sum(sv_) if sv_ else None),count=cnt,date=date,days=None,use_day=None,use=0.0,rec=0.0,est=None,src='SAP (MB52) - not counted' if cnt is None else 'Physical count')
         if cnt is not None and date is not None:
             days=max(0,(d0-pd.Timestamp(date).normalize()).days)
-            P=_plan_without_oem(b); ud=(sum(P[:7])/min(7,len(P))) if P else 0.0
+            P=list(b.get('plan') or []); ud=(sum(P[:7])/min(7,len(P))) if P else 0.0
             rc=sum(gr_between(c_,pd.Timestamp(date).normalize(),d0) for c_ in [m]+alts_)   # GR after the count day (GR. Date, Excel number read as a date - was Final AtA)
             rs_={}                                                # the same receipts by their supplier (apply_count_by_supplier: a receipt goes to its own supplier)
             for c_ in [m]+alts_:
@@ -1160,7 +1146,7 @@ def estimate_counted_stock(blocks, mis_path, d0):
             else: e.update(est=cnt,src='Physical count today')
         if cnt is None and mis_age>=1 and not b.get('count_stock'):   # SAP stock from an old MIS file: roll forward like a count
             own=float(b['stock'])-float(b.get('st_jw') or 0)
-            P=_plan_without_oem(b); ud=(sum(P[:7])/min(7,len(P))) if P else 0.0
+            P=list(b.get('plan') or []); ud=(sum(P[:7])/min(7,len(P))) if P else 0.0
             if own>0 and ud>0:
                 est=max(0.0,own-ud*mis_age); delta=est-own
                 b['stock']=float(b['stock'])+delta

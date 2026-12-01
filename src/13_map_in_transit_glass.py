@@ -316,7 +316,7 @@ def _ppc_arrivals_safe(DS, dates):
         stop_run(f'placing the MIS In Transit arrivals on the WSA sheets (script line {tb_.lineno}, {tb_.name})',ex_,file=it_src(),sheet='In Transit')
 
 def align_capture(DS, pp_rows, dates):
-    """After the OEM step of build_new_mrp: per material its non-OEM plan, OEM plan, own stock and per (MIS customer, line) use;
+    """Per material its plan (every line, OEM included), stock (JW at the OEM included) and per (MIS customer, line) use;
        the module plan (and MW) per (MIS customer, line)."""
     n_=len(dates); mods={}
     for x in pp_rows or []:
@@ -328,21 +328,19 @@ def align_capture(DS, pp_rows, dates):
         for i,v in enumerate((x.get('mw') or [])[:n_]): a['mw'][i]+=float(v or 0)
     bl={}
     for b in DS['blocks']:
-        cl={}; oem=set(); disp={}
-        for src,is_oem in ((b.get('cust_line') or {},False),(b.get('cust_line_oem') or {},True)):
-            for k,v in src.items():
-                cu,ln=(k if isinstance(k,tuple) else (k,None))
-                key=(_norm(cu),' '.join(str(ln or '').split()))
-                disp.setdefault(key,(' '.join(str(cu or '').split()),' '.join(str(ln or '').split())))
-                a=cl.setdefault(key,[0.0]*n_)
-                for i,q in enumerate(list(v)[:n_]): a[i]+=float(q or 0)
-                if is_oem: oem.add(key)
+        cl={}; disp={}
+        for k,v in (b.get('cust_line') or {}).items():
+            cu,ln=(k if isinstance(k,tuple) else (k,None))
+            key=(_norm(cu),' '.join(str(ln or '').split()))
+            disp.setdefault(key,(' '.join(str(cu or '').split()),' '.join(str(ln or '').split())))
+            a=cl.setdefault(key,[0.0]*n_)
+            for i,q in enumerate(list(v)[:n_]): a[i]+=float(q or 0)
         sup=[]                                      # stock by supplier = the 1_MRP supplier rows: MB52 batches, or the count by supplier
         for sp in b.get('sup') or []:
             nm=str(sp.get('name') or ''); st=float(sp.get('stock') or 0.0)
             sup.append((nm,st))                     # counted: already the count by supplier, rolled forward (apply_count_by_supplier)
-        bl[b['mat']]=dict(plan=list(b.get('plan') or [0.0]*n_),plan_oem=list(b.get('plan_oem') or [0.0]*n_),cl=cl,oem=oem,disp=disp,
-                          basis=str(b.get('plan_basis') or ''),stock=float(b.get('stock') or 0),jw=float(b.get('st_jw') or 0) if b.get('jw_out') else 0.0,
+        bl[b['mat']]=dict(plan=list(b.get('plan') or [0.0]*n_),cl=cl,disp=disp,
+                          basis=str(b.get('plan_basis') or ''),stock=float(b.get('stock') or 0),
                           uom=b.get('uom'),common=b.get('common'),desc=b.get('desc'),sup=sup)
     return dict(dates=[pd.Timestamp(d).normalize() for d in dates],blocks=bl,mods=mods,alias=dict(DS.get('alias') or {}),ppc=_ppc_arrivals_safe(DS,dates))
 

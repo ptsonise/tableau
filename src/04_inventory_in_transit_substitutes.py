@@ -159,11 +159,11 @@ def make_intransit_xlsx(IT, path, cache=None, compact=False):
     set_print(wb.active,'Supply'); wb.save(path)
     return len({x['name'] for x in IT['rows'] if any(x['w'])})
 
-def own_stock(b):
-    """Stock of the material without the JW stock at the OEM (user rule: JW at the OEM is in no calculation).
-       After the OEM step b['stock'] is already own stock (jw_out); counted packaging (count_stock) never had JW."""
+def plant_stock(b):
+    """Stock at the plant = b['stock'] without the JW stock at the OEM. Only for the split by supplier (JW never goes into a supplier
+       row); every calculation uses b['stock'] WITH the JW (user 1-Dec-2026: OEM plan and JW counted). Counted packaging never had JW."""
     s_=float(b.get('stock') or 0.0)
-    return s_ if (b.get('jw_out') or b.get('count_stock')) else s_-float(b.get('st_jw') or 0.0)
+    return s_ if b.get('count_stock') else s_-float(b.get('st_jw') or 0.0)
 
 def multi_sup(b):
     """Supplier detail is shown only when two or more suppliers have stock, in transit or plan for the material."""
@@ -250,11 +250,6 @@ def read_mis_extra(mis_path, plant):
         if c.upper().startswith('JW') or c=='Total': continue
         if r[0] and str(r[0]).strip() not in ('-',''): X['makes'].setdefault(c,[]).append(str(r[0]).strip().title())
         if len(r)>16 and r[16]: X['replace'].setdefault(c,set()).add(str(r[16]).strip()); X['replace'].setdefault(str(r[16]).strip(),set()).add(c)
-        st={}
-        for j,lab in ((9,'USA Arizona'),):
-            if len(r)>j and isinstance(r[j],(int,float)) and r[j]>0: st[lab]=st.get(lab,0)+r[j]
-        if st:
-            for k,v in st.items(): X['sites'].setdefault(c,{})[k]=X['sites'].get(c,{}).get(k,0)+v
     for r in rs[1:]:                     # job-work stock sits on the JW code
         if r and len(r)>11 and r[1] and str(r[1]).startswith('JW') and isinstance(r[11],(int,float)) and r[11]>0:
             X['sites'].setdefault(str(r[1])[2:].strip(),{})['JW (OEM)']=r[11]

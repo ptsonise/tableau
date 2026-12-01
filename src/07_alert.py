@@ -285,17 +285,16 @@ def _subset_match(groups, target, tol):
 def alert_lines(rows, A, d0, nd):
     """The lines behind each ALERT row's daily Plan (P) and Arrivals (Tp), for the 'ALERT Plan lines' / 'ALERT Arrival lines' sheets
        (user, Nov 2026: "I want to see formulas in ALERT (formulas): Plan (demand), Arrivals (in transit)"):
-       plan line = customer x production line x day: modules x qty per module (your BOM / MIS BOM; MIS requirement = quantity), OEM out;
+       plan line = customer x production line x day: modules x qty per module (your BOM / MIS BOM; MIS requirement = quantity), every line (OEM included);
        arrival line = one PPC In_Transit shipment (traced code, alias factor), counted on max(arrival, today); + MIS Adhoc / substitute
        receipts per day. Back glass 333 per WSA sheet: the customers / POs whose sum
        is the sheet's Demand / column T. Every row is checked: the lines must add up to P / Tp day by day; when they do not, the row
        gets one line per day with the projection value (r['pl_ok'] / r['al_ok'] = False, console NOTE)."""
-    byb={x['b']['mat']:x['b'] for x in A}; oem=OEM_IS[0] or (lambda cu: False)
+    byb={x['b']['mat']:x['b'] for x in A}
     tol=lambda v: max(0.01,abs(v)*1e-6)
     def plines(c,fac):
         out=[]
         for pl in (byb.get(c) or {}).get('plan_lines') or []:
-            if oem(pl['cu']): continue
             for k in range(min(nd,len(pl['mods']))):
                 if pl['mods'][k]: out.append(dict(code=c,k=k,cu=pl['cu'],ln=pl['ln'],src=pl['src'],mods=float(pl['mods'][k]),rate=float(pl['rate']),f=fac))
         return out
@@ -376,9 +375,9 @@ def stock_src(b):
        ALERT (user, Nov 2026: "Estimated stock today in ALERT = same calc logic as Stock Check, then SAP stock (MB52), Physical count").
        sap = MB52 stock (Unrestricted + QI; not counted and no MB52 line: the stock the MRP uses) · cnt = PPC physical count as counted
        (None = not counted) · est = count rolled forward to today (Stock Check rule), else the stock the MRP uses (= SAP) · own = the
-       stock every shortage date uses (JW at the OEM out). est = own for every material (same number on every sheet)."""
+       stock every shortage date uses (JW at the OEM included). est = own for every material (same number on every sheet)."""
     m=b['mat']; e=STOCK_EST.get(m) or {}
-    own=float(b['stock'])-(0.0 if b.get('jw_out') else float(b.get('st_jw') or 0))
+    own=float(b['stock'])                                              # JW at the OEM included (user 1-Dec-2026)
     sap=e.get('sap'); cnt=e.get('count')
     if not isinstance(sap,(int,float)): sap=(own if cnt is None else None)
     est=float(e['est']) if e.get('est') is not None else own
@@ -643,7 +642,7 @@ def _ins_cols(ws, at, n):
         ws.merge_cells(start_row=r1,start_column=c1+(n if c1>=at else 0),end_row=r2,end_column=c2+(n if c2>=at else 0))
 ALERT_POS=[]     # sheet row of each ALERT row (supplier sub-rows sit between them) - ALERT (formulas) compares with that row
 ALERT_HR=2       # ALERT sheet: row 1 group band, row 2 header, data from row 3 (user 27-Nov-2026: no summary boxes / cards / note)
-ALERT_FX="ALERT (formulas)"; ALERT_CALC="ALERT Calc"; ALERT_PL="ALERT Plan lines"; ALERT_AL="ALERT Arrival lines"; OEM_IS=[None]
+ALERT_FX="ALERT (formulas)"; ALERT_CALC="ALERT Calc"; ALERT_PL="ALERT Plan lines"; ALERT_AL="ALERT Arrival lines"
 def write_alert_formulas(wb, rows, d0):
     """'ALERT (formulas)' + 'ALERT Calc' (user, Nov 2026: "New Alert sheet, I want a new same sheet with excel formulas so that I can
        check your work"): the SAME rows and columns as the ALERT, but every calculated column is an Excel formula. Inputs (yellow) =
@@ -695,7 +694,7 @@ def write_alert_formulas(wb, rows, d0):
             arow.append(([i+1,r['code'],l_['code'],l_['sup'],(int(l_['po']) if str(l_['po']).isdigit() else (l_['po'] or None)),l_['bl'] or None,l_['raw'].to_pydatetime(),f"=MAX(G{n_},'{ALERT_CALC}'!$F$3)",l_['qty'],l_['f'],f'=I{n_}*J{n_}',l_['src']],
                          [None,None,None,None,None,None,'dd-mmm-yy','dd-mmm-yy','#,##0.##','0.####','#,##0.##',None],{7,9,10}))
     PL_last=_lines_sheet(pls_,"ALERT Plan lines - the plan behind 'Plan (demand)' on ALERT Calc",
-        f"One row per ALERT row (Sr.) x material x day x customer x production line, from the module plan (PPC Plan + Revised Plan; OEM customers left out). "
+        f"One row per ALERT row (Sr.) x material x day x customer x production line, from the module plan (PPC WSA_Arizona_OEM Prod Plan, every line incl. OEM). "
         f"Demand = Modules x Qty per module x Factor (Excel formula). Qty per module = your PPC BOM, else the MIS Standard BOM (column G says which); 'MIS requirement' lines = "
         f"MIS quantity (Modules = quantity, Qty per module = 1). Factor = unit of the ALERT row (substitute group: member -> main material). Yellow = input. "
         f"ALERT Calc Plan = SUMIFS(Demand, Sr., Date).",
@@ -711,7 +710,7 @@ def write_alert_formulas(wb, rows, d0):
     ALK=f"'{ALERT_AL}'!$A$5:$A${AL_last}"; ALD=f"'{ALERT_AL}'!$H$5:$H${AL_last}"; ALQ=f"'{ALERT_AL}'!$K$5:$K${AL_last}"
     # ---------------- ALERT Calc ----------------
     cs['A1']='ALERT Calc - the daily projection behind the ALERT (Excel formulas)'; cs['A1'].font=F(size=16,bold=True,color=NAVY)
-    cs['A2']=(f"Per ALERT row: Plan = SUMIFS of '{ALERT_PL}' (modules x qty per module per customer / line / day, OEM left out; substitute members on their own rows; "
+    cs['A2']=(f"Per ALERT row: Plan = SUMIFS of '{ALERT_PL}' (modules x qty per module per customer / line / day, every line incl. OEM; substitute members on their own rows; "
               f"back glass 333 = the customers of the WSA sheet) and Arrivals = SUMIFS of '{ALERT_AL}' (PPC In_Transit shipments counted on max(arrival, today); 333 = the POs of the sheet). "
               f"Projected stock = previous day + arrivals - plan, never below 0 (day 1: Estimated stock today on '{ALERT_FX}'). Stock zero = 1 when previous stock + arrivals - plan < 0 (lost demand is not owed). "
               f"Below {TG} = 1 when projected stock / Usage/Day < {TG} (first {HZW()} = day number < {HZ}).")
@@ -824,7 +823,7 @@ def write_alert_formulas(wb, rows, d0):
     fx.cell(tr_,1,'Rows checked').font=F(size=10,bold=True,color=NAVY); fx.cell(tr_,4,f'=COUNTA(Y3:Y{last})').font=F(size=10,bold=True,color=NAVY)
     fx.cell(tr_+1,1,'OK (same as ALERT)').font=F(size=10,bold=True,color='1E8449'); fx.cell(tr_+1,4,f'=COUNTIF(Y3:Y{last},"OK")').font=F(size=10,bold=True,color='1E8449')
     fx.cell(tr_+2,1,'DIFF').font=F(size=10,bold=True,color='C0392B'); fx.cell(tr_+2,4,f'=COUNTIF(Y3:Y{last},"DIFF")').font=F(size=10,bold=True,color='C0392B')
-    nt=fx.cell(tr_+4,1,(f"Yellow = input (Estimated stock today = PPC count rolled forward, else SAP (MB52), JW at the OEM left out - see Stock Check / Stock Data; On hold = MIS MB52 blocked + QI; "
+    nt=fx.cell(tr_+4,1,(f"Yellow = input (Estimated stock today = PPC count rolled forward, else SAP (MB52), + JW at the OEM - see Stock Check / Stock Data; On hold = MIS MB52 blocked + QI; "
                         f"Transit lead time = Settings; Overdue = PPC arrival date passed). In transit = SUMIFS of '{ALERT_AL}' up to the plan end; plan + arrivals per day on '{ALERT_CALC}' = SUMIFS of '{ALERT_PL}' / '{ALERT_AL}'. "
                         f"White = Excel formula. Usage/Day = average plan per production day (plan > 0) in the over the transit lead time. Inv. Days = stock / need. "
                         f"Reorder level = need × transit lead time + safety stock (service level of the ABC x XYZ class, Settings SAFETY STOCK; `ss_rop`). Stock-zero day = projected stock < 0; inside the transit lead time = day number < transit lead time. "

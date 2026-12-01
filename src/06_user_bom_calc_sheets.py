@@ -200,11 +200,14 @@ def bom_usage(mat, cs, pp_row):
 def rm_plan_from_mis(DS, mis_path, modplan, lineplan=None):
     """Raw-material plan. RM USAGE ALWAYS COMES FROM MIS (your BOM is used for CS / PM only):
          plan = MIS usage per module (Total Plan Req: requirement / modules, all dates) x YOUR modules (Production Plan, via modplan).
-       Only for MIS customers of a BOM Name that your Production Plan does not have is the MIS requirement (Total Plan Req) used as it is.
+       Only for MIS customers of a BOM Name that your Production Plan does not have is the MIS requirement (Total Plan Req) used as it is -
+       and only on lines your Production Plan does not have (user 1-Dec-2026, checker: MIS 'Imperial Star' Banita (Encap)_IM came on top of
+       the PPC 'Imperial' plan = Imperial counted twice). A line in your plan = your plan only (`_line_key`).
        Returns new blocks (copies of DS['blocks'] with plan, cust_plan, cust_line, plan_all and plan_basis set)."""
     import copy
     dates=DS['dates']; nd=len(dates); idx={pd.Timestamp(d).normalize():k for k,d in enumerate(dates)}
     wb=wb_ro(mis_path); req={}; rate_t={}; seen_=set(); reql={}; lineplan=lineplan or {}
+    pp_lines={_line_key(ln) for cs_ in lineplan.values() for ls_ in cs_.values() for ln in ls_}   # lines of YOUR plan
     swp_={o_:(n_,(DS.get('alias_factor') or {}).get(o_,1.0)) for n_,o_ in CODE_SWAP.items()}   # MIS code -> your BOM code (x roll-length factor)
     for r in wb['Total Plan Req'].iter_rows(min_row=2,values_only=True):
         if not tp_ok(r,DS['plant']) or not isinstance(r[0],(dt.datetime,dt.date)) or not isinstance(r[14],(int,float)): continue
@@ -254,10 +257,13 @@ def rm_plan_from_mis(DS, mis_path, modplan, lineplan=None):
             # MIS customers of this BOM Name that your Production Plan does not have: MIS requirement as it is
             for cu,v in ((req.get(c) or {}).get(bn) or {}).items():
                 if _norm(cu) in covered or not any(v): continue
+                lns_={ln:lv for ln,lv in (reql.get((c,bn,cu)) or {None:v}).items() if ln is None or _line_key(ln) not in pp_lines}
+                if not any(any(lv) for lv in lns_.values()): continue
                 if bn not in used_mis: used_mis.append(bn)
                 arr=cust.setdefault(cu,[0.0]*nd)
-                for k in range(nd): plan[k]+=v[k]; arr[k]+=v[k]
-                for ln,lv in (reql.get((c,bn,cu)) or {None:v}).items(): addl(cu,ln,lv); pls.append(dict(cu=cu,ln=ln,bn=bn,rate=1.0,mods=list(lv),src=f'MIS requirement {bn} (quantity, not modules)'))
+                for ln,lv in lns_.items():
+                    for k in range(nd): plan[k]+=lv[k]; arr[k]+=lv[k]
+                    addl(cu,ln,lv); pls.append(dict(cu=cu,ln=ln,bn=bn,rate=1.0,mods=list(lv),src=f'MIS requirement {bn} (quantity, not modules)'))
         b['plan']=plan; b['cust_plan']=dict(sorted({k:v for k,v in cust.items() if any(v)}.items(),key=lambda kv:-sum(kv[1])))
         b['cust_line']=dict(sorted({k:v for k,v in cl.items() if any(v)}.items(),key=lambda kv:(-sum(cust.get(kv[0][0],[0])),kv[0][0],str(kv[0][1]))))
         b['plan_all']={pd.Timestamp(dates[k]).normalize():plan[k] for k in range(nd) if plan[k]}
@@ -300,7 +306,7 @@ def bom_rate_checks(mis_path, bom, DS_rm, TD=None):
         conv=q
         if mr and abs(conv/mr-1)>0.05:
             ratio=conv/mr; P=[x*ratio for x in b['plan']]; T=[a+x for a,x in zip(b['transit'],b['adhoc'])]
-            cv0=cover_days(own_stock(b),b['plan'],T,b.get('openpo') or [0.0]*len(P))[1]; cv1=cover_days(own_stock(b),P,T,b.get('openpo') or [0.0]*len(P))[1]
+            cv0=cover_days(float(b['stock']),b['plan'],T,b.get('openpo') or [0.0]*len(P))[1]; cv1=cover_days(float(b['stock']),P,T,b.get('openpo') or [0.0]*len(P))[1]
             I.append(dict(area='Plan',check='Usage per module: MIS BOM vs your BOM',sev='High' if (cv1<tgt_days(b.get('lt_used'))<=cv0 or (cv1<tgt_days(b.get('lt_used')) and cv1<cv0)) else 'Medium',
                           material=b['common'],code=c,a_lab=f'MIS per module ({mu})',a=round(mr,6),b_lab=f'Your BOM per module ({mu})',b=round(conv,6),diff=round(conv-mr,6),
                           detail=(f"{bn}: your BOM {q:.4g} {u}"+(f" ({cu_})" if cu_ else '')+
@@ -314,6 +320,9 @@ def bom_rate_checks(mis_path, bom, DS_rm, TD=None):
 
 BOM_SRC_NAME=[None]
 
+def is_az_line(ln):
+    """Arizona-1 / Arizona-2 (PPC) / 'Arizona' (MIS): a line of the Arizona plant = IGNORED, in no calculation or output (user 1-Dec-2026)."""
+    return _line_key(ln)=='Arizona'
 def _line_key(x):
     """Common production-line key for your Production Plan and MIS: 'USA Line 3' / 'L3' -> 'L3'; Imperial*, Runergy*, Arizona* -> name."""
     t=' '.join(str(x or '').split()).lower()
@@ -451,7 +460,7 @@ def make_no_demand_xlsx(DS, mis_path, bom, modplan, BW, path):
     wb=Workbook(); ws=wb.active; ws.title='No Demand'
     ws['A1']='Materials with no demand plan - stock or supply but nothing planned to use it'; ws['A1'].font=Font(name=AR,size=14,bold=True,color=NAVY)
     ws['A2']=(f'Horizon {d0:%d-%b-%Y} to {dN:%d-%b-%Y}. Demand = MIS plan (Total Plan Req) or your BOM for a planned model (your Production Plan). '
-              'Stock = MB52 (or the PPC Count when counted); JW = RM Status for OEM JW (shown only, in no calculation); CS / PM stock = PPC Count. Use it to stop new orders, re-use or return slow stock.')
+              'Stock = MB52 (or the PPC Count when counted); JW = RM Status for OEM JW (counted in the stock); CS / PM stock = PPC Count. Use it to stop new orders, re-use or return slow stock.')
     ws['A2'].font=Font(name=AR,size=9,italic=True); ws.merge_cells('A2:J2'); ws['A2'].alignment=Alignment(wrap_text=True); ws.row_dimensions[2].height=28
     H=['Group','Type','Material','Code','UOM','Stock','JW at OEM','In transit (PPC)','Open PO (WSA)','Why no demand']
     for j,h in enumerate(H,1):

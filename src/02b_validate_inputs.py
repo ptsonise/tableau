@@ -22,12 +22,7 @@ INPUT_SPEC=[
  dict(file='PPC',sheet=('BOM',),use='calc',need=True,row='FG Material',orphan='Material',
       cols=('FG Material','Material','Qty per Module','UoM','Customers'),
       key=('Material','Qty per Module'),num=('Qty per Module',),dup=('FG Material','Line #','Material','Customers','Supplier Code')),
- dict(file='PPC',sheet=('WSA Plan','Plan'),use='calc',need=False,row='Date',
-      cols=('Date','Customer','USA Line 1','USA Line 2','USA Line 3','USA Line 4'),
-      key=('Customer',),num=('USA Line 1','USA Line 2','USA Line 3','USA Line 4'),date_req=('Date',),dup=('Date','Customer')),
- dict(file='PPC',sheet=('Revised Plan',),use='calc',need=False,cols=()),
- dict(file='PPC',sheet=('OEM Plan',),use='info',need=False,row='Date',cols=('Date','Production Line','Customer','Qty'),
-      num=('Qty',),date_req=('Date',)),
+ dict(file='PPC',sheet=('WSA_Arizona_OEM Prod Plan',),use='calc',need=True,cols=()),   # THE module plan (user 1-Dec-2026: WSA + OEM lines count, Arizona ignored)
  dict(file='MIS',sheet=('In Transit',),use='calc',need=False,row='Description',
       cols=('Supplier Name','Description','Final Pending Qty','Final AtA','Final RM Code','ETD','ETA as Per Booking|Revised ETA Port','HBLNo.|MBL','Invoice Number','PO'),
       warn_cols=('ETD','ETA as Per Booking|Revised ETA Port','HBLNo.|MBL','Invoice Number','PO'),
@@ -49,6 +44,7 @@ INPUT_SPEC=[
  dict(file='PPC',sheet=('Pending GR',),use='info',need=False,row='PO.No',
       cols=('Date Pending GR','PO.No','Supplier Name','Invoice No','Invoice Qty'),num=('Invoice Qty',),date=('Date Pending GR',)),
  dict(file='MRP',sheet=('Settings',),use='calc',need=True,settings=True,cols=()),
+ dict(file='MRP',sheet=('Index',),use='calc',need=False,cols=('Customer','Module Model')),    # plan customer -> Module Model -> PPC BOM rows (`index_models`, 1-Dec-2026)
  dict(file='MIS',sheet=('MB52',),use='calc',need=True,row='Material',
       cols=('Plant','Material','Unrestricted','Quality Inspection','Total Stock','Final Material Code'),
       pos={'Plant':0,'Material':2,'Unrestricted':6,'Quality Inspection':12,'Plant Master.Plant Name':13,'Total Stock':14,'Final Material Code':15},

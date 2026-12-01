@@ -837,7 +837,7 @@ UP_HEADS=('Usage/Day window (transit lead time)','Production days in window (pla
           'Modules × usage per module (by customer)','Plan need in window (module plan × usage per module)')
 def usage_by_customer(r):
     """The module plan behind an ALERT row's Usage/Day (user 1-Dec-2026 "I dont see module plan?"): its verified plan lines `r['plan_l']`
-       (customer x line x day: modules x usage per module, OEM out; they add up to the row's plan P day by day, `alert_lines`) on the
+       (customer x line x day: modules x usage per module, every line incl. OEM; they add up to the row's plan P day by day, `alert_lines`) on the
        production days of the `usage_parts` window. Returns (modules, [text per customer + usage per module], plan need) or None.
        A MIS-requirement line is a quantity, not modules: it is in the plan need, not in the modules (its text says so)."""
     up=r.get('up'); P=list(r.get('P') or [])

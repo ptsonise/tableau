@@ -698,20 +698,6 @@ def link_override(cu, quiet=False):
         _LO_SAID.add(n); print(f"Settings MIS LINK '{k_}' used for plan customer '{cu}' (spelling differs - make them the same to remove this note)",flush=True)
     return LINK_OVERRIDE[k_]
 
-OEM_PLAN_CUST=set()   # customers with modules on the PPC 'OEM Plan' sheet (filled by ppc_plan_sheet): OEM like Settings OEM = Yes (user 28-Nov-2026)
-def _oem_hit(n, ns): return bool(n) and any(n==o_ or n.startswith(o_) or o_.startswith(n) for o_ in ns)
-def oem_names():
-    """THE list of OEM customers (normalised names) - one rule for every calculation (user 28-Nov-2026: OEM plan in NO calculation):
-       Settings CUSTOMER DAILY TARGET OEM = Yes + every customer on the PPC 'OEM Plan' sheet, each with the MIS customer it is linked to
-       (LINKS, e.g. Desri -> Banita (Encap)). A MIS customer that a non-OEM plan customer also links to stays in (it serves the plant lines)."""
-    ns={_norm(cu) for cu,ln,tg,o in CUST_TARGET if str(o).strip().lower()=='yes'}|{_norm(c_) for c_ in OEM_PLAN_CUST}
-    ns.discard('')
-    keep={_norm(L_.get('mis')) for c_,L_ in LINKS.items() if L_.get('mis') and not _oem_hit(_norm(c_),ns)}
-    return ns|{_norm(L_['mis']) for c_,L_ in LINKS.items() if L_.get('mis') and _oem_hit(_norm(c_),ns) and _norm(L_['mis']) not in keep}
-def is_oem_cust(cu, ns=None):
-    """True = customer cu (plan or MIS name) is OEM: its plan is left out of every calculation (`oem_names`)."""
-    return _oem_hit(_norm(cu),oem_names() if ns is None else ns)
-
 def read_supplier_map(prev_path):
     rows=[]
     if not prev_path or not os.path.exists(prev_path): return rows
@@ -786,7 +772,7 @@ def make_supplier_cover_sheet(DS, path, TD=None):
     wb=Workbook(); ws=wb.active; ws.title='Supplier Coverage'
     ws['A1']=f'Supplier coverage - each supplier\'s stock and shipments against the plan of the customers mapped to it'; ws['A1'].font=Font(name=AR,size=14,bold=True,color=NAVY)
     ws['A2']=('From Settings ALLOWED VENDORS (which supplier each customer may use). Run-out date = first day that supplier\'s projected stock (stock + in transit) goes below zero. '
-              'Status = CRITICAL / AT RISK / WATCH / OK against the material\'s own target days (Settings). Red run-out date = inside that target. Stock by supplier = the PPC Count by supplier when counted, else MB52 batches (Batch Master) / MIS RM Status by Make (JW at the OEM left out); "Unassigned" stock is not counted for any supplier.')
+              'Status = CRITICAL / AT RISK / WATCH / OK against the material\'s own target days (Settings). Red run-out date = inside that target. Stock by supplier = the PPC Count by supplier when counted, else MB52 batches (Batch Master) / MIS RM Status by Make (JW at the OEM not in a supplier row); "Unassigned" stock is not counted for any supplier.')
     ws['A2'].font=Font(name=AR,size=9,italic=True); ws.merge_cells('A2:M2'); ws['A2'].alignment=Alignment(wrap_text=True); ws.row_dimensions[2].height=28
     H=['Material','Supplier','Customers mapped','Stock today','Avg plan / day (next target days)','Run-out date (with in transit)','In transit (total)','Open PO (total)','Next arrival','Status']
     for j,h in enumerate(H,1):
@@ -826,7 +812,7 @@ def module_plan_from_pp(mrp_path, mis_path, plant, dates):
        so the BOM sheet and the Customer Supplier sheet keep working. Returns (modplan, sheet rows, issues) or None."""
     if not mrp_path or not os.path.exists(mrp_path): return None
     try: wb=wb_ro(mrp_path)
-    except Exception as _e_: stop_run('reading your module plan',_e_,file=mrp_path,sheet='Production Plan (PPC WSA Plan / Revised Plan)')
+    except Exception as _e_: stop_run('reading your module plan',_e_,file=mrp_path,sheet='Production Plan (PPC WSA_Arizona_OEM Prod Plan)')
     if 'Production Plan' not in wb.sheetnames: return None
     idx={pd.Timestamp(d).normalize():k for k,d in enumerate(dates)}; nd=len(dates)
     # MIS customer -> BOM Name (most modules)
@@ -888,8 +874,21 @@ def module_plan_from_pp(mrp_path, mis_path, plant, dates):
             for c2,L2 in LINKS.items():
                 if c2!=cu and L2['bom'] and mdl in (models.get(c2) or {}): LINKS[cu]=dict(mis=L2['mis'],bom=L2['bom'],how=f'same Module Model as {c2}',conf=None); break
     rows=[]
+    mis_ln={}                                               # MIS plan per line: {line key: {(MIS customer, BOM Name): modules}}
+    for (d_,lk_),es_ in mis_day.items():
+        for mc_,bn_,q_ in es_:
+            if isinstance(q_,(int,float)): t_=mis_ln.setdefault(lk_,{}); t_[(mc_,bn_)]=t_.get((mc_,bn_),0.0)+q_
+    VARIANT_NOTE=[]
+    def line_variant(lk,mc,bn):
+        """The customer's BOM on THIS line: MIS runs a line with a variant of the customer + BOM (same names + a suffix, e.g. 'Imperial Star'
+           = 'Banita (Encap)_IM' / '500 TC G2G_G12R_USA_35HS_IM' = JB 167 instead of 072; checker 1-Dec-2026). Most MIS modules on the line wins."""
+        if not mc or not bn: return mc,bn
+        c_={k_:q_ for k_,q_ in (mis_ln.get(lk) or {}).items() if k_==(mc,bn) or (k_[0].lower().startswith(mc.lower()) and k_[1].startswith(bn))}
+        return max(c_.items(),key=lambda kv:kv[1])[0] if c_ else (mc,bn)
     for (ln,cu),v in lines.items():
         mc=LINKS[cu]['mis']; bn=LINKS[cu]['bom']
+        mc2,bn2=line_variant(_line_key(ln),mc,bn)
+        if bn2!=bn: VARIANT_NOTE.append(f"{ln} / {cu}: {bn2}"); bn=bn2          # BOM only: the customer name stays (Settings ALLOWED VENDORS, WSA columns)
         mdl_=max((models.get(cu) or {}).items(),key=lambda kv:kv[1])[0] if models.get(cu) else ''
         rows.append(dict(line=ln,cust=cu,mis_cust=mc,bom=bn,v=v,model=mdl_,mw=mws.get((ln,cu))))
         if bn: arr=modplan.setdefault(bn,{}).setdefault(mc,[0.0]*nd); [arr.__setitem__(k,arr[k]+v[k]) for k in range(nd)]
@@ -905,6 +904,7 @@ def module_plan_from_pp(mrp_path, mis_path, plant, dates):
         if L_['bom'] and L_['conf'] is not None and L_['conf']<0.6:
             issues.append(dict(area='Plan',check='Customer link to MIS is uncertain',sev='Medium' if L_['conf']<0.4 else 'Low',material=cu,code=L_['bom'],a_lab='Confidence',a=round(L_['conf'],2),b_lab='',b=None,diff=None,
                                detail=f"{cu} -> {L_['mis']} / {L_['bom']} ({L_['how']}, {L_['conf']:.0%} of matching days)",action='Check it, or set it in Settings - MIS LINK'))
+    if VARIANT_NOTE: print("Line BOM variant (MIS plan runs this line with it): "+'; '.join(VARIANT_NOTE),flush=True)
     rows.sort(key=lambda x:(str(x['bom']),x['line'],x['cust']))
     m2b={}                                                  # Module Model -> MIS BOM Name (most modules)
     for x in rows:
@@ -927,7 +927,7 @@ def module_plan_sheet(modplan, dates, path, pp_rows=None, src=None):
     wb=Workbook(); ws=wb.active; ws.title='Module Plan'
     if pp_rows is not None:
         ppc_=os.path.basename(PPC_SRC[0]) if PPC_SRC[0] and _has_ppc_plan(_sheetnames(PPC_SRC[0])) else None
-        ws['A1']=((f"Modules per day from your PPC file ({ppc_}: sheet 'Plan' or 'WSA Plan', with sheet 'Revised Plan' on top) by Production Line and Customer. " if ppc_
+        ws['A1']=((f"Modules per day from your PPC file ({ppc_}: sheet 'WSA_Arizona_OEM Prod Plan', every line incl. OEM) by Production Line and Customer. " if ppc_
                    else f'Modules per day from your Production Plan ({src}, columns A-F) by Production Line and Customer. ')
                   +'MIS Customer / MIS BOM Name = the MIS customer and module BOM the plan customer is linked to (Settings MIS LINK, else the closest name). '
                   +(f"Quantity per module = your PPC 'BOM' sheet; customers it does not list use the MIS Standard BOM. " if ppc_ else 'Quantity per module = your BOM sheet, else the MIS Standard BOM. ')
