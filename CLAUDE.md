@@ -34,7 +34,7 @@ when PPC has no MB52 sheet. Outputs: 1_MRP, Inbound, 4_Status, 2_WSA (.xlsx), 6_
 `--no-align`, `--keep-old`, `--check-only` (input check only, exit 1 = ERROR), `--max-age N`.
 **Safe save** (user 29-Nov-2026, src/01): every output is written to `_new_outputs/` (`out_dir()`), never straight to the output folder; at the end of a
 GOOD run `commit_outputs` reads every file back (`verify_output`), then previous set -> `backup/` (one set), new set in (renames, rolled back on failure).
-Every file swap = `_mv` (retries ~30 s, `MV_WAITS`: OneDrive / antivirus hold a just-written file, WinError 5 / 32; user 30-Nov-2026 FAILED run). An output open in Excel (`locked_outputs`, before the run and before the move) = message + exit 1, nothing changed. Failed run = no output changed
+Every file swap = `_mv` (retries ~30 s, `MV_WAITS`: OneDrive / antivirus hold a just-written file, WinError 5 / 32; user 30-Nov-2026 FAILED run); reading an OUTPUT that is swapped later = `ro_book` (no open handle - Windows cannot replace a file the script holds; 1-Dec-2026 cause). An output open in Excel (`locked_outputs`, before the run and before the move) = message + exit 1, nothing changed. Failed run = no output changed
 (only `7_Summary_<date>_FAILED.txt`). New output code: write to `out_dir()`, read previous files from `OUTDIR`; never delete outputs yourself.
 
 **Output numbers** (one table `OUT_NAME` in `src/01`; the planner says "fix 3 ..."): 1_MRP (.xlsx) | 2_WSA (.xlsx) | 3_Inbound (.xlsx) |

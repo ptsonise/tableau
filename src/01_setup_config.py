@@ -276,6 +276,13 @@ def verify_output(p):
         with open(p,encoding='utf-8') as h_: t_=h_.read()
         return 'page not complete (no </html>)' if x_.endswith('.html') and '</html>' not in t_[-200:].lower() else None
     except Exception as e_: return f'{type(e_).__name__}: {e_}'
+def ro_book(path, **k):
+    """Read-only workbook that holds NO file handle (the bytes are read into memory and the file closed at once). Windows cannot rename
+       over a file this process still has open (WinError 5 / 32 - user 1-Dec-2026 FAILED run: 1_MRP self-check, 2_WSA Dashboard sort), so
+       every read of an OUTPUT file that is later swapped (`_mv`) uses this instead of load_workbook(path, read_only=True)."""
+    import io as _io_
+    with open(path,'rb') as h_: b_=h_.read()
+    return load_workbook(_io_.BytesIO(b_),read_only=True,**k)
 MV_WAITS=(0,0.5,1,2,3,5,8,10)   # seconds between tries (~30 s in all) - OneDrive / antivirus hold a just-written file (user 30-Nov-2026 FAILED run)
 def _mv(a, b):
     """Rename a -> b - THE one file swap of every output (staging folder, font / sheet-name / sort rewrites, commit, rollback).

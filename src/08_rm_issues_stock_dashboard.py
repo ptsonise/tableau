@@ -716,7 +716,8 @@ def sort_wsa_dashboard(path, d0):
         for it in z.infolist(): zo.writestr(it,out[it.filename].encode('utf8') if it.filename in out else z.read(it.filename))
     z.close()
     try:
-        zipfile.ZipFile(tmp).testzip(); load_workbook(tmp,read_only=True)['Dashboard']   # read-back check before it replaces the file
+        with zipfile.ZipFile(tmp) as zt_: zt_.testzip()
+        ro_book(tmp)['Dashboard']                                    # read-back check before it replaces the file (no handle left open)
         _mv(tmp,path)                                                # the 2_WSA in the staging folder (safe save); OneDrive: retried
     finally:
         if os.path.exists(tmp):                                      # never leave '<stem>.sorting.xlsx' behind (the next run could read it)
@@ -745,10 +746,10 @@ def _wsa_dashboard_to(wsa_path, dst, d0):
         wb._timedelta_formats=ss.timedelta_formats; wb._alignments=ss.alignments; wb._protections=ss.protections
         return wb
     _prev=_oxl_reader.apply_stylesheet; _oxl_reader.apply_stylesheet=_styles_light
-    try: wf=load_workbook(wsa_path,read_only=True)
+    try: wf=ro_book(wsa_path)                                     # no file handle left open: sort_wsa_dashboard swaps this file (Windows)
     finally: _oxl_reader.apply_stylesheet=_prev
     if 'Dashboard' not in wf.sheetnames: return None
-    wv=load_workbook(wsa_path,read_only=True,data_only=True); src=list(wf['Dashboard'].iter_rows())
+    wv=ro_book(wsa_path,data_only=True); src=list(wf['Dashboard'].iter_rows())
     hdr={}; tab={}
     rx=re.compile(r"^=IFERROR\(VLOOKUP\(([A-Z]+)\$1,'?(.+?)'?!\$A:\$[A-Z]+,\$A(\d+)(-1)?,0\),\"(.*?)\"\)$")
     def table(nm):

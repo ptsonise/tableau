@@ -601,7 +601,7 @@ def audit_workbook(path):
        (2) every visible sheet lists materials in the same shortage-risk order as the ALERT sheet (Action List is checked like the others).
        Prints what breaks the rules AND which visible sheets were NOT checked and why."""
     try:
-        wb=load_workbook(path,read_only=True)
+        wb=ro_book(path)                                     # no file handle left open: finalize_sheet_names swaps this file next (Windows)
         if 'ALERT' not in wb.sheetnames: print('NOTE: self-check skipped (no ALERT sheet)'); return
         order=[]; short=set(); STOCKOUT={ALERT_CLS[0][0],ALERT_CLS[1][0]}        # reference list = the ALERT rows (class, then first stock-zero day)
         for r in wb['ALERT'].iter_rows(min_row=ALERT_HR+1,values_only=True):
