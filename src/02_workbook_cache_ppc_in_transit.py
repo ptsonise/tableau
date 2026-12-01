@@ -331,7 +331,7 @@ def _gr_double_index():
        + the alias of this run. The ONE use of the GR sheet in a calculation (user 29-Nov-2026 '5 A'); else GR stays reference only.
        Posting Date via `_any_date` (Excel serial / text too); sign: 'H' = minus when the Debit/Credit column is there, else the qty's own sign."""
     if _GR_IDX[0] is not None: return _GR_IDX[0]
-    idx={}; cnt=set(); inv_col=None
+    idx={}; cnt={}; inv_col=None; idd={}
     try: mb_=file_data_date(USER_MB52[0]) if USER_MB52[0] else None
     except NameError: mb_=None
     mb_=mb_ or base_d0()
@@ -352,35 +352,41 @@ def _gr_double_index():
                 k_=(_inv_key(r[inv_col]),str(r[iM] or '').strip().upper()); q_=_num_cell(r[iQ]); d_=_any_date(r[iD])
                 if not k_[0] or not k_[1] or not q_ or d_ is None or d_>mb_: continue     # posted after the MB52 date = not in the stock yet
                 q_=sg_(r,q_)
-                idx[k_]=idx.get(k_,0.0)+q_
+                idx[k_]=idx.get(k_,0.0)+q_; idd.setdefault(k_,[]).append((d_,q_))
         try:
             cr=list(_count_main_table(w).iter_rows(values_only=True)) if (w and 'Count' in w.sheetnames) else []
             h1=next((i for i,r in enumerate(cr) if r and str(r[0] or '').strip()=='Material'),None)
             if h1 is not None:
                 hc=[' '.join(str(x or '').split()).lower() for x in cr[h1]]
                 iq=hc.index('physical count qty_bom') if 'physical count qty_bom' in hc else None
+                icd=hc.index('count date') if 'count date' in hc else None
                 for r in cr[h1+1:]:
                     if r and r[0] not in (None,'') and iq is not None and iq<len(r) and isinstance(r[iq],(int,float)) and not isinstance(r[iq],bool):
-                        cnt.add(str(r[0]).strip().upper())
+                        c_=str(r[0]).strip().upper(); d_=_any_date(r[icd]) if icd is not None and icd<len(r) else None   # counted material -> its latest count date
+                        cnt[c_]=max(cnt.get(c_) or d_,d_) if d_ is not None else cnt.get(c_)
         except Exception as ex_: stop_run('reading the PPC Count for the double-count check',ex_,file=PPC_SRC[0],sheet='Count')
-    _GR_IDX[0]=(idx,cnt,mb_); return _GR_IDX[0]
+    _GR_IDX[0]=(idx,cnt,mb_,idd); return _GR_IDX[0]
 def gr_in_stock(invoice, codes, qty, used):
     """Option A (user 29-Nov-2026): the part of a pending in-transit line (MIS In Transit since 30-Nov-2026) that SAP already posted (PPC GR: same invoice + material,
        Posting Date on / before the MB52 date) is IN the MB52 stock -> counted twice -> taken off in transit. Only the posted qty leaves
        (a partial GR keeps the rest); one GR qty is used once over the lines of that invoice + material (`used` = per reader, sheet order).
-       ONLY for a material whose stock is MB52: a counted material (its PPC code in the PPC Count) gets its receipts from
-       the in-transit 'GR. Date' only -> nothing taken. ONE rule for 1_MRP (`ppc_it_rows`) and 2_WSA (`read_ppc_in_transit`).
+       A counted material (its PPC code in the PPC Count): only the SAP GR posted AFTER its count date leaves (user 1-Dec-2026 'Count + SAP GR':
+       the count roll-forward adds that receipt, `sap_gr_since_count`); a GR before the count date stays (open point). ONE rule for 1_MRP
+       (`ppc_it_rows`) and 2_WSA (`read_ppc_in_transit`).
        Returns (qty to take off, NOTE text) or (0, None)."""
     if not PPC_SRC[0] or not _inv_key(invoice) or not qty or qty<=0: return 0.0,None
-    idx,cnt,mb_=_gr_double_index()
+    idx,cnt,mb_,idd=_gr_double_index()
     if not idx: return 0.0,None
     cs=[str(c).strip().upper() for c in codes if c and str(c).strip()]
-    if any(c in cnt for c in cs): return 0.0,None      # counted material (raw PPC code; the run's alias is not built yet when In_Transit is read): receipt not in its stock yet
+    cd_=next((cnt[c] for c in cs if c in cnt),False)  # counted material (raw PPC code; the run's alias is not built yet when In_Transit is read)
+    if cd_ is None: return 0.0,None                    # counted, no count date: receipt not in its stock
     for c in cs:
-        k_=(_inv_key(invoice),c); left_=idx.get(k_,0.0)-used.get(k_,0.0)
+        k_=(_inv_key(invoice),c)
+        tot_=idx.get(k_,0.0) if cd_ is False else sum(q for d,q in idd.get(k_,[]) if d>pd.Timestamp(cd_))   # counted: GR after the count date only
+        left_=tot_-used.get(k_,0.0)
         if left_<=1e-9: continue
         t_=min(float(qty),left_); used[k_]=used.get(k_,0.0)+t_
-        return t_,f"invoice {invoice} {c} {t_:,.0f} of {qty:,.0f} (SAP GR on / before MB52 {mb_:%d-%b})"
+        return t_,f"invoice {invoice} {c} {t_:,.0f} of {qty:,.0f} (SAP GR on / before MB52 {mb_:%d-%b}"+(f", after the count {pd.Timestamp(cd_):%d-%b})" if cd_ else ')')
     return 0.0,None
 def gr_double_note():
     """One NOTE (run summary) with the quantities taken off by `gr_in_stock`."""
@@ -601,7 +607,7 @@ def ppc_plan_sheet(ppc, base=None):
     merged=[(d.to_pydatetime(),ln,wp,cu,q,(mw if isinstance(mw,(int,float)) and not isinstance(mw,bool) else (q*wp/1e6 if isinstance(wp,(int,float)) else None)),'USA',mdl.get(cu.lower()))
             for d,ln,wp,cu,q,mw in rows if not is_az_line(ln)]           # Arizona plant ignored (user 1-Dec-2026)
     nomod=sorted({r[3] for r in merged if r[4] and not r[7]})
-    if nomod and not PLAN_NOTE[0]: print(f"NOTE: plan customer(s) with no Module Model on MRP.xlsx 'Index' (BOM by customer name = PPC BOM 'Customers' list, else MIS Standard BOM): {', '.join(nomod)}",flush=True)
+    if nomod and not PLAN_NOTE[0]: print(f"NOTE: plan customer(s) with no Module Model on the 'Index' sheet (PPC workbook) (BOM by customer name = PPC BOM 'Customers' list, else MIS Standard BOM): {', '.join(nomod)}",flush=True)
     merged.sort(key=lambda r:(pd.Timestamp(r[0]),str(r[1])))
     tot={}
     for r in merged: tot[r[1]]=tot.get(r[1],0.0)+r[4]
@@ -812,13 +818,17 @@ def _find_user_mrp():
     for p in sorted(cands,key=os.path.getmtime,reverse=True):
         if _is_user_mrp(p): return p
     return None
-if USER_MRP is None and not NO_MRP: USER_MRP=_find_user_mrp()
-if USER_MRP: print(f'Your MRP workbook (read only): {USER_MRP}')
-else: print('NOTE: no MRP.xlsx (with BOM and Production Plan sheets) found - 1_MRP uses the MIS plan only.')
 _PPC_DIRS=list(dict.fromkeys([os.path.dirname(os.path.abspath(USER_MRP)) if USER_MRP else os.getcwd(),OUTDIR,os.path.abspath(os.getcwd()),os.path.dirname(os.path.abspath(__file__))]))
 PPC_SRC[0]=find_ppc(_PPC_DIRS)
+if PPC_SRC[0] and 'Settings' in _sheetnames_raw(PPC_SRC[0]) and not NO_MRP:   # user 1-Dec-2026 "moved all sheets from MRP to PPC, i will delete MRP input":
+    if USER_MRP and os.path.abspath(USER_MRP)!=os.path.abspath(PPC_SRC[0]):     # Settings / Index / Common Name / Material Group / Batch Master = PPC workbook;
+        print(f"NOTE: {os.path.basename(USER_MRP)} is NOT read - Settings, Index, Common Name, Material Group and Batch Master come from {os.path.basename(PPC_SRC[0])}",flush=True)
+    USER_MRP=PPC_SRC[0]                                                          # MRP.xlsx is no longer needed (ignored when still there)
+elif USER_MRP is None and not NO_MRP: USER_MRP=_find_user_mrp()
+if USER_MRP: print(f'Your planning workbook (Settings, Index, masters; read only): {USER_MRP}')
+else: print('NOTE: no Settings sheet in the PPC workbook and no MRP.xlsx found - Settings from the last 1_MRP, else script defaults.')
 if PPC_SRC[0]: print(f'BOM and Stock Count read from: {os.path.basename(PPC_SRC[0])} (sheets BOM, Count'+(", module plan from '"+str(ppc_plan_name(_sheetnames(PPC_SRC[0])))+"')" if _has_ppc_plan(_sheetnames(PPC_SRC[0])) else ')'))
-else: print('WARNING: no PPC workbook (sheets Count + BOM) in the folder - physical stock counts come ONLY from the PPC Count sheet, so this run uses MB52 stock for every material; BOM is read from MRP.xlsx')
+else: print('WARNING: no PPC workbook (sheets Count + BOM) in the folder - physical stock counts come ONLY from the PPC Count sheet, so this run uses MB52 stock for every material; BOM is read from MRP.xlsx (if there)')
 USER_MB52_SHEET[0]=ppc_mb52_sheet(PPC_SRC[0]) if PPC_SRC[0] else None      # user 20-Nov-2026: "Find MB52 sheet from PPC from now on"
 if USER_MB52_SHEET[0]: USER_MB52[0]=PPC_SRC[0]
 else:

@@ -4,7 +4,7 @@
 =================================================================
 
 WHAT IT DOES
-  Reads your daily WSA file, your MRP.xlsx, and the MIS RM Dashboard.
+  Reads your daily WSA file, your PPC workbook (incl. Settings, Index, Common Name, Material Group, Batch Master) and the MIS RM Dashboard.
   Writes two files:
     - 1_MRP_<today>.xlsx   (ALERT, ETD alert, Action List, Stock Check, MRP Daily, MRP by Line,
                                 MRP Weekly, In Transit Status, Substitute Advice, Check, Settings, ...)
@@ -14,16 +14,16 @@ WHAT IT DOES
                                          4_Status file attached; add the To line, check and Send)
 
 HOW TO RUN
-  Put these three files in the same folder:
+  Put these three files in the same folder (MRP.xlsx is no longer needed since 1-Dec-2026: its sheets are in the PPC file):
     1. WSA - Raw Material planning per day.xlsx
-    2. MRP.xlsx
+    2. PPC*.xlsx
     3. MIS RM Dashboard - WSA.xlsx
 
   Then double-click or run:
     python update_inbound.py
 
   Or with the file names:
-    python update_inbound.py "WSA - Raw Material planning per day.xlsx" MRP.xlsx "MIS RM Dashboard - WSA.xlsx"
+    python update_inbound.py "WSA - Raw Material planning per day.xlsx" "MIS RM Dashboard - WSA.xlsx"
 
   EVERY RUN ALSO REBUILDS THE WSA PLANNING SHEETS (since Nov 2026) - no flag needed:
     YOUR WSA FILE IS ONLY READ, NEVER CHANGED. The result is a new file '2_WSA_<date>.xlsx' next to it (older 2_WSA
@@ -60,7 +60,7 @@ HOW TO RUN
     File age limit: Settings row 'Input file max age (days)' (default 2), or for one run:  --max-age 3
 
 WHAT YOU CAN CHANGE
-  Everything is on the 'Settings' sheet (copy it into your MRP.xlsx once and edit it there). It is read FIRST, before
+  Everything is on the 'Settings' sheet of your PPC workbook (MRP.xlsx is no longer needed). It is read FIRST, before
   anything is calculated, so the Inbound file and 1_MRP always use the same rules. The CONFIG values below are only
   the defaults used when there is no Settings sheet yet.
 

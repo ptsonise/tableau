@@ -857,6 +857,8 @@ def run_summary(title, extra=()):
     """What this run did NOT count / skipped / swallowed - printed and appended to 7_Summary_<date>.txt next to the outputs."""
     L_=[f'--- RUN SUMMARY: {title} ---']
     L_+=list(extra)
+    gu_=sorted(globals().get('GR_UNIT_SKIP') or ())
+    if gu_: L_.append('WARNING: SAP GR not added to the count roll-forward - GR unit differs from the count unit and the code is not in your BOM (no conversion): '+', '.join(f'{c} ({u} vs {k})' for c,u,k in gu_)+'. Add the code to your BOM / PPC Count Quantity to convert it.')
     L_+=[m_ for m_ in RUN_NOTES if m_.startswith(('WARNING','ERROR'))]
     L_+=[m_ for m_ in RUN_NOTES if m_.startswith('NOTE')]
     L_+=list(SUMMARY_LINES)
