@@ -661,3 +661,15 @@ user 21-Nov-2026: "delete rows" -> removed from MRP.xlsx Settings (cleaned copy 
 
 ## 5_Web Summary bullets (user 30-Nov-2026: 'Summary in 5_Web also as bullet points')
 The Summary tab detail row (`#w21`, src/09) shows the SAME text as before, one bullet per item: 'Stock zero' + one bullet per stock-zero period (`per` split on ' · '); 'next:' + one bullet per arrival (`nxl` = `next_arrival_text` split on ' | '); 'next: none' stays one line. Supplier sub-rows: stock / in transit / stock zero as bullets + the same 'next:' bullets. Presentation only, no number changed.
+
+## Count + SAP GR (user 1-Dec-2026)
+Symptom: 1_MRP '20 AlertCalc' RTV RMRTV00000006 stock today 0 KG ('09 Daily' the same). Not a unit problem (DR x 270 / 250 KG by supplier was right): counted 24-Nov 22,880 KG,
+usage 7 d x 4,376 = 30,634 KG, receipts 0 because MIS In Transit 'PPC GRN' was 0 for the 13 SAP GR (208 DR = 56,160 KG, posted 28 / 30-Nov). User chose 'Count + SAP GR'.
+Rule: `read_ppc_gr` (src/10) reads PPC GR in YOUR BOM unit (`to_bom`: 'Unit of Entry', supplier = MIS In Transit supplier of the PO, else `batch_make`) into GR_SAP + GR_REF;
+`estimate_counted_stock` adds `sap_gr_since_count` (Posting Date after the count date up to the base date; skipped when MIS shows the receipt: `GR_MIS_INV` = same invoice key,
+or same PO + material + qty - invoices are written differently, '81118798-1/-2' vs '81118798-1/81118798-2'). `gr_in_stock` (src/02): a counted material's pending In Transit line
+loses the SAP GR posted after its count date (no double). `apply_count_by_supplier`: when usage since the count > the count, the receipts are scaled to the plant stock
+(supplier rows add up to the total). 4_Status 'SAP GR since count (PPC GR)' now in the BOM unit (was unit of entry, 'reference').
+Effect 1-Dec-2026 inputs (1_MRP = 2_WSA): RTV 006 0 -> 48,406 KG; JB 123 52,900 -> 216,900; EPE 024 22,235 -> 240,547; glass 268 / 280 +9,750; 312 KIBING +13,200 (FLAT 450 shown, dead);
+333 KIBING +13,200, FLAT +15,885 (MIS 3,420 not doubled); 356 stays 0 (usage > count + receipts). All other materials unchanged.
+

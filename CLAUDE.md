@@ -54,10 +54,12 @@ back through `old_names_copy`. New sheet = add it to the table. 2_WSA keeps the 
   MIS part ('PPC BOM differs from MIS BOM - MIS used': Check + 7_Summary + Settings rows). Settings **BOM SWAP** (Customer | Line blank = all | PPC code | MIS code |
   Use): Use = PPC keeps your code instead of MIS (`_ppc_forced`); Use = a code / MIS maps a PPC row that is still used (`swap_codes`), per customer AND line. Plan customer -> MRP customer only via LINKS / Settings MIS LINK.
 - **Stock** = MB52 (Unrestricted + QI) + JW stock at the OEM (negative JW = 0 + WARNING) + **'-DCR' codes on their material** (user 1-Dec-2026 'count -dcr', `DCR_OF`: Common Name link, factor 1, same unit only - other unit = WARNING, not counted; a PHYSICALLY COUNTED material = the count only, it covers the -DCR rolls - Check row), MB52 replaced by PPC Count (main table, 'Physical Count Qty_BOM' + 'Count date') rolled forward
-  (count - usage + PPC GRN receipts since count). BASE DATE = MB52 file date when older than today. Count by supplier: usage by count share
+  (count - usage + MIS PPC GRN + SAP GR receipts since count). BASE DATE = MB52 file date when older than today. Count by supplier: usage by count share
   of the suppliers a customer with demand may use; a DEAD supplier (312 FLAT) keeps its count (`count_dead_sup`, user 28-Nov-2026).
-- **PPC GR sheet = reference only**, ONE exception (user 29-Nov-2026 '5 A', `gr_in_stock`): the part of a pending In Transit line whose invoice
-  ('Reference') + material is posted on GR on / before the MB52 date leaves in transit, for an MB52-stock material only (counted material keeps it). A receipt goes to ITS OWN supplier.
+- **PPC GR sheet (SAP GR)** - two uses only: (1) `gr_in_stock` (user 29-Nov-2026 '5 A'): the part of a pending In Transit line whose invoice ('Reference') + material is
+  posted on GR on / before the MB52 date leaves in transit (counted material: only GR AFTER its count date); (2) **Count + SAP GR** (user 1-Dec-2026, RTV counted 24-Nov showed 0 KG,
+  208 DR received in SAP, MIS PPC GRN 0): count roll-forward adds SAP GR posted after the count date (`sap_gr_since_count`, `to_bom` unit, supplier = MIS In Transit of the PO,
+  else Batch Master); a receipt MIS already shows (PPC GRN > 0, same invoice or same PO + qty) is not added again. A receipt goes to ITS OWN supplier; usage beyond the count comes out of the receipts.
 - **OEM COUNTS** (user 1-Dec-2026 "dont ignore OEM production plan", replaces 'OEM in NO calculation'): OEM plan AND JW stock at the OEM are in every
   calculation (plan, stock, 2_WSA Balance). Supplier rows never hold JW (`plant_stock`). Only the Action List also shows a without-OEM scenario
   (USA Lines 1-4, Stock - 'to OEM Stock') as presentation.

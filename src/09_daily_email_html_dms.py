@@ -704,7 +704,7 @@ def _add_it_sup_col(w, hr, at, rows_, code_col, text_col, dark=False, head=IT_SU
 PGRN_HEAD='Pending GRN Qty'; PGRN=[None]
 POD_HEAD='POD (port of discharge)'; STS_HEAD='In transit STATUS'      # PPC In_Transit columns POD / STATUS (user 25-Nov-2026)
 PO_HEAD='ETA - PO (PO delivery date)'; PR_HEAD='ETA - PR (requisition delivery date, no PO yet)'
-GRR_HEAD='SAP GR since count (PPC GR, reference)'; GRL_HEAD='Last SAP GR (posting date)'
+GRR_HEAD='SAP GR since count (PPC GR)'; GRL_HEAD='Last SAP GR (posting date)'
 def read_pending_gr(path):
     """PPC sheet 'Pending GR' (user, 18-Nov-2026): shipments at the plant waiting for the SAP goods receipt. One dict per row with a
        PO.No or an Invoice No: po, invoice, supplier, item, inv_qty, row. Header row = the first row with 'PO.No' + 'Invoice No'.
@@ -1315,7 +1315,7 @@ def make_daily_material_status(out_path, src_wb, AL_ORDER, bom, cnt_hdr, cnt_row
             if j:
                 for h_,f_ in ((STS_HEAD,status_text),(POD_HEAD,pod_text)):
                     _add_it_sup_col(w,2,j+1,_code_rows(w,3,1),1,2,head=h_,fn=f_,oneline=True,width=14)
-            if GR_REF:                                          # user 20-Nov-2026: PPC GR for reference only (no calculation)
+            if GR_REF:                                          # PPC GR since the count (in the roll-forward since 1-Dec-2026) + last GR
                 for h_,f_,a_ in ((GRR_HEAD,gr_ref_since,STS_HEAD),(GRL_HEAD,gr_ref_last,GRR_HEAD)):
                     j=_col_of(w,2,a_)
                     if j: _add_it_sup_col(w,2,j+1,_code_rows(w,3,1),1,2,head=h_,fn=f_)

@@ -786,6 +786,8 @@ PRPO_LINES={}     # MRP code -> [dict(date, qty, kind 'PO'/'PR', po, sup)] open 
 GR_REF={}         # MRP code -> [(Posting Date, Qty in unit of entry)] from PPC sheet 'GR' - REFERENCE ONLY (user 20-Nov-2026), in no calculation
 GR_SUP={}         # MRP code -> [(GR date, qty in the MRP unit, supplier name)] - the same lines as GR_LINES with their supplier
 GR_NODATE={}      # MRP code -> PPC GRN qty with no GR. Date (cannot be placed in a month)
+GR_SAP={}         # MRP code -> [(Posting Date, qty in YOUR BOM unit, supplier, invoice key)] from PPC sheet 'GR' (count roll-forward, user 1-Dec-2026)
+GR_MIS_INV=set()  # (invoice key, MRP code) + ('PO', PO, MRP code, qty) with MIS In Transit 'PPC GRN' > 0 = receipt already counted from MIS (SAP GR of it not added again)
 COUNT_HIST={}     # MRP code -> {count date: stock} (PPC Count date columns; every count row of the material counted on / before that date)
 COUNT_HIST_BOM={} # the same in the BOM unit (Physical Count Qty_BOM / Physical Count Qty, e.g. cartons x 50 pcs) - what CS / PM materials use
 def _any_date(v):
@@ -799,16 +801,21 @@ def _any_date(v):
 def read_gr_lines(mis_path, alias=None, fac=None):
     """Goods received (GR) per material and day: PPC In_Transit 'PPC GRN' on 'GR. Date' (the shipment's traced material,
        alternate codes converted to the MRP unit like the in-transit quantities)."""
-    GR_LINES.clear(); GR_SUP.clear(); GR_NODATE.clear(); alias=alias or {}; fac=fac or {}
-    read_ppc_gr(mis_path,alias,fac)
+    GR_LINES.clear(); GR_SUP.clear(); GR_NODATE.clear(); GR_MIS_INV.clear(); alias=alias or {}; fac=fac or {}
     try: rows=list(wb_ro(mis_path)['In Transit'].iter_rows(values_only=True))
     except Exception as _e_: stop_run('reading the goods received since the count (PPC GRN)',_e_,file=mis_path,sheet='In Transit')
-    I_=IT_CANON.index; iF,iG,iD,iS=I_('Final RM Code'),I_('PPC GRN'),I_('GR. Date'),I_('Supplier Name')
+    I_=IT_CANON.index; iF,iG,iD,iS,iP,iV=I_('Final RM Code'),I_('PPC GRN'),I_('GR. Date'),I_('Supplier Name'),I_('PO'),I_('Invoice Number')
+    po_sup={}                                                   # PO -> supplier name (MIS In Transit) = the supplier of a SAP GR on that PO
+    for r in rows[1:]:
+        if r and len(r)>max(iP,iS) and r[iP] not in (None,'') and r[iS]: po_sup.setdefault(re.sub(r'\.0$','',str(r[iP]).strip()),' '.join(str(r[iS]).split()))
+    read_ppc_gr(mis_path,alias,fac,po_sup)
     for r in rows[1:]:
         if not r or len(r)<=iD: continue
         q=r[iG]; c=str(r[iF] or '').strip()
         if not c or not isinstance(q,(int,float)) or isinstance(q,bool) or q<=0: continue
         if c in alias: q=q*fac.get(c,1.0); c=alias[c]
+        if len(r)>iV and _inv_key(r[iV]): GR_MIS_INV.add((_inv_key(r[iV]),c))
+        if len(r)>iP and r[iP] not in (None,''): GR_MIS_INV.add(('PO',re.sub(r'\.0$','',str(r[iP]).strip()),c,round(float(q),3)))   # invoice written differently ('81118798-1/-2' vs '81118798-1/81118798-2')
         d=_any_date(r[iD])
         if d is None: GR_NODATE[c]=GR_NODATE.get(c,0.0)+float(q); continue
         GR_LINES.setdefault(c,[]).append((d,float(q))); GR_SUP.setdefault(c,[]).append((d,float(q),' '.join(str(r[iS] or '').split())))
@@ -952,11 +959,12 @@ def pr_po_text(codes, sheet=None, own=False, kind=None, dated_only=False):
     if len(fut)>ATA_SHOW: rest=fut[ATA_SHOW:]; ln.append(f"+{len(rest)} more: {sum(q for _,q in rest):,.0f} ({rest[0][0][0]:%d-%b}"+('' if rest[0][0][0]==rest[-1][0][0] else f" → {rest[-1][0][0]:%d-%b}")+')')
     if undated>1e-9: ln.append(f"No date: {undated:,.0f}")
     return '  |  '.join(ln)
-def read_ppc_gr(mis_path, alias, fac):
-    """PPC sheet 'GR' (SAP material documents) -> GR_REF: quantity on 'Posting Date', columns + sign by `gr_cols` (old + new layout).
-       Material -> MIS MB52 Final Material Code, then the alternate-code alias. User 20-Nov-2026: "GR sheet is for reference only,
-       don't count it in any calculation yet" -> only the 4_Status reference columns read GR_REF (`gr_ref_since`, `gr_ref_last`)."""
-    GR_REF.clear()
+def read_ppc_gr(mis_path, alias, fac, po_sup=None):
+    """PPC sheet 'GR' (SAP material documents) -> GR_REF + GR_SAP: quantity on 'Posting Date' in YOUR BOM unit (`to_bom`: 'Unit of Entry',
+       supplier = MIS In Transit supplier of the PO, else the SAP batch), columns + sign by `gr_cols` (old + new layout).
+       Material -> MIS MB52 Final Material Code, then the alternate-code alias. GR_SAP = the count roll-forward (user 1-Dec-2026 'Count + SAP GR':
+       a counted material adds the SAP GR posted after its count date, `sap_gr_since_count`); GR_REF = the 4_Status columns (`gr_ref_since`, `gr_ref_last`)."""
+    GR_REF.clear(); GR_SAP.clear(); po_sup=po_sup or {}
     if not PPC_SRC[0]: return False
     try:
         w=wb_ro(PPC_SRC[0]); n_=next((n for n in w.sheetnames if n.strip().lower()=='gr'),None)
@@ -968,6 +976,9 @@ def read_ppc_gr(mis_path, alias, fac):
     gc_=gr_cols(hl)                      # = `_gr_double_index`: old + new GR layout (user 30-Nov-2026)
     if gc_ is None: return False
     iM,iD,iQ,sg_=gc_
+    ix_=lambda *ns: next((hl.index(n_) for n_ in ns if n_ in hl),None)
+    iU,iP,iB=ix_('unit of entry'),ix_('purchase order'),ix_('batch'); iV=next((hl.index(h.lower()) for h in GR_INV_HEADS if h.lower() in hl),None)
+    gv_=lambda r,i: r[i] if i is not None and i<len(r) else None
     fin=_mb52_final(mis_path)
     n=0
     for r in rows[1:]:
@@ -979,10 +990,13 @@ def read_ppc_gr(mis_path, alias, fac):
         if not c or not isinstance(q,(int,float)) or isinstance(q,bool) or not q: continue
         q=sg_(r,float(q))
         c=fin.get(c,c)
+        po_=re.sub(r'\.0$','',str(gv_(r,iP) or '').strip()); sp_=po_sup.get(po_,'') or batch_make(gv_(r,iB)) or ''   # supplier: MIS In Transit of the PO, else Batch Master
+        q=to_bom(c,q,gv_(r,iU) or None,sp_ or gv_(r,iB),'PPC GR')       # unit of entry -> your BOM unit (RTV: DR x 270 / 250 KG by supplier)
+        if q is None: continue                                            # no conversion known: Check 'UNIT ?', left out
         if c in alias: q=q*fac.get(c,1.0); c=alias[c]
         d=_any_date(r[iD]); n+=1
-        if d is not None: GR_REF.setdefault(c,[]).append((d,q))
-    print(f"SAP GR (reference only, in no calculation) read from {os.path.basename(PPC_SRC[0])} sheet '{n_}': {n} lines",flush=True)
+        if d is not None: GR_REF.setdefault(c,[]).append((d,q)); GR_SAP.setdefault(c,[]).append((d,q,sp_,_inv_key(gv_(r,iV)),po_))
+    print(f"SAP GR read from {os.path.basename(PPC_SRC[0])} sheet '{n_}': {n} lines (counted materials: GR after the count date is in the roll-forward)",flush=True)
     return True
 def _gr_ref_codes(codes):
     """{GR code: the MRP code whose count date applies} - the row's codes, their BOM alias and CS / PM '_Alt' codes (cspm_alt_fold)."""
@@ -990,8 +1004,8 @@ def _gr_ref_codes(codes):
     cs.update({a_:s_ for a_,s_ in CSPM_ALT.items() if s_ in cs.values()})
     return cs
 def gr_ref_since(codes, sheet=None, own=False):
-    """4_Status reference column: PPC GR 'Qty in unit of entry' with Posting Date after the material's count date, up to the
-       base date. Not counted = '-' (SAP MB52 already holds those receipts). Information only - no calculation uses it."""
+    """4_Status column: PPC GR quantity (your BOM unit) with Posting Date after the material's count date, up to the
+       base date. Not counted = '-' (SAP MB52 already holds those receipts). Shown only; the roll-forward uses `sap_gr_since_count`."""
     d0=base_d0(); t=0.0; any_=False
     for c_,m_ in _gr_ref_codes(codes).items():
         e_=STOCK_EST.get(m_) or STOCK_EST.get(c_) or {}
@@ -1069,6 +1083,9 @@ def apply_count_by_supplier(blocks, alias=None):
         own_=float(b['st_main']) if b.get('st_main') is not None else plant_stock(b)
         e_=STOCK_EST.get(b['mat']) or {}
         rs_={k_:v_ for k_,v_ in (e_.get('rec_sup') or {}).items() if v_} if e_.get('est') is not None and e_.get('days') else {}   # receipts in the roll-forward
+        rt_=sum(rs_.values())
+        if rt_>own_>=0 and rt_>0: rs_={k_:v_*own_/rt_ for k_,v_ in rs_.items()}   # usage since the count > the count: the rest of the usage comes out of the
+                                                                          # receipts (user 1-Dec-2026 RTV: 22,880 counted, 30,634 used, 56,160 received = 48,406, not 56,160)
         left_=max(0.0,own_-sum(rs_.values()))                            # count - usage (plant stock only, JW at the OEM is not in the count);
                                                                           # each receipt since the count goes to ITS OWN supplier (user, 21-Nov-2026)
         rows_=[dict(sp) for sp in b['sup']]            # new rows: earlier copies of the block (Check 'Glass stock without supplier') keep the MB52 split
@@ -1104,9 +1121,18 @@ def apply_count_by_supplier(blocks, alias=None):
         n_+=1
     return n_
 
+def sap_gr_since_count(codes, date, d0):
+    """{supplier: qty} SAP GR (PPC GR sheet, your BOM unit) of the codes posted after the count date up to the base date (user 1-Dec-2026:
+       RTV counted 24-Nov showed 0 KG - 208 DR received 28 / 30-Nov in SAP, MIS PPC GRN still 0). An invoice + material that MIS In Transit
+       already shows received ('PPC GRN' > 0, `GR_MIS_INV`: same invoice, or same PO + quantity) is not added again. The same receipt leaves in transit (`gr_in_stock`)."""
+    a_=pd.Timestamp(date).normalize(); out={}
+    for c_ in codes:
+        for d_,q_,sp_,iv_,po_ in GR_SAP.get(c_,[]):
+            if a_<d_<=d0 and not (iv_ and (iv_,c_) in GR_MIS_INV) and ('PO',po_,c_,round(q_,3)) not in GR_MIS_INV: out[sp_]=out.get(sp_,0.0)+q_
+    return out
 def estimate_counted_stock(blocks, mis_path, d0):
     """A physical count from an earlier day is rolled forward to today:
-       estimated stock = count - usage per day x days since the count + goods received (PPC GRN) after the count date.
+       estimated stock = count - usage per day x days since the count + goods received after the count date (MIS PPC GRN + SAP GR, `sap_gr_since_count`).
        Usage per day = average Production Plan demand of the next 7 days (every line, OEM included). Fills STOCK_EST for the Stock Check sheet."""
     STOCK_EST.clear()
     pc=read_phys_counts(SETTINGS_SRC[0]) if SETTINGS_SRC and SETTINGS_SRC[0] else {}
@@ -1137,6 +1163,9 @@ def estimate_counted_stock(blocks, mis_path, d0):
             for c_ in [m]+alts_:
                 for d_,q_,sp_ in GR_SUP.get(c_,[]):
                     if pd.Timestamp(date).normalize()<d_<=d0: rs_[sp_]=rs_.get(sp_,0.0)+q_
+            rsap_=sap_gr_since_count([m]+alts_,date,d0)              # + SAP GR after the count (user 1-Dec-2026 'Count + SAP GR')
+            for sp_,q_ in rsap_.items(): rs_[sp_]=rs_.get(sp_,0.0)+q_
+            rc+=sum(rsap_.values())
             e.update(days=days,use_day=ud,use=ud*days,rec=rc,rec_sup=rs_)
             if days>0:
                 est=max(0.0,cnt-ud*days+rc); delta=est-cnt
