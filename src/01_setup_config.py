@@ -94,7 +94,7 @@ OUT_SHEETS={
         ('MIS Layout','MISLayout'),('Definitions','Definitions')],
  'inb':[('ETD alert','ETD'),('Summary','Summary'),('Below zero','BelowZero'),('To chase','Chase'),('Inbound','Inbound'),('PPC In Transit','PPCTransit'),
         ('Other materials','Other'),('By Week','ByWeek'),('Changes','Changes'),('Read me','ReadMe')],
- 'dms':[('BOM Material Dashboard - Weekly','Dashboard'),('Material Status','Status')]}      # user 1-Dec-2026: '01 Weekly' -> '01 Dashboard', RM Issues -> 1_MRP
+ 'dms':[('BOM Material Dashboard - Weekly','Dashboard'),('Material Status','Direct Materials'),('Indirect Materials','Indirect Materials')]}      # user 1-Dec-2026: '01 Weekly' -> '01 Dashboard', RM Issues -> 1_MRP, '02 Status' -> '02 Direct Materials', + '03 Indirect Materials' (PPC CS_Usage)
 def sheet_new(key,old):
     return next((f'{i_+1:02d} {s_}' for i_,(o_,s_) in enumerate(OUT_SHEETS[key]) if o_==old),old)
 def rename_sheets(path,key,out=None,back=False):
