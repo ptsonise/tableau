@@ -597,7 +597,7 @@ def ppc_plan_sheet(ppc, base=None):
     merged=[(d.to_pydatetime(),ln,wp,cu,q,(mw if isinstance(mw,(int,float)) and not isinstance(mw,bool) else (q*wp/1e6 if isinstance(wp,(int,float)) else None)),'USA',mdl.get(cu.lower()))
             for d,ln,wp,cu,q,mw in rows if not is_az_line(ln)]           # Arizona plant ignored (user 1-Dec-2026)
     nomod=sorted({r[3] for r in merged if r[4] and not r[7]})
-    if nomod and not PLAN_NOTE[0]: print(f"NOTE: plan customer(s) with no Module Model on MRP.xlsx 'Index' (BOM by customer name, else MIS Standard BOM; no packaging BOM): {', '.join(nomod)}",flush=True)
+    if nomod and not PLAN_NOTE[0]: print(f"NOTE: plan customer(s) with no Module Model on MRP.xlsx 'Index' (BOM by customer name = PPC BOM 'Customers' list, else MIS Standard BOM): {', '.join(nomod)}",flush=True)
     merged.sort(key=lambda r:(pd.Timestamp(r[0]),str(r[1])))
     tot={}
     for r in merged: tot[r[1]]=tot.get(r[1],0.0)+r[4]

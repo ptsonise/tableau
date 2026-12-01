@@ -9,12 +9,53 @@ PP_MODELS={}       # Production Plan customer -> Module Model (to link the BOM's
 def _model_prefix(m):
     m=str(m or '').strip().upper(); i=m.find('-MC4')
     return m[:i+4] if i>0 else m[:22]
+PP_CUSTS=[]        # every Production Plan customer name (to match the names in the PPC BOM 'Customers' column)
+BOM_CUST_NOTE=set()   # console WARNING / NOTE lines of `bom_cust_names` already printed (bom_rows_std runs several times)
 def load_pp_models(mrp_path):
-    PP_MODELS.clear()
+    PP_MODELS.clear(); PP_CUSTS.clear()
     try:
         for r in pp_rows_std(wb_ro(mrp_path)['Production Plan']):
+            if r and r[3] and ' '.join(str(r[3]).split()) not in PP_CUSTS: PP_CUSTS.append(' '.join(str(r[3]).split()))
             if r and r[3] and len(r)>7 and isinstance(r[7],str) and r[7].upper().startswith('BIN'): PP_MODELS.setdefault(' '.join(str(r[3]).split()),r[7])
     except Exception as _e_: _swallow(3235,_e_); pass
+def _bom_cust_plan(nm):
+    """One name of the PPC BOM 'Customers' list -> the Production Plan spelling ('PGR-Ho Fel' = 'PGR Ho-fel - Fundamental'):
+       same name; else same letters / digits, or one name starts with the other, ONE plan customer only; else the name as written."""
+    k=_norm(nm); hit=[c for c in PP_CUSTS if _norm(c)==k]
+    if hit: return hit[0]
+    a=re.sub(r'[^a-z0-9]','',k)
+    if len(a)<4: return nm
+    b={c:re.sub(r'[^a-z0-9]','',_norm(c)) for c in PP_CUSTS}
+    hit=[c for c,x in b.items() if x==a] or [c for c,x in b.items() if len(x)>=4 and (x.startswith(a) or a.startswith(x))]
+    return hit[0] if len(hit)==1 else nm
+def bom_cust_names(rows_d):
+    """PPC BOM 'Customers' column (user 1-Dec-2026: every customer that uses the FG Material's BOM, comma separated) ->
+       {FG Material: [plan customer names]}. A plan customer listed on NO FG Material keeps the MRP.xlsx 'Index' Module Model link
+       (`PP_MODELS`, same model up to '-MC4'); a customer gets ONE FG Material (listed twice = first one + WARNING)."""
+    if not PP_MODELS and not PP_CUSTS and SETTINGS_SRC and SETTINGS_SRC[0]: load_pp_models(SETTINGS_SRC[0])
+    out={}; own={}
+    for d in rows_d:
+        fg=d.get('FG Material')
+        if not fg or d.get('Customer') or fg in out: continue
+        out[fg]=[]
+        for nm in re.split(r'[,;\n]+',str(d.get('Customer group') or '')):
+            nm=' '.join(nm.split())
+            if not nm: continue
+            cu=_bom_cust_plan(nm)
+            if own.get(_norm(cu),fg)!=fg:
+                m_=f"WARNING: PPC BOM 'Customers': {cu} is listed on {own[_norm(cu)]} AND {fg} - {own[_norm(cu)]} used (list a customer on ONE FG Material)"
+                if m_ not in BOM_CUST_NOTE: BOM_CUST_NOTE.add(m_); print(m_,flush=True)
+                continue
+            if _norm(cu) in own: continue
+            own[_norm(cu)]=fg; out[fg].append(cu)
+            if cu==nm and PP_CUSTS and _norm(nm) not in {_norm(c) for c in PP_CUSTS}:
+                m_=f"NOTE: PPC BOM 'Customers' name '{nm}' ({fg}) is not a customer of the module plan (no demand on it)"
+                if m_ not in BOM_CUST_NOTE: BOM_CUST_NOTE.add(m_); print(m_,flush=True)
+    for fg in out:                                       # Index Module Model link for plan customers on no list
+        pre=_model_prefix(fg)
+        for cu,mdl in PP_MODELS.items():
+            if _model_prefix(mdl)==pre and _norm(cu) not in own: own[_norm(cu)]=fg; out[fg].append(cu)
+    return out
 def bom_rows_std(rows):
     """Rows of your BOM sheet with standard field names, old layout (Customer / Component / Quantity) or new layout
        (Customer Name / Material Code / Per module Consumption). Returns (list of dicts) or None when no header is found."""
@@ -25,19 +66,20 @@ def bom_rows_std(rows):
             for j,h in enumerate(hl):
                 k=BOM_HDR_MAP.get(h)
                 if k and k not in idx: idx[k]=j
-            out=[]
+            out=[]; rd=[]
             for r2 in rows[i+1:]:
                 d={k:(r2[j] if j<len(r2) else None) for k,j in idx.items()}
                 if not d.get('Component'): continue
                 d['Component']=str(d['Component']).strip()
                 if isinstance(d.get('Customer'),str): d['Customer']=' '.join(d['Customer'].split())
+                rd.append(d)
+            fgc=bom_cust_names(rd)
+            for d in rd:
                 if d.get('Customer') or not d.get('FG Material'): out.append(d); continue
-                # PPC 'Order' layout: one row per FG Material -> every Production Plan customer with that module model
-                if not PP_MODELS and SETTINGS_SRC and SETTINGS_SRC[0]: load_pp_models(SETTINGS_SRC[0])
-                pre=_model_prefix(d['FG Material']); hit=False
-                for cu,mdl in PP_MODELS.items():
-                    if _model_prefix(mdl)==pre: e=dict(d); e['Customer']=cu; e['Module Model']=mdl; out.append(e); hit=True
-                if not hit: e=dict(d); e['Customer']=d.get('Customer group') or d['FG Material']; e['Module Model']=d['FG Material']; out.append(e)
+                # PPC 'Order' layout: one row per FG Material -> every customer of its 'Customers' list + plan customers with that Index model
+                for cu in fgc.get(d['FG Material']) or []:
+                    e=dict(d); e['Customer']=cu; e['Module Model']=PP_MODELS.get(cu) or d['FG Material']; out.append(e)
+                if not fgc.get(d['FG Material']): e=dict(d); e['Customer']=d['FG Material']; e['Module Model']=d['FG Material']; out.append(e)
             return out
     return None
 
