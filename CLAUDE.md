@@ -46,7 +46,10 @@ back through `old_names_copy`. New sheet = add it to the table. 2_WSA keeps the 
 ## Calculation rules (detail: RULES_DETAIL 'Key rules')
 - **Demand** = module plan (PPC 'WSA_Arizona_OEM Prod Plan', user 1-Dec-2026: EVERY line counts - USA Line 1-4, OEM Imperial / Runergy (Arizona ignored);
   `read_block_plan` stops at the monthly summary) x qty per module (PPC BOM: the FG Material's 'Customers' list (comma separated, user 1-Dec-2026, `bom_cust_names`; plan spelling matched),
-  else the customer's Module Model from MRP.xlsx 'Index' (`index_models`); else MIS Standard BOM). One customer = ONE FG Material. Plan customer -> MRP customer only via LINKS / Settings MIS LINK.
+  else the customer's Module Model from MRP.xlsx 'Index' (`index_models`); else MIS Standard BOM). One customer = ONE FG Material.
+- **BOM vs MIS BOM** (user 1-Dec-2026 'always check my BOM and MIS BOM and ask me'): every run, `bom_mis_questions` compares each customer's PPC BOM with its
+  MIS BOM ON THE SAME LINE (line variants '_IM'); same MIS group + other code = BOM QUESTION (Check sheet + 7_Summary + Settings rows). Answer = Settings
+  **BOM SWAP** (Customer | Line blank = all | PPC code | MIS code | Use MIS / PPC / code) = `swap_codes`, applied per customer AND line in RM + CS/PM (1_MRP + 2_WSA). Plan customer -> MRP customer only via LINKS / Settings MIS LINK.
 - **Stock** = MB52 (Unrestricted + QI) + JW stock at the OEM (negative JW = 0 + WARNING), MB52 replaced by PPC Count (main table, 'Physical Count Qty_BOM' + 'Count date') rolled forward
   (count - usage + PPC GRN receipts since count). BASE DATE = MB52 file date when older than today. Count by supplier: usage by count share
   of the suppliers a customer with demand may use; a DEAD supplier (312 FLAT) keeps its count (`count_dead_sup`, user 28-Nov-2026).
