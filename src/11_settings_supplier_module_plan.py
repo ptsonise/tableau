@@ -834,7 +834,7 @@ def module_plan_from_pp(mrp_path, mis_path, plant, dates):
             o=len(t & _toks(m))
             if o>sc: best,sc=m,o
         return best if sc>0 else None
-    lines={}; mws={}; modplan={}; issues=[]
+    lines={}; mws={}; modplan={}; issues=[]; AZ_ROWS.clear()
     models={}
     for r in pp_rows_std(wb['Production Plan']):
         if not r or not isinstance(r[0],(dt.datetime,dt.date)) or not isinstance(r[4],(int,float)) or not r[4]: continue
@@ -890,6 +890,8 @@ def module_plan_from_pp(mrp_path, mis_path, plant, dates):
         mc2,bn2=line_variant(_line_key(ln),mc,bn)
         if bn2!=bn: VARIANT_NOTE.append(f"{ln} / {cu}: {bn2}"); bn=bn2          # BOM only: the customer name stays (Settings ALLOWED VENDORS, WSA columns)
         mdl_=max((models.get(cu) or {}).items(),key=lambda kv:kv[1])[0] if models.get(cu) else ''
+        if is_az_line(ln):                                  # Arizona: own stock, NOT in the USA plan (user 1-Dec-2026) -> 1_MRP 'Arizona'
+            AZ_ROWS.append(dict(line=ln,cust=cu,mis_cust=mc,bom=bn,v=v,model=mdl_,mw=mws.get((ln,cu)))); continue
         rows.append(dict(line=ln,cust=cu,mis_cust=mc,bom=bn,v=v,model=mdl_,mw=mws.get((ln,cu))))
         if bn: arr=modplan.setdefault(bn,{}).setdefault(mc,[0.0]*nd); [arr.__setitem__(k,arr[k]+v[k]) for k in range(nd)]
         else:

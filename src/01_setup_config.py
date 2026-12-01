@@ -91,7 +91,7 @@ OUT_SHEETS={
         ('In Transit Status','Transit'),('Substitute Advice','Substitutes'),('MRP Daily','Daily'),('MRP Weekly','Weekly'),('MRP by Line','ByLine'),('Check','Check'),
         ('No Demand','NoDemand'),('Settings','Settings'),('Movement Log','Moves'),('Module Plan','ModulePlan'),('BOM','BOM'),('Stock Count','Count'),
         ('Stock Data','StockData'),('ALERT Calc','AlertCalc'),('ALERT Plan lines','AlertPlan'),('ALERT Arrival lines','AlertArrivals'),('How it works','HowItWorks'),
-        ('MIS Layout','MISLayout'),('Definitions','Definitions')],
+        ('MIS Layout','MISLayout'),('Definitions','Definitions'),('Arizona','Arizona')],
  'inb':[('ETD alert','ETD'),('Summary','Summary'),('Below zero','BelowZero'),('To chase','Chase'),('Inbound','Inbound'),('PPC In Transit','PPCTransit'),
         ('Other materials','Other'),('By Week','ByWeek'),('Changes','Changes'),('Read me','ReadMe')],
  'dms':[('BOM Material Dashboard - Weekly','Dashboard'),('Material Status','Direct Materials'),('Indirect Materials','Indirect Materials')]}      # user 1-Dec-2026: '01 Weekly' -> '01 Dashboard', RM Issues -> 1_MRP, '02 Status' -> '02 Direct Materials', + '03 Indirect Materials' (PPC CS_Usage)
