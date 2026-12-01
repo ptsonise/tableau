@@ -177,6 +177,7 @@ not shown there, user 29-Nov-2026 'no'). Planner's 'Glass G12R Topcon Subanci' s
 updated yet. DMS 'Other Materials' mostly 'No demand' (PPC Count col K XLOOKUP).
 
 ## Open points (ask the user; remove when answered)
+- MIS Total Plan Req has 288,333 Arizona modules (Desri, Rowdy Creek, Banita), PPC Arizona plan = 0; since 1-Dec-2026 MIS Arizona is shown nowhere (not USA). Ask: show the MIS vs PPC Arizona gap on '26 Arizona'?
 - Substitute RTV drum RMRTV00000006-DCR (DR) / RMRTV00000013 (ML): no KG conversion known -> substitute cover blank. Ask: KG per DR / per ML (PPC Count row).
 - A counted material whose SAP GR is posted BEFORE its count date is also in stock twice (count + pending line). Not in 5 A. Ask: drop those too?
 - Speed (~70 s): which outputs are opened daily + 'Timing:' line from user's PC - not answered.
