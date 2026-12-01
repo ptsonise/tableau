@@ -3,7 +3,7 @@ to apply to every area with the same calc, e.g. Arrival at plant (Final AtA) in 
 
 Run after `python update_inbound.py`, in the folder with the outputs (or give the folder):  python check_align.py [folder]
 For every material it reads the same field from every output that shows it and reports any difference -> PASS / FAIL.
-  1_MRP: ALERT, Action List | 3_Inbound: PPC In Transit | 4_Status: 01 Dashboard (BOM Material Dashboard - Weekly), Material Status | 5_Web | 6_Email
+  1_MRP: ALERT, Action List | 3_Inbound: PPC In Transit | 4_Status: 01 Dashboard (BOM Material Dashboard - Weekly), 02 Direct Materials (Material Status) | 5_Web | 6_Email
 Allowed (presentation only, not a difference): whole numbers on Material Status / Action List, line separators (new line / | / · / ;),
 Action List row of a material on 2+ WSA sheets (= the whole material, the others = one row per sheet).
 Stock Check is not compared: one row per supplier and its own 'Usage / day (next 7 days, roll-forward only)'.
@@ -71,7 +71,7 @@ def main(folder):
     miss = [n for n, p in (('1_MRP', M), ('4_Status', S), ('5_Web', W), ('6_Email', E), ('3_Inbound', I)) if not p]
     if miss: print('FAIL: outputs not found in', folder, '-', ', '.join(miss)); return 1
     AL = by_code(rows_of(M, 'ALERT', 'Code'), 'Code')
-    ST = by_code(rows_of(S, 'Status', 'Item code'), 'Item code')       # Material Status = 4_Status since 30-Nov-2026
+    ST = by_code(rows_of(S, 'Direct Materials', 'Item code'), 'Item code')       # Material Status = 4_Status since 30-Nov-2026
     AC = by_code(rows_of(M, 'Actions', 'Component'), 'Component')
     t = open(W, encoding='utf-8').read(); i = t.find('const D=') + 8
     WEB = collections.defaultdict(list)

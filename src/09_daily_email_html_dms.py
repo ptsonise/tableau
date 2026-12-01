@@ -889,6 +889,117 @@ def check_notes(w, hr, code_col='Item code', codes=None):
     for r_ in range(hr+1,w.max_row+1):
         t_=next((nc_[k_] for k_ in re.split(r'\s*(?:/|,|\+|\n)\s*',str(code_of(r_)).strip().upper()) if k_ in nc_),None)
         if t_: cm=Comment(t_+'. Shown here, left out of every days of cover / stock-zero number.','update_inbound'); cm.width=300; cm.height=90; w.cell(r_,js).comment=cm
+def cs_usage_rows():
+    """PPC sheet 'CS_Usage' (was 'PM_CS_Usage') = the indirect materials (user 1-Dec-2026 "deep dive this sheet"): one dict per code in
+       sheet order: code, desc, uom (Base Unit of Measure = SAP unit), item, where, need (= 'Per Day Consu.', a number > 0, else None),
+       cons (Consumable Unit). [] = no PPC file / no sheet; sheet there but no 'Code' / 'Per Day Consu.' header = stop (rule 8)."""
+    if not (PPC_SRC and PPC_SRC[0]): return []
+    pw=wb_ro(PPC_SRC[0]); sn=next((n_ for n_ in ('CS_Usage','PM_CS_Usage') if n_ in pw.sheetnames),None)
+    if not sn: return []
+    try: R=list(pw[sn].iter_rows(values_only=True))
+    except Exception as e_: stop_run('reading the indirect materials',e_,file=PPC_SRC[0],sheet=sn)
+    nh=lambda v: ' '.join(str(v if v is not None else '').split()).lower().rstrip('.')
+    hi=next((i for i,r in enumerate(R[:10]) if r and 'code' in [nh(v) for v in r]),None)
+    hl=[nh(v) for v in R[hi]] if hi is not None else []
+    ix=lambda *ks: next((hl.index(k) for k in ks if k in hl),None)
+    ic,iq=ix('code'),ix('per day consu','per day consumption')
+    if ic is None or iq is None: stop_run('reading the indirect materials',file=PPC_SRC[0],sheet=sn,why="header 'Code' / 'Per Day Consu.' not found in rows 1-10")
+    idsc,iu,iit,iw=ix('material description'),ix('base unit of measure'),ix('item'),ix('where')
+    icu=next((j for j,h in enumerate(hl) if h.startswith('consumable unit')),None)
+    g=lambda r,i: r[i] if (i is not None and i<len(r)) else None
+    ok=lambda v: v not in (None,'') and not (isinstance(v,str) and (not v.strip() or v.strip().startswith('#')))
+    out=[]; seen=set()
+    for r in R[hi+1:]:
+        c=' '.join(str(g(r,ic) or '').split())
+        if not c or c in seen: continue
+        seen.add(c); q=g(r,iq)
+        out.append(dict(code=c,desc=(' '.join(str(g(r,idsc)).split()) if ok(g(r,idsc)) else c),uom=(str(g(r,iu)).strip() if ok(g(r,iu)) else None),
+                        item=(str(g(r,iit)).strip() if ok(g(r,iit)) else None),where=(str(g(r,iw)).strip() if ok(g(r,iw)) else None),
+                        need=(float(q) if isinstance(q,(int,float)) and not isinstance(q,bool) and q>0 else None),
+                        cons=(' '.join(str(g(r,icu)).split()) if ok(g(r,icu)) and g(r,icu)!=0 else None)))
+    return out
+def _indirect_sheet(wb, ms_, direct, pc, sap, item_of, d0, ships):
+    """4_Status '03 Indirect Materials' (user 1-Dec-2026 "same as 02 direct materials"): the PPC CS_Usage materials that are NOT on 02
+       (a CS_Usage code in your BOM stays a direct material, shown once). SAME columns, order, widths, groups and look as 02 (built from the
+       finished 02 header, before its web look); same rules as the 'Other materials' of this file: Estimated stock today = PPC physical count
+       rolled forward (count - Usage/Day x days since the count + GR since the count, never below 0), else SAP MB52 stock; In transit / Next
+       arrival / Overdue = MIS In Transit (`ships`); Usage/Day = CS_Usage 'Per Day Consu.' (a fixed rate, no module plan: the Usage/Day parts
+       say so); Short from = first day stock + arrivals - Usage/Day < 0 (ALERT_HORIZON days); Shortage risk = ALERT (short within its transit
+       lead time) / Short later / Under lead time (days incl. in transit < lead time) / OK / No demand. Lead time = LT_BY_CODE, else
+       LEAD_TIME_CSPM. Returns (sheet, rows, [codes left out because they are direct])."""
+    from copy import copy as _cp
+    src=cs_usage_rows()
+    if not src: return None,0,[]
+    hd={str(ms_.cell(2,j).value or '').strip():j for j in range(1,ms_.max_column+1)}
+    on02={' '.join(str(ms_.cell(r_,hd['Item code']).value or '').split()) for r_ in range(3,ms_.max_row+1)} if hd.get('Item code') else set()
+    left=[x['code'] for x in src if x['code'] in on02 or x['code'] in direct]
+    src=[x for x in src if x['code'] not in left]
+    tr=next((r_ for r_ in range(3,ms_.max_row+1) if isinstance(ms_.cell(r_,1).value,int)),None)      # style template = the first material row of 02
+    if tr is None: return None,0,left
+    wi=wb.create_sheet('Indirect Materials'); wi.sheet_view.showGridLines=False
+    nc=ms_.max_column
+    for r_ in (1,2):
+        for j in range(1,nc+1):
+            a=ms_.cell(r_,j); b=wi.cell(r_,j,a.value); b._style=_cp(a._style)
+            if a.comment: b.comment=_cp(a.comment)
+        if ms_.row_dimensions[r_].height: wi.row_dimensions[r_].height=ms_.row_dimensions[r_].height
+    for m_ in ms_.merged_cells.ranges:
+        if m_.max_row<=2: wi.merge_cells(str(m_))
+    for k_,d_ in ms_.column_dimensions.items():
+        e_=wi.column_dimensions[k_]; e_.width=d_.width; e_.hidden=d_.hidden; e_.outline_level=d_.outline_level; e_.collapsed=d_.collapsed
+    wi.column_dimensions.max_outline=ms_.column_dimensions.max_outline
+    HZ=ALERT_HORIZON; CLS=('ALERT','Short later','Under lead time','OK','No demand')
+    CH={'ALERT':('FADBD8','C0392B'),'Short later':('FDEBD0','B9770E'),'Under lead time':('FCF3CF','9A7D0A'),'OK':('D5F5E3','1E8449'),'No demand':('F2F4F6','8A949E')}
+    rows=[]
+    for x in src:
+        c=x['code']; p=pc.get(c); cq=p['base'][0] if p else None; cd=pd.Timestamp(p['date']).normalize() if (p and p.get('date') is not None) else None
+        sv=sap.get(c); need=x['need']
+        if cq is not None:
+            st=cq-(need or 0.0)*max(0,(d0-cd).days)+gr_between(c,cd,d0) if cd is not None else cq
+        else: st=sv if sv is not None else 0.0
+        st=max(0.0,float(st))
+        sh_=(ships or {}).get(c,[]); it=float(sum(s_['qty'] for s_ in sh_))
+        nxt=min((s_['raw'] for s_ in sh_ if s_.get('raw') is not None and s_['raw']>=d0),default=None)
+        ovd=sum(s_['qty'] for s_ in sh_ if s_.get('raw') is not None and s_['raw']<d0)
+        lt=tgt_days(LT_BY_CODE.get(c.upper()) or LEAD_TIME_CSPM); kz=dos=dit=None; cls='No demand'
+        if need:
+            arr=[0.0]*HZ
+            for s_ in sh_:
+                if s_.get('raw') is not None:
+                    k_=max(0,(s_['raw']-d0).days)
+                    if k_<HZ: arr[k_]+=s_['qty']
+            cur=st
+            for k_ in range(HZ):
+                cur+=arr[k_]-need
+                if cur<0: kz=k_; break
+            dos=st/need; dit=(st+it)/need
+            cls='ALERT' if (kz is not None and kz<lt) else ('Short later' if kz is not None else ('Under lead time' if dit<lt else 'OK'))
+        cat=item_category(c) if re.search(r'\d',c) else None
+        rows.append(dict(x=x,st=st,sv=sv,cq=cq,it=it,nxt=nxt,ovd=ovd,kz=kz,dos=dos,dit=dit,cls=cls,lt=lt,
+                         cat=(cat if cat not in (None,'','-') else (x['item'] or '-'))))
+    rows.sort(key=lambda y:(CLS.index(y['cls']),y['kz'] if y['kz'] is not None else 10**6,y['dit'] if y['dit'] is not None else 1e12,str(y['x']['desc']).lower()))
+    INK='1F2D3D'; F=lambda **k: Font(name='Calibri',**k)
+    for i_,y in enumerate(rows,1):
+        r_=2+i_; x=y['x']; c=x['code']; cdt=count_date(c) if y['cq'] is not None else None
+        v={'Sr.':i_,'Item code':c,'Item name':x['desc'],'Category':y['cat'],'Item Category':item_of.get(c,'-') or '-','UOM':x['uom'] or '-',
+           'Estimated stock today':round(y['st']),'SAP stock (MB52)':(round(y['sv']) if y['sv'] is not None else '-'),
+           'Physical count':(round(y['cq']) if y['cq'] is not None else 'no counting'),'Count date':(cdt.to_pydatetime() if cdt is not None else '-'),
+           'In transit':round(y['it']),'Next arrival':(y['nxt'].to_pydatetime() if y['nxt'] is not None else 'none'),'Overdue in transit':(round(y['ovd']) if y['ovd'] else '-'),
+           'Usage/Day':(round(x['need'],1) if x['need'] else '-'),UP_HEADS[0]:('fixed rate: PPC CS_Usage Per Day Consu.' if x['need'] else '-'),
+           'Short from':((d0+pd.Timedelta(days=y['kz'])).to_pydatetime() if y['kz'] is not None else 'none'),
+           'Days of cover (stock only)':(round(y['dos']) if y['dos'] is not None else '-'),'Shortage risk':y['cls'],
+           'Days of cover (+ all in transit)':(round(y['dit']) if y['dit'] is not None else '-')}
+        for j in range(1,nc+1):
+            h_=str(ms_.cell(2,j).value or '').strip(); t=ms_.cell(tr,j)
+            cc=wi.cell(r_,j,(v.get(h_,'-' if h_ in UP_HEADS else None) if h_ else None)); cc._style=_cp(t._style)
+            cc.font=F(size=10,color=('8A949E' if (h_ in ('SAP stock (MB52)','Physical count','Count date') and isinstance(cc.value,str)) else INK))
+        bg,fg=CH[y['cls']]
+        if hd.get('Shortage risk'): k=wi.cell(r_,hd['Shortage risk']); k.fill=PatternFill('solid',fgColor=bg); k.font=F(size=10,bold=True,color=fg)
+        if y['kz'] is not None and hd.get('Short from'): wi.cell(r_,hd['Short from']).font=F(size=10,bold=True,color='C0392B')
+        if hd.get('Item name') and hd['Item name']<nc and not str(ms_.cell(2,hd['Item name']+1).value or '').strip():
+            wi.merge_cells(start_row=r_,start_column=hd['Item name'],end_row=r_,end_column=hd['Item name']+1)
+        wi.row_dimensions[r_].height=19
+    return wi,len(rows),left
 def make_daily_material_status(out_path, src_wb, AL_ORDER, bom, cnt_hdr, cnt_rows, d0, mis_path, ships=None):
     """4_Status_<date>.xlsx (user, Nov 2026) - 2 sheets: 'Materials Status' = (1) + (2) in ONE table (user, Nov 2026: "combine
        direct materials and other material then rename to Materials Status") + 'ALERT' (copy of the 1_MRP ALERT, without the 4 class cards).
@@ -1202,9 +1313,11 @@ def make_daily_material_status(out_path, src_wb, AL_ORDER, bom, cnt_hdr, cnt_row
         for c_ in range(ju_+1,ju_+len(UP_HEADS)+1): ms_.column_dimensions[L(c_)].outline_level=1; ms_.column_dimensions[L(c_)].hidden=True   # one collapsed group (user 1-Dec-2026 "sheet 02 group column P to U")
         ms_.column_dimensions[L(ju_+len(UP_HEADS)+1)].collapsed=True; ms_.column_dimensions.max_outline=1
     check_notes(ms_,2)                                             # Usage/Day + Days of cover (+ all in transit) rule on the headers (user 1-Dec-2026)
+    wi_,n_ind,ind_left=_indirect_sheet(wb,ms_,direct,pc,sap,item_of,d0,ships)   # '03 Indirect Materials' = PPC CS_Usage, same layout as 02 (user 1-Dec-2026)
     web_news_sheet(ms_,2,1,())                                     # same 5_Web news-app look it had in 1_MRP
-    for w_ in wb.worksheets:                                       # user, 18-Nov-2026: "hide all sheets except BOM Material Dashboard - Weekly" (+ Material Status 30-Nov-2026; RM Issues -> 1_MRP 1-Dec-2026)
-        if w_.title not in (HEAT_NAME,'Material Status'): w_.sheet_state='hidden'
+    if wi_ is not None: web_news_sheet(wi_,2,1,())                 # = 02
+    for w_ in wb.worksheets:                                       # user, 18-Nov-2026: "hide all sheets except BOM Material Dashboard - Weekly" (+ Material Status 30-Nov-2026; RM Issues -> 1_MRP 1-Dec-2026; Indirect Materials 1-Dec-2026)
+        if w_.title not in (HEAT_NAME,'Material Status','Indirect Materials'): w_.sheet_state='hidden'
     vis=[i_ for i_,w_ in enumerate(wb.worksheets) if w_.sheet_state=='visible']
     wb.active=vis[0] if vis else 0                                 # the first VISIBLE sheet opens (a hidden active sheet = Excel repair)
     for i_,w_ in enumerate(wb.worksheets): w_.sheet_view.tabSelected=(i_==wb.index(wb.active))
@@ -1212,6 +1325,7 @@ def make_daily_material_status(out_path, src_wb, AL_ORDER, bom, cnt_hdr, cnt_row
     _safe_save(wb,out_file)
     print(f"Daily Material Status saved: {out_file} - {HEAT_NAME} + Material Status (the only visible sheets, {len(DMS_WEEKLY_KEEP)} info columns + weeks; the other sheets of the file are not built any more) (Shortage Watch / Materials Status / ALERT are not in this file, user 15-Nov-2026; {len(d1)} BOM materials); other materials ({len(ind)} Count materials not in the BOM: {ncount} counted, {nsap} with MB52 stock, {nneed} with a Usage/Day)"
           +(f"; left out of Other Materials because they are alias / substitute codes of a BOM material: {', '.join(skipped)}" if skipped else ''),flush=True)
+    print(f"  Indirect Materials (PPC CS_Usage): {n_ind} materials"+(f"; on 02 Direct Materials instead (in your BOM): {', '.join(ind_left)}" if ind_left else ''),flush=True)
     if watch_: print(f"  Coverage: {watch_[0]} materials - {watch_[1]} short today, {watch_[2]} more short within their transit lead time",flush=True)
     if nsup: print(f"  '{IT_SUP_HEAD}' added: "+', '.join(f'{k} {v} rows' for k,v in nsup.items()),flush=True)
     pg_=pending_grn()
@@ -1261,7 +1375,7 @@ def review_panel_html(rows, d0, out_dir):
        challenge my output report. 3 critical most important questions only each person" + "acting like me to answer"). EXACTLY 3 questions per
        manager, about what 4_Status shows; the planner's answer = the same values (ALERT rows = BOM Weekly: cover, 'Stock zero from -> to',
        `ata_show`, substitute; RM Issues: Production Impact (MW), Project; BOM Weekly stock columns read back from the finished 4_Status).
-       Rule-based, offline, no new number. 4_Status stays exactly 2 sheets. Presentation only. Returns (the tab's HTML (5_Web page style),
+       Rule-based, offline, no new number. 4_Status stays exactly 3 sheets. Presentation only. Returns (the tab's HTML (5_Web page style),
        {id(ALERT row): [HTML of each question / risk line that names that material]}) = the material page 'Review' pill (user 29-Nov-2026: "review
        tab next to Weeks tab ... just about the material that I click"): the same question and the same line as the Review tab, its own status."""
     import html as _h
