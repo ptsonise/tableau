@@ -808,6 +808,31 @@ def _ms_dashboard_cols(w, item_of, hr=2):
     for m_ in list(w.merged_cells.ranges):                         # a band ending at 'Category' covers the new column too
         if m_.min_row<hr and m_.max_col==jk:
             r1,c1,r2=m_.min_row,m_.min_col,m_.max_row; w.unmerge_cells(str(m_)); w.merge_cells(start_row=r1,start_column=c1,end_row=r2,end_column=j)
+def _ms_eta_cols(w, hr=2):
+    """4_Status 02 Direct Materials (user 1-Dec-2026 "eta po and eta pr also added to sheet 02 and 03 same as sheet 01"): 'ETA - PO' +
+       'ETA - PR' right after 'Overdue in transit' (inside the WAREHOUSE · supply band) = the sheet 01 columns: `pr_po_text` (open PPC PR /
+       PO lines, supplier rule) with every quantity as quantity AND days of cover (`eta_days`, Usage/Day of the row). 03 fills the same
+       two columns in `_indirect_sheet` (its header is copied from 02). Information only, in no calculation. Before `usage_part_cols`."""
+    hd={str(w.cell(hr,j).value or '').strip():j for j in range(1,w.max_column+1)}
+    jo,jc=hd.get('Overdue in transit'),hd.get('Item code')
+    if not jo or not jc: return 0
+    rows_=[r_ for r_ in range(hr+1,w.max_row+1) if w.cell(r_,jc).value]
+    for k_,(h_,kd_) in enumerate(((PO_HEAD,'PO'),(PR_HEAD,'PR')),1):
+        _add_it_sup_col(w,hr,jo+k_,rows_,jc,hd.get('Item name') or jc,head=h_,fn=lambda c,sheet=None,own=False,k=kd_: pr_po_text(c,sheet,own,kind=k),oneline=True,width=34)
+    for m_ in list(w.merged_cells.ranges):                         # the band over 'Overdue in transit' covers the two new columns too
+        if m_.min_row<hr and m_.max_col==jo:
+            r1,c1,r2=m_.min_row,m_.min_col,m_.max_row; w.unmerge_cells(str(m_)); w.merge_cells(start_row=r1,start_column=c1,end_row=r2,end_column=jo+2)
+    hd={str(w.cell(hr,j).value or '').strip():j for j in range(1,w.max_column+1)}; n=0
+    for r_ in rows_:
+        nd_=w.cell(r_,hd['Usage/Day']).value if hd.get('Usage/Day') else None
+        if not isinstance(nd_,(int,float)) or isinstance(nd_,bool): continue
+        cd_=str(w.cell(r_,jc).value or '').strip().upper()           # the UNROUNDED Usage/Day of its ALERT row (= sheet 01 `HEAT_NEED`; the cell shows 1 decimal)
+        nd_=min([v_ for (k_,n_),v_ in HEAT_NEED.items() if k_==cd_ and isinstance(v_,(int,float)) and v_>0 and abs(v_-nd_)<=0.051+abs(nd_)*1e-6] or [nd_],key=lambda v_: abs(v_-nd_))
+        for j in (hd[PO_HEAD],hd[PR_HEAD]):
+            c_=w.cell(r_,j)
+            if isinstance(c_.value,str) and c_.value.strip() not in ('','-'):
+                c_.value=eta_days(c_.value,nd_,str(w.cell(r_,hd['UOM']).value or '').strip() if hd.get('UOM') else ''); n+=1
+    return len(rows_)
 UP_HEADS=('Usage/Day window (transit lead time)','Production days in window (plan > 0)','Module plan in window (modules)','Module plan per day (modules ÷ production days)',
           'Modules × usage per module (by customer)','Plan need in window (module plan × usage per module)')
 def usage_by_customer(r):
@@ -918,11 +943,11 @@ def cs_usage_rows():
                         need=(float(q) if isinstance(q,(int,float)) and not isinstance(q,bool) and q>0 else None),
                         cons=(' '.join(str(g(r,icu)).split()) if ok(g(r,icu)) and g(r,icu)!=0 else None)))
     return out
-def _indirect_sheet(wb, ms_, direct, pc, sap, item_of, d0, ships):
+def _indirect_sheet(wb, ms_, pc, sap, item_of, d0, ships):
     """4_Status '03 Indirect Materials' (user 1-Dec-2026 "same as 02 direct materials"): the PPC CS_Usage materials that are NOT on 02
        (a CS_Usage code in your BOM stays a direct material, shown once). SAME columns, order, widths, groups and look as 02 (built from the
-       finished 02 header, before its web look); same rules as the 'Other materials' of this file: Estimated stock today = PPC physical count
-       rolled forward (count - Usage/Day x days since the count + GR since the count, never below 0), else SAP MB52 stock; In transit / Next
+       finished 02 header, before its web look; a BOM code with no 02 row stays here); same rules as the 'Other materials' of this file: Estimated stock today = PPC physical count
+       rolled forward (count - Usage/Day x days since the count + PPC GRN since the count, never below 0), else MB52 stock (Unrestricted + QI, all batches); In transit / Next
        arrival / Overdue = MIS In Transit (`ships`); Usage/Day = CS_Usage 'Per Day Consu.' (a fixed rate, no module plan: the Usage/Day parts
        say so); Short from = first day stock + arrivals - Usage/Day < 0 (ALERT_HORIZON days); Shortage risk = ALERT (short within its transit
        lead time) / Short later / Under lead time (days incl. in transit < lead time) / OK / No demand. Lead time = LT_BY_CODE, else
@@ -932,7 +957,7 @@ def _indirect_sheet(wb, ms_, direct, pc, sap, item_of, d0, ships):
     if not src: return None,0,[]
     hd={str(ms_.cell(2,j).value or '').strip():j for j in range(1,ms_.max_column+1)}
     on02={' '.join(str(ms_.cell(r_,hd['Item code']).value or '').split()) for r_ in range(3,ms_.max_row+1)} if hd.get('Item code') else set()
-    left=[x['code'] for x in src if x['code'] in on02 or x['code'] in direct]
+    left=[x['code'] for x in src if x['code'] in on02]          # only a code that IS on 02 (a BOM code with no 02 row would be lost, checker 1-Dec-2026)
     src=[x for x in src if x['code'] not in left]
     tr=next((r_ for r_ in range(3,ms_.max_row+1) if isinstance(ms_.cell(r_,1).value,int)),None)      # style template = the first material row of 02
     if tr is None: return None,0,left
@@ -985,6 +1010,7 @@ def _indirect_sheet(wb, ms_, direct, pc, sap, item_of, d0, ships):
            'Estimated stock today':round(y['st']),'SAP stock (MB52)':(round(y['sv']) if y['sv'] is not None else '-'),
            'Physical count':(round(y['cq']) if y['cq'] is not None else 'no counting'),'Count date':(cdt.to_pydatetime() if cdt is not None else '-'),
            'In transit':round(y['it']),'Next arrival':(y['nxt'].to_pydatetime() if y['nxt'] is not None else 'none'),'Overdue in transit':(round(y['ovd']) if y['ovd'] else '-'),
+           PO_HEAD:eta_days(pr_po_text([c],kind='PO'),x['need'],x['uom'] or ''),PR_HEAD:eta_days(pr_po_text([c],kind='PR'),x['need'],x['uom'] or ''),
            'Usage/Day':(round(x['need'],1) if x['need'] else '-'),UP_HEADS[0]:('fixed rate: PPC CS_Usage Per Day Consu.' if x['need'] else '-'),
            'Short from':((d0+pd.Timedelta(days=y['kz'])).to_pydatetime() if y['kz'] is not None else 'none'),
            'Days of cover (stock only)':(round(y['dos']) if y['dos'] is not None else '-'),'Shortage risk':y['cls'],
@@ -1307,13 +1333,14 @@ def make_daily_material_status(out_path, src_wb, AL_ORDER, bom, cnt_hdr, cnt_row
     _copy_sheet_to(src_wb['Material Status'],ms_)
     _ms_count_date(ms_)                                            # 'Count date' after 'Physical count' (user 30-Nov-2026, `count_date` = BOM Weekly)
     _ms_dashboard_cols(ms_,item_of)                                # 'Item Category' + 'Estimated stock today' = sheet 01 (user 1-Dec-2026)
+    _ms_eta_cols(ms_)                                              # 'ETA - PO' + 'ETA - PR' = sheet 01 (user 1-Dec-2026); before the Usage/Day group
     jc_=next((c_.column for c_ in ms_[2] if str(c_.value or '').strip()=='Item code'),None)
     if jc_ and usage_part_cols(ms_,2,'Usage/Day',{r_:ms_.cell(r_,jc_).value for r_ in range(3,ms_.max_row+1) if ms_.cell(r_,jc_).value}):   # the parts of Usage/Day next to it (user 1-Dec-2026)
         ju_=next(c_.column for c_ in ms_[2] if str(c_.value or '').strip()=='Usage/Day')
         for c_ in range(ju_+1,ju_+len(UP_HEADS)+1): ms_.column_dimensions[L(c_)].outline_level=1; ms_.column_dimensions[L(c_)].hidden=True   # one collapsed group (user 1-Dec-2026 "sheet 02 group column P to U")
         ms_.column_dimensions[L(ju_+len(UP_HEADS)+1)].collapsed=True; ms_.column_dimensions.max_outline=1
     check_notes(ms_,2)                                             # Usage/Day + Days of cover (+ all in transit) rule on the headers (user 1-Dec-2026)
-    wi_,n_ind,ind_left=_indirect_sheet(wb,ms_,direct,pc,sap,item_of,d0,ships)   # '03 Indirect Materials' = PPC CS_Usage, same layout as 02 (user 1-Dec-2026)
+    wi_,n_ind,ind_left=_indirect_sheet(wb,ms_,pc,sap,item_of,d0,ships)   # '03 Indirect Materials' = PPC CS_Usage, same layout as 02 (user 1-Dec-2026)
     web_news_sheet(ms_,2,1,())                                     # same 5_Web news-app look it had in 1_MRP
     if wi_ is not None: web_news_sheet(wi_,2,1,())                 # = 02
     for w_ in wb.worksheets:                                       # user, 18-Nov-2026: "hide all sheets except BOM Material Dashboard - Weekly" (+ Material Status 30-Nov-2026; RM Issues -> 1_MRP 1-Dec-2026; Indirect Materials 1-Dec-2026)
