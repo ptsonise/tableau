@@ -2,7 +2,7 @@ BOMD_HEAD='Component Description from BOM'
 BOM_DESC={}      # material code -> Description of the PPC BOM (filled in make_daily_material_status; used by the web page)
 DMS_NAME2='Item name'      # second Item name column, right before 'Stock zero from -> to' (user, 23-Nov-2026)
 SUB_HEAD='Covered by substitute'      # Settings SUBSTITUTES (sub_cover, user 25-Nov-2026); only when the run has a substitute
-DMS_WEEKLY_KEEP=('Item name',BOMD_HEAD,'Item Category','UOM','Estimated stock today','SAP stock (MB52)','Physical count','Days of cover (stock only)',SUB_HEAD,
+DMS_WEEKLY_KEEP=('Item name',BOMD_HEAD,'Item Category','UOM','Estimated stock today','SAP stock (MB52)','Physical count','Count date','Days of cover (stock only)',SUB_HEAD,
                  'Usage/Day (module plan)','First stock-zero day',DMS_NAME2,'Stock zero from \u2192 to (\u26a0 = starts inside the transit lead time)',
                  'Arrival at plant (Final AtA)',PO_HEAD,PR_HEAD,PGRN_HEAD,POD_HEAD,STS_HEAD,GRR_HEAD,GRL_HEAD)
 DMS_ORDER=[]     # (code, item name) in the row order of the DMS BOM Weekly sheet (web page list order, user 25-Nov-2026)
@@ -65,6 +65,16 @@ def _bom_weekly_keep(w, hr=2):
                 v_=sc_.get(str(w.cell(r_,jc_).value or '').strip().upper())
                 if v_: c_.value=v_; c_.alignment=Alignment(horizontal='left',vertical='center',wrap_text=False)
         hd={j:str(w.cell(hr,j).value or '').strip() for j in range(1,w.max_column+1)}
+    jp_=next((j for j,h in hd.items() if h=='Physical count'),None)
+    if jc_ and jp_:                                                # 'Count date' after 'Physical count' (user 30-Nov-2026, `count_date` = Material Status)
+        _ins_cols(w,jp_+1,1)
+        for r_ in range(1,w.max_row+1):
+            c_=w.cell(r_,jp_+1); c_._style=_cp2(w.cell(r_,jp_)._style)
+            if r_==hr: c_.value='Count date'
+            elif r_>hr and isinstance(w.cell(r_,jp_).value,(int,float)) and not isinstance(w.cell(r_,jp_).value,bool):
+                ds_=[d_ for d_ in (count_date(cd_) for cd_ in re.split(r'\s*(?:/|,|\+|\n)\s*',str(w.cell(r_,jc_).value or '')) if cd_.strip()) if d_ is not None]
+                if ds_: c_.value=min(ds_).to_pydatetime(); c_.number_format='dd-mmm-yy'
+        hd={j:str(w.cell(hr,j).value or '').strip() for j in range(1,w.max_column+1)}
     miss=[h for h in DMS_WEEKLY_KEEP if h not in hd.values() and h not in (DMS_NAME2,SUB_HEAD)]
     if miss: print(f"NOTE: {HEAT_NAME} (4_Status): column(s) not found, left out: {', '.join(miss)}",flush=True)
     _del_cols(w,[j for j,h in hd.items() if h and h not in DMS_WEEKLY_KEEP and not wk(h)])
@@ -94,7 +104,7 @@ def _dms_weekly_header(w, hr=2):
     import re as _re3
     for c in range(1,last+1):
         if _re3.fullmatch(r'\d{1,2}-[A-Za-z]{3}',str(w.cell(hr,c).value or '')): w.column_dimensions[L(c)].width=13
-    wid_={'Item name':39,BOMD_HEAD:40,SUB_HEAD:60,'Item Category':18,'UOM':5.6,'Estimated stock today':11.6,'SAP stock (MB52)':13,'Physical count':13,'Days of cover (stock only)':13,
+    wid_={'Item name':39,BOMD_HEAD:40,SUB_HEAD:60,'Item Category':18,'UOM':5.6,'Estimated stock today':11.6,'SAP stock (MB52)':13,'Physical count':13,'Count date':11,'Days of cover (stock only)':13,
           'Usage/Day (module plan)':13,'First stock-zero day':13,PGRN_HEAD:11.6,POD_HEAD:14,STS_HEAD:40,GRR_HEAD:13,GRL_HEAD:13}      # widths of the user's own file
     for c in range(1,last+1):
         h_=str(w.cell(hr,c).value or '')
@@ -133,7 +143,7 @@ def _dms_weekly_style(w, hr, last):
         elif h.startswith('Stock zero from'): g[c]='Z'
         else: g[c]=grp_.get(h,'M' if c==1 else g.get(c-1,'M'))
         if h=='Item name': seen_name=True
-    wid={'Item name':39,BOMD_HEAD:34,'Item Category':18,'UOM':6,'Estimated stock today':11,'SAP stock (MB52)':11,'Physical count':11,
+    wid={'Item name':39,BOMD_HEAD:34,'Item Category':18,'UOM':6,'Estimated stock today':11,'SAP stock (MB52)':11,'Physical count':11,'Count date':10,
          'Days of cover (stock only)':10,SUB_HEAD:44,'Usage/Day (module plan)':11,'First stock-zero day':11,'Arrival at plant (Final AtA)':48,
          PO_HEAD:42,PR_HEAD:42,PGRN_HEAD:11,POD_HEAD:14,STS_HEAD:40,GRR_HEAD:11,GRL_HEAD:16}
     for c,h in heads.items():
@@ -773,7 +783,7 @@ def read_gr_lines(mis_path, alias=None, fac=None):
     GR_LINES.clear(); GR_SUP.clear(); GR_NODATE.clear(); alias=alias or {}; fac=fac or {}
     read_ppc_gr(mis_path,alias,fac)
     try: rows=list(wb_ro(mis_path)['In Transit'].iter_rows(values_only=True))
-    except Exception as _e_: stop_run('reading the goods received since the count (PPC GRN)',_e_,file=PPC_SRC[0] or mis_path,sheet='In_Transit')
+    except Exception as _e_: stop_run('reading the goods received since the count (PPC GRN)',_e_,file=mis_path,sheet='In Transit')
     I_=IT_CANON.index; iF,iG,iD,iS=I_('Final RM Code'),I_('PPC GRN'),I_('GR. Date'),I_('Supplier Name')
     for r in rows[1:]:
         if not r or len(r)<=iD: continue
@@ -924,7 +934,7 @@ def pr_po_text(codes, sheet=None, own=False, kind=None, dated_only=False):
     if undated>1e-9: ln.append(f"No date: {undated:,.0f}")
     return '  |  '.join(ln)
 def read_ppc_gr(mis_path, alias, fac):
-    """PPC sheet 'GR' (SAP material documents) -> GR_REF: 'Qty in unit of entry' on 'Posting Date' (Debit/Credit 'H' = minus).
+    """PPC sheet 'GR' (SAP material documents) -> GR_REF: quantity on 'Posting Date', columns + sign by `gr_cols` (old + new layout).
        Material -> MIS MB52 Final Material Code, then the alternate-code alias. User 20-Nov-2026: "GR sheet is for reference only,
        don't count it in any calculation yet" -> only the 4_Status reference columns read GR_REF (`gr_ref_since`, `gr_ref_last`)."""
     GR_REF.clear()
@@ -936,8 +946,9 @@ def read_ppc_gr(mis_path, alias, fac):
     except Exception as _e_: _swallow(0,_e_); return False
     if not rows: return False
     hl=[' '.join(str(x or '').split()).lower() for x in rows[0]]
-    if not {'material','posting date','qty in unit of entry'}<=set(hl): return False
-    iM,iD,iQ=hl.index('material'),hl.index('posting date'),hl.index('qty in unit of entry'); iH=hl.index('debit/credit ind') if 'debit/credit ind' in hl else None
+    gc_=gr_cols(hl)                      # = `_gr_double_index`: old + new GR layout (user 30-Nov-2026)
+    if gc_ is None: return False
+    iM,iD,iQ,sg_=gc_
     fin=_mb52_final(mis_path)
     n=0
     for r in rows[1:]:
@@ -947,7 +958,7 @@ def read_ppc_gr(mis_path, alias, fac):
             try: q=float(q.replace(',',''))
             except ValueError: q=None
         if not c or not isinstance(q,(int,float)) or isinstance(q,bool) or not q: continue
-        q=abs(float(q))*(-1.0 if iH is not None and str(r[iH] or '').strip().upper()=='H' else 1.0)
+        q=sg_(r,float(q))
         c=fin.get(c,c)
         if c in alias: q=q*fac.get(c,1.0); c=alias[c]
         d=_any_date(r[iD]); n+=1

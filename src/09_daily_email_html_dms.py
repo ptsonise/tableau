@@ -773,6 +773,24 @@ def it_pod_status(codes, sheet=None, own=False, kind='pod'):
     return ' | '.join(f"{t_}: {', '.join(list(dict.fromkeys(d_))[:4])}"+(f" +{len(set(d_))-4} more" if len(set(d_))>4 else '') for t_,d_ in g_.items())
 def pod_text(codes, sheet=None, own=False): return it_pod_status(codes,sheet,own,'pod')
 def status_text(codes, sheet=None, own=False): return it_pod_status(codes,sheet,own,'status')
+def _ms_count_date(w, hr=2):
+    """4_Status Material Status: column 'Count date' right after 'Physical count' (user 30-Nov-2026), inside the 'STORE · stock' band.
+       Value = `count_date` of the row's Item code, only next to a counted quantity ('-' otherwise; supplier sub-rows blank)."""
+    from copy import copy as _cp
+    hd={str(w.cell(hr,j).value or '').strip():j for j in range(1,w.max_column+1)}
+    jp,jc=hd.get('Physical count'),hd.get('Item code')
+    if not jp or not jc: return
+    _ins_cols(w,jp+1,1); j=jp+1; w.column_dimensions[L(j)].width=11
+    for r_ in range(1,w.max_row+1):
+        w.cell(r_,j)._style=_cp(w.cell(r_,jp)._style)
+        if r_==hr: w.cell(r_,j).value='Count date'
+        elif r_>hr and w.cell(r_,jc).value:
+            q_=w.cell(r_,jp).value; d_=count_date(w.cell(r_,jc).value) if isinstance(q_,(int,float)) and not isinstance(q_,bool) else None
+            w.cell(r_,j).value=d_.to_pydatetime() if d_ is not None else '-'
+            if d_ is not None: w.cell(r_,j).number_format='dd-mmm-yy'
+    for m_ in list(w.merged_cells.ranges):                         # the band over 'Physical count' covers the new column too
+        if m_.min_row<hr and m_.max_col==jp:
+            r1,c1,r2=m_.min_row,m_.min_col,m_.max_row; w.unmerge_cells(str(m_)); w.merge_cells(start_row=r1,start_column=c1,end_row=r2,end_column=j)
 def make_daily_material_status(out_path, src_wb, AL_ORDER, bom, cnt_hdr, cnt_rows, d0, mis_path, ships=None):
     """4_Status_<date>.xlsx (user, Nov 2026) - 2 sheets: 'Materials Status' = (1) + (2) in ONE table (user, Nov 2026: "combine
        direct materials and other material then rename to Materials Status") + 'ALERT' (copy of the 1_MRP ALERT, without the 4 class cards).
@@ -1084,7 +1102,9 @@ def make_daily_material_status(out_path, src_wb, AL_ORDER, bom, cnt_hdr, cnt_row
         if n_ in wb.sheetnames: del wb[n_]
     if 'RM Issues' in wb.sheetnames: wb.move_sheet('RM Issues',offset=(wb.sheetnames.index(HEAT_NAME)+1 if HEAT_NAME in wb.sheetnames else 0)-wb.sheetnames.index('RM Issues'))
     ms_=wb.create_sheet('Material Status')                         # user 30-Nov-2026: "Move Material Status sheet from 1_MRP to 4_Status" - the finished 1_MRP sheet, as it was
-    _copy_sheet_to(src_wb['Material Status'],ms_); web_news_sheet(ms_,2,1,())       # same 5_Web news-app look it had in 1_MRP
+    _copy_sheet_to(src_wb['Material Status'],ms_)
+    _ms_count_date(ms_)                                            # 'Count date' after 'Physical count' (user 30-Nov-2026, `count_date` = BOM Weekly)
+    web_news_sheet(ms_,2,1,())                                     # same 5_Web news-app look it had in 1_MRP
     for w_ in wb.worksheets:                                       # user, 18-Nov-2026: "hide all sheets except BOM Material Dashboard - Weekly" (+ RM Issues 19-Nov, Material Status 30-Nov-2026)
         if w_.title not in (HEAT_NAME,'RM Issues','Material Status'): w_.sheet_state='hidden'
     vis=[i_ for i_,w_ in enumerate(wb.worksheets) if w_.sheet_state=='visible']

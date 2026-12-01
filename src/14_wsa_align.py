@@ -1181,7 +1181,7 @@ def align_wsa(src, AD, today=None, name_from=None):
         except OSError: pass
         raise RuntimeError(f'the aligned file did not pass its own check ({type(ex_).__name__}: {ex_}) - nothing was replaced')
     try:
-        os.replace(tmp,out)                                           # into the staging folder (safe save: commit_outputs moves it in at the end)
+        _mv(tmp,out)                                           # into the staging folder (safe save: commit_outputs moves it in at the end)
     except Exception as ex_:                                          # every way failed: your file stays as it is, the run goes on
         try: os.remove(tmp)
         except OSError: pass

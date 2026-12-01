@@ -213,11 +213,6 @@ def _it_formulas(path, sn, rows_, cols_):
     for i,r in enumerate(wb[sn].iter_rows(max_row=max(want),values_only=True),1):
         if i in want: n+=sum(1 for j in cols_ if j is not None and j<len(r) and isinstance(r[j],str) and r[j].startswith('='))
     wb.close(); return n
-def _ppc_files():
-    """Workbooks with 'PPC' in the name in the folders the PPC file is searched in (newest first)."""
-    fs=[os.path.join(fo,n) for fo in (globals().get('_PPC_DIRS') or []) if os.path.isdir(fo) for n in os.listdir(fo)
-        if n.lower().endswith('.xlsx') and 'ppc' in n.lower() and not n.startswith('~$') and not is_output_file(n)]
-    return sorted(dict.fromkeys(fs),key=os.path.getmtime,reverse=True)
 
 def read_ppc_in_transit(path, cat=None, why=None, info=None, wsa=None):
     """Your PPC 'In_Transit' sheet (the PPC In_Transit columns + your own): one dict per shipment line with a quantity still
@@ -228,7 +223,7 @@ def read_ppc_in_transit(path, cat=None, why=None, info=None, wsa=None):
        why (list) gets the reason when nothing is read, and a NOTE for quantity formulas with no saved result; info (dict) the sheet."""
     why=[] if why is None else why; info={} if info is None else info; bn=os.path.basename(path)
     try: wb=load_workbook(path,read_only=True,data_only=True)
-    except Exception as ex_: stop_run('reading in transit for the WSA column T (PPC In_Transit)',ex_,file=path,sheet='In_Transit')
+    except Exception as ex_: stop_run('reading in transit for the WSA column T (MIS In Transit)',ex_,file=path,sheet='In Transit')
     sn=_it_sheet(wb.sheetnames)
     if not sn: why.append(f"{bn} has no In_Transit sheet (its sheets: {', '.join(wb.sheetnames)})"); wb.close(); return None
     info['sheet']=sn; raw=[]; empty=0
@@ -284,16 +279,13 @@ def ppc_arrivals(DS, dates):
        why = why there are no arrivals (shown in T3 of the WSA sheets, the Inbound sheet 'PPC In Transit', the end of the console)."""
     why=[]; info={}
     none_=lambda lines_=None: dict(arr={},rows=[],skipped=[],src=None,fixes=[],lines=lines_ or [],why=why,sheet=info.get('sheet'))
-    if not PPC_SRC[0]:
-        why.append('no PPC file found (a workbook with Count + BOM sheets next to MRP.xlsx or the script)'); return none_()
-    cat=in_transit_catalog(PPC_SRC[0],MIS_PATH_[0] or globals().get('MIS'),DS)
+    it_=it_src()                                   # in transit = MIS 'In Transit' (user 30-Nov-2026) - = 1_MRP `ppc_it_rows`
+    if not it_:
+        why.append("no MIS RM Dashboard found (in transit = its sheet 'In Transit')"); return none_()
+    cat=in_transit_catalog(PPC_SRC[0],it_,DS)
     wsa_=dict(idx=wsa_ref_index(WSA_REFS[0]),alias=DS.get('alias') or {}) if WSA_REFS[0] else None
-    rows=read_ppc_in_transit(PPC_SRC[0],cat,why,info,wsa_)
-    if rows is None:
-        oth=[os.path.basename(p_) for p_ in _ppc_files() if os.path.abspath(p_)!=os.path.abspath(PPC_SRC[0]) and _it_sheet(_sheetnames(p_))]
-        if oth: why.append(f"an In_Transit sheet is in {', '.join(oth)}, but the PPC file used is {os.path.basename(PPC_SRC[0])} "
-                           "(the newest workbook with Count + BOM sheets) - keep one PPC file in the folder")
-        return none_()
+    rows=read_ppc_in_transit(it_,cat,why,info,wsa_)
+    if rows is None: return none_()
     if not rows: return none_()
     fixes=[x for x in rows if x.get('code') and x['code']!=x['final_code']]
     d0=pd.Timestamp(dates[0]).normalize(); nd=len(dates); idx={pd.Timestamp(d).normalize():k for k,d in enumerate(dates)}
@@ -303,7 +295,7 @@ def ppc_arrivals(DS, dates):
         c=x['code']
         x['mat']=None; x['qty_mrp']=None; x['arrive']=None; x['late']=False; x['in_mrp']=False
         if not c: skipped.append(f"{x['description'][:28]} - {x['supplier'][:24]} PO {x['po']} qty {x['qty']:,.0f}"); continue
-        q0=to_bom(c,x['qty'],None,x['supplier'],'PPC In_Transit (2_WSA)')      # YOUR BOM unit by the line's supplier (= 1_MRP normalize_in_transit)
+        q0=to_bom(c,x['qty'],None,x['supplier'],'MIS In Transit (2_WSA)')      # YOUR BOM unit by the line's supplier (= 1_MRP normalize_in_transit)
         if q0 is None: skipped.append(f"{c} PO {x['po']} qty {x['qty']:,.0f} (UNIT ? - {sap_unit(c)} to {bom_unit(c)} not known, left out)"); continue
         m=alias.get(c,c); q=q0*fac.get(c,1.0)
         if x['date'] is None: skipped.append(f"{c} PO {x['po']} qty {x['qty']:,.0f} (no arrival date)"); continue
@@ -313,15 +305,15 @@ def ppc_arrivals(DS, dates):
         arr.setdefault(m,[0.0]*nd)[k]+=q; used.append(x); sup.setdefault(m,{}).setdefault(k,set()).add(x['supplier'] or '?')
     if not arr:
         nd_=sum(1 for x in rows if x.get('code') and x['date'] is None); nm_=sum(1 for x in rows if not x.get('code'))
-        why.append(f"{len(rows)} lines read from {os.path.basename(PPC_SRC[0])}, none arrives in the planning period ({nd_} with no arrival date, {nm_} not BOM materials)")
-    return dict(arr=arr,rows=used,skipped=skipped,src=os.path.basename(PPC_SRC[0]),fixes=fixes,lines=rows,why=why,sheet=info.get('sheet'),sup=sup)
+        why.append(f"{len(rows)} lines read from {os.path.basename(it_)}, none arrives in the planning period ({nd_} with no arrival date, {nm_} not BOM materials)")
+    return dict(arr=arr,rows=used,skipped=skipped,src=os.path.basename(it_),fixes=fixes,lines=rows,why=why,sheet=info.get('sheet'),sup=sup)
 def _ppc_arrivals_safe(DS, dates):
     """ppc_arrivals; an unexpected cell in the In_Transit sheet must not stop the WSA alignment - it is reported instead."""
     try: return ppc_arrivals(DS,dates)
     except Exception as ex_:           # an empty column T = no arrivals on any 2_WSA sheet: wrong Balance / Plant Days -> stop
         import traceback
         tb_=traceback.extract_tb(ex_.__traceback__)[-1]
-        stop_run(f'placing the PPC In_Transit arrivals on the WSA sheets (script line {tb_.lineno}, {tb_.name})',ex_,file=PPC_SRC[0],sheet='In_Transit')
+        stop_run(f'placing the MIS In Transit arrivals on the WSA sheets (script line {tb_.lineno}, {tb_.name})',ex_,file=it_src(),sheet='In Transit')
 
 def align_capture(DS, pp_rows, dates):
     """After the OEM step of build_new_mrp: per material its non-OEM plan, OEM plan, own stock and per (MIS customer, line) use;

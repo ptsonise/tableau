@@ -335,7 +335,7 @@ def material_report(A, d0, fname=''):
 def unfreeze_all(path, keep=()):
     """Remove every frozen pane from the output workbook (edits the sheet XML directly, so formulas, cached values and formats stay),
        except on the sheets named in keep."""
-    import zipfile, shutil
+    import zipfile
     tmp_=path+'.unfreeze'
     with zipfile.ZipFile(path) as z0:
         wbx=z0.read('xl/workbook.xml').decode('utf-8'); rels=z0.read('xl/_rels/workbook.xml.rels').decode('utf-8')
@@ -354,12 +354,12 @@ def unfreeze_all(path, keep=()):
                 t=re.sub(r'(<selection\b[^>]*?)\s+pane="[^"]*"',r'\1',t)            # selections that pointed at a pane
                 data=t.encode('utf-8')
             zout.writestr(it,data)
-    shutil.move(tmp_,path)
+    _mv(tmp_,path)
 
 def reorder_sheets(pkg_path, first):
     """Puts the sheets named in 'first' at the front in that order (others keep their order after them) by editing the
        workbook XML only - charts and saved formula results stay. Sheet-scoped names (print titles) follow their sheet."""
-    import zipfile, shutil
+    import zipfile
     from lxml import etree
     M='http://schemas.openxmlformats.org/spreadsheetml/2006/main'; q=lambda t:'{%s}%s'%(M,t)
     z=zipfile.ZipFile(pkg_path); parts={n:z.read(n) for n in z.namelist()}; z.close()
@@ -389,7 +389,7 @@ def reorder_sheets(pkg_path, first):
     tmpz=pkg_path+'.reorder'
     with zipfile.ZipFile(tmpz,'w',zipfile.ZIP_DEFLATED) as zo:
         for n,b in parts.items(): zo.writestr(n,b)
-    shutil.move(tmpz,pkg_path)
+    _mv(tmpz,pkg_path)
 
 
 ALLOC_STOP_={}

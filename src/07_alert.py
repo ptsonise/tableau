@@ -382,6 +382,17 @@ def stock_src(b):
     if not isinstance(sap,(int,float)): sap=(own if cnt is None else None)
     est=float(e['est']) if e.get('est') is not None else own
     return dict(sap=(float(sap) if sap is not None else None),cnt=(float(cnt) if cnt is not None else None),est=est,own=own)
+_PC_ALL=[None]
+def count_date(code):
+    """Date of the physical count shown in 'Physical count' (user 30-Nov-2026: "insert Count date into sheet 01 and 03 in 4_Status") -
+       ONE rule for 4_Status BOM Weekly + Material Status: the Stock Check count date (`STOCK_EST`, = the count `stock_src` shows; a
+       material counted under 2+ codes = its oldest count with stock), else the PPC Count 'Count date' (materials not in the MRP).
+       None = not counted. The callers show it only next to a counted quantity."""
+    c=' '.join(str(code or '').split()); e=STOCK_EST.get(c) or {}
+    if e.get('count') is not None and e.get('date') is not None: return pd.Timestamp(e['date']).normalize()
+    if _PC_ALL[0] is None: _PC_ALL[0]=read_phys_counts(SETTINGS_SRC[0]) if SETTINGS_SRC and SETTINGS_SRC[0] else {}
+    d_=(_PC_ALL[0].get(c) or {}).get('date')
+    return pd.Timestamp(d_).normalize() if d_ is not None else None
 def sup_split(b):
     """Stock of a material by supplier (user, Nov 2026: "Stock Check: do not combine suppliers, e.g. glass FLAT and KIBING separated"):
        [dict(name, sap, cnt, est)] when 2+ suppliers hold stock, else None. est = the supplier rows of MRP Daily (b['sup']: MB52 batches,

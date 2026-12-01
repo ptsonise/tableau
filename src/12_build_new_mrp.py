@@ -101,7 +101,7 @@ def build_new_mrp(DS, BW, mis_path, out_path, prev_path=None, TD=None, old_mrp=N
         n_=sum(1 for e_ in STOCK_EST.values() if e_.get('days') and e_.get('count') is not None)
         n2_=sum(1 for e_ in STOCK_EST.values() if e_.get('days') and e_.get('count') is None)
         if n_ or n2_: print(f"Stock rolled forward to today: {n_} physical counts (count date older than today), {n2_} SAP stocks (old MIS file)")
-    except Exception as ex_: stop_run('rolling the physical counts forward to today (count - usage + PPC GRN)',ex_,file=PPC_SRC[0],sheet='Count / In_Transit')
+    except Exception as ex_: stop_run('rolling the physical counts forward to today (count - usage + PPC GRN)',ex_,file=PPC_SRC[0],sheet='Count / MIS In Transit')
     segment(DS,mis_path)                                          # ABC / XYZ class and target days per material
     # ---------- per-material analysis ----------
     mis=wb_ro(mis_path)
@@ -615,7 +615,7 @@ def build_new_mrp(DS, BW, mis_path, out_path, prev_path=None, TD=None, old_mrp=N
     for x_ in A:                                                       # one risk definition: status follows the shortage risk
         x_['status']={'ALERT':'CRITICAL','Short later':'AT RISK','Under lead time':'WATCH','No demand':'NO DEMAND'}.get(risk_info(x_,d0)['cls'],'OK')
     DS['blocks']=sorted(DS['blocks'],key=lambda b_:rrank(b_['mat']))
-    _daily(part); daily_part=out_path+'.daily.xlsx'; os.replace(part,daily_part)
+    _daily(part); daily_part=out_path+'.daily.xlsx'; _mv(part,daily_part)
     RM_={x['b']['mat']:x for x in rows_}                       # material -> its rows on MRP Daily
     # Settings cells of the line daily targets (the Settings sheet is written the same way at the end)
     TGT_CELL.clear()
@@ -880,7 +880,7 @@ def build_new_mrp(DS, BW, mis_path, out_path, prev_path=None, TD=None, old_mrp=N
     reorder_sheets(tmp,['Action List','MRP Daily','MRP by Line','MRP Weekly','In Transit Status','Substitute Advice','Stock Movement','Stock Data','Check','No Demand','Settings'])
     unfreeze_all(tmp)                                              # no frozen panes on any sheet of 1_MRP
     # all sheets visible (your choice); the main sheets stay first in the tab order                                # only the Action List is visible; every other sheet is hidden (formulas still use them)
-    os.replace(tmp,out_path)
+    _mv(tmp,out_path)
     SHIPS_.clear(); SHIPS_.update(ships)
     try: ALERT_ROWS[:]=build_alert_rows(A,d0,nd); ALERT_D0[0]=d0         # ALERT list (incl. the old Risk Charts rows), built once
     except Exception as ex_: import traceback; traceback.print_exc(); stop_run('building the ALERT list (ALERT, 4_Status, 5_Web, 6_Email would be empty)',ex_)

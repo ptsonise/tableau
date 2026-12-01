@@ -6,7 +6,7 @@ changing that area. New rule = one line here + detail there. Old history: `git l
 
 ## Code map (READ ONLY THE FILE YOU NEED - never `update_inbound.py` / `dist/`; find a function: `grep -n "def name" src/*.py`)
 `src/*.py` run in name order in ONE shared namespace (same as the old single file). New code goes in the file that owns the area.
-01 setup/config/constants | 02 workbook cache, PPC In_Transit read | 02b input check (`validate_inputs`, `INPUT_SPEC`) | 03 daily stock, MIS rebuild | 04 inventory, in transit, substitute advice |
+01 setup/config/constants | 02 workbook cache, in transit read (MIS In Transit) | 02b input check (`validate_inputs`, `INPUT_SPEC`) | 03 daily stock, MIS rebuild | 04 inventory, in transit, substitute advice |
 05 Check sheets, CS/PM | 06 user BOM, calc sheets | 07 ALERT | 08 RM issues, stock dashboard | 09 daily email, 5_Web html, DMS |
 10 DMS weekly, GR / PO readers, count history | 11 Settings, supplier map, module plan | 12 build_new_mrp | 13 map In_Transit, glass |
 14 WSA align (2_WSA) | 15 main run. `python build_single.py` -> `dist/update_inbound.py` = ONE file for the planner's PC (git-ignored).
@@ -28,13 +28,13 @@ changing that area. New rule = one line here + detail there. Old history: `git l
 
 ## Inputs / outputs / run
 Inputs (script folder): `WSA - Raw Material planning per day.xlsx`, `MRP.xlsx` (Settings sheet), `MIS RM Dashboard - WSA.xlsx`,
-`PPC*.xlsx` (WSA Plan, OEM Plan, Revised Plan, BOM, Count, GR, In_Transit, MB52, PR / PO, Pending GR, PM_CS_Usage), MB52.xlsx only
+`PPC*.xlsx` (WSA Plan, OEM Plan, Revised Plan, BOM, Count, GR (new layout 30-Nov-2026: 'Quantity' + 'Unit of Entry' + 'Movement Type', `gr_cols`), MB52, PR / PO, Pending GR, PM_CS_Usage), MB52.xlsx only
 when PPC has no MB52 sheet. Outputs: 1_MRP, Inbound, 4_Status, 2_WSA (.xlsx), 6_Email (.eml/.html),
 7_Summary, 5_Web (.html = the ONLY web page). Run `python update_inbound.py` (Python 3.9+, ~60 s);
 `--no-align`, `--keep-old`, `--check-only` (input check only, exit 1 = ERROR), `--max-age N`.
 **Safe save** (user 29-Nov-2026, src/01): every output is written to `_new_outputs/` (`out_dir()`), never straight to the output folder; at the end of a
 GOOD run `commit_outputs` reads every file back (`verify_output`), then previous set -> `backup/` (one set), new set in (renames, rolled back on failure).
-An output open in Excel (`locked_outputs`, before the run and before the move) = message + exit 1, nothing changed. Failed run = no output changed
+Every file swap = `_mv` (retries ~30 s, `MV_WAITS`: OneDrive / antivirus hold a just-written file, WinError 5 / 32; user 30-Nov-2026 FAILED run); reading an OUTPUT that is swapped later = `ro_book` (no open handle - Windows cannot replace a file the script holds; 1-Dec-2026 cause). An output open in Excel (`locked_outputs`, before the run and before the move) = message + exit 1, nothing changed. Failed run = no output changed
 (only `7_Summary_<date>_FAILED.txt`). New output code: write to `out_dir()`, read previous files from `OUTDIR`; never delete outputs yourself.
 
 **Output numbers** (one table `OUT_NAME` in `src/01`; the planner says "fix 3 ..."): 1_MRP (.xlsx) | 2_WSA (.xlsx) | 3_Inbound (.xlsx) |
@@ -49,12 +49,12 @@ back through `old_names_copy`. New sheet = add it to the table. 2_WSA keeps the 
 - **Stock** = MB52 (Unrestricted + QI), replaced by PPC Count (main table, 'Physical Count Qty_BOM' + 'Count date') rolled forward
   (count - usage + PPC GRN receipts since count). BASE DATE = MB52 file date when older than today. Count by supplier: usage by count share
   of the suppliers a customer with demand may use; a DEAD supplier (312 FLAT) keeps its count (`count_dead_sup`, user 28-Nov-2026).
-- **PPC GR sheet = reference only**, ONE exception (user 29-Nov-2026 '5 A', `gr_in_stock`): the part of a pending PPC In_Transit line whose invoice
+- **PPC GR sheet = reference only**, ONE exception (user 29-Nov-2026 '5 A', `gr_in_stock`): the part of a pending In Transit line whose invoice
   ('Reference') + material is posted on GR on / before the MB52 date leaves in transit, for an MB52-stock material only (counted material keeps it). A receipt goes to ITS OWN supplier.
 - **OEM**: OEM plan and JW stock at OEM are in NO calculation (stay visible as data). Subtract JW once (`own_stock` before the OEM step).
   OEM customer = Settings OEM = Yes + every PPC 'OEM Plan' customer + its MIS link (`oem_names` / `is_oem_cust`, one rule).
-- **In transit = PPC In_Transit ONLY** (MIS ignored). A line counts only with ETD + ETA + BL# + Final AtA; qty = Final Pending Qty;
-  date = Final ATA2 only when Final AtA has a date. PPC dates are the latest; never move the planner's WSA rows unless asked.
+- **In transit = MIS 'In Transit' ONLY** (user 30-Nov-2026, was PPC In_Transit; PPC In_Transit not read; `it_src`; labels still say 'PPC In Transit'). A line counts only with ETD + ETA + BL# + Final AtA; qty = Final Pending Qty;
+  date = Final ATA2 only when Final AtA has a date. In Transit dates are the latest; never move the planner's WSA rows unless asked.
 - **Material of a shipment**: supplier + description first (PPC Final RM Code overridden + CHECK if it doesn't fit); WSA PO + BL#;
   same description with different unit prices -> unit price + Final RM Code decide.
 - **Substitutes = separate materials everywhere** (own stock / plan / transit); substitute cover shown as presentation only (`sub_cover`).
@@ -85,6 +85,7 @@ back through `old_names_copy`. New sheet = add it to the table. 2_WSA keeps the 
 - **Excel font** (user 30-Nov-2026): EVERY cell of every .xlsx output (1_MRP, 2_WSA, 3_Inbound, 4_Status) = Calibri 9 (`OUT_FONT`, `xlsx_font`: zip edit of the
   font table at the end, so bold / italic / colours and cached values stay; overrides the Georgia / Segoe names of the web look in Excel).
 - **4_Status** = exactly 3 sheets (Weekly, RM Issues, Material Status), all in the 5_Web news-app look (user 29-Nov-2026 '4_Status too': red tab, red group labels over a black rule, Georgia names; RM Issues + Material Status via `web_news_sheet`, yellow input columns kept).
+  **Count date** (user 30-Nov-2026) after 'Physical count' on sheets 01 + 03 = `count_date` (Stock Check count date, else PPC Count date; only next to a counted qty).
   **Material Status** (user 30-Nov-2026): moved from 1_MRP (built there, copied in `make_daily_material_status`, then deleted from 1_MRP); table only, NO summary boxes / cards / notes under it (deleted, do not rebuild).
   Sheet 1: 'BOM Material Dashboard - Weekly' (columns = `DMS_WEEKLY_KEEP`, 5_Web look (user 27-Nov-2026),
   TWO rows per material (user 27-Nov-2026, 5_Web Summary layout C; the only sheet allowed two rows; + supplier sub-rows): row 1 = Item name, UOM, Estimated stock today,
