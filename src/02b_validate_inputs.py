@@ -3,7 +3,7 @@
 #            ERROR = the numbers would be wrong -> the run stops (stop_run); WARNING = the run goes on (listed again in 7_Summary).
 #            python update_inbound.py --check-only   = only this check (no output file written; exit 1 when there is an ERROR).
 #            New check = one line in INPUT_SPEC. Detail: docs/RULES_DETAIL.md 'Input check'.
-INPUT_MAX_AGE_ROW='input file max age (days)'      # optional Settings row of MRP.xlsx (column A = this text, column B = days)
+INPUT_MAX_AGE_ROW='input file max age (days)'      # optional Settings row (PPC workbook, else MRP.xlsx) (column A = this text, column B = days)
 
 # One line per sheet. file: WSA / PPC / MIS / MRP / MB52 (the files found above). use: 'calc' = in the numbers (problem = ERROR),
 # 'info' = information only (problem = WARNING). need: the sheet must be there. cols: headers found by name (spaces / case /
@@ -76,8 +76,8 @@ def validate_inputs():
     """Checks every input before the run (INPUT_SPEC). Prints one report; returns (errors, warnings) as lists of text lines.
        Reads the sheets read-only with values (the rows stay in the read cache, so the run does not read them twice)."""
     files={'WSA':SRC,'PPC':PPC_SRC[0],'MIS':MIS,'MRP':USER_MRP,'MB52':USER_MB52[0] if USER_MB52[0] and not USER_MB52_SHEET[0] else None}
-    why_missing={'WSA':'ERROR','PPC':"no PPC workbook - MB52 stock for every material, no PPC In_Transit, BOM from MRP.xlsx",
-                 'MIS':'no MIS RM Dashboard - only the Inbound file is built (no 1_MRP)','MRP':'no MRP.xlsx - Settings from the last 1_MRP, else script defaults',
+    why_missing={'WSA':'ERROR','PPC':"no PPC workbook - MB52 stock for every material, no PPC In_Transit, BOM from MRP.xlsx (if there)",
+                 'MIS':'no MIS RM Dashboard - only the Inbound file is built (no 1_MRP)','MRP':'no Settings sheet (PPC workbook or MRP.xlsx) - Settings from the last 1_MRP, else script defaults',
                  'MB52':None}
     err=[]; wrn=[]; ok=[]
     def add(sev,f,sh,txt):
@@ -97,10 +97,11 @@ def validate_inputs():
             elif why_missing[k]: wrn.append(f'WARNING: input check | {why_missing[k]}')
             continue
         if not os.path.exists(f): add('ERROR',f,None,'file not found'); continue
+        if k=='MRP' and 'PPC' in books and os.path.abspath(f)==os.path.abspath(files['PPC']): books[k]=books['PPC']; continue   # Settings + masters in the PPC file (1-Dec-2026)
         try: books[k]=load_workbook(f,read_only=True,data_only=True)
         except Exception as e_: add('ERROR',f,None,f'cannot be opened ({type(e_).__name__}: {str(e_)[:120]}) - close it in Excel / save it again'); continue
         d_=file_data_date(f); age=(today-d_).days if d_ is not None else None
-        if k!='MRP' and age is not None and age>lim:   # MRP.xlsx = Settings (master data): no age limit
+        if k!='MRP' and age is not None and age>lim:   # Settings workbook (master data): no age limit
             add('WARNING',f,None,f'saved {d_:%d-%b-%Y} = {age} days old (limit {lim} days, {lim_src}) - is this the latest file?')
         ok.append(f"  {k:<5}{os.path.basename(f)}  (saved {d_:%d-%b-%Y}, {age} day(s) old)" if d_ is not None else f'  {k:<5}{os.path.basename(f)}')
     for sp in INPUT_SPEC:
@@ -201,7 +202,7 @@ def openpyxl_col(n):
     from openpyxl.utils import get_column_letter
     return get_column_letter(n)
 def _v_settings(rows,f,sh,add):
-    """Settings of MRP.xlsx: a basic / advanced number that is not a number is skipped by read_settings = script default used silently."""
+    """Settings sheet (PPC workbook, else MRP.xlsx): a basic / advanced number that is not a number is skipped by read_settings = script default used silently."""
     key={a.lower():(b,a) for a,b,_ in SETTING_ROWS}
     for n,r in enumerate(rows,1):
         a=str(r[0]).strip().lower() if r and r[0] is not None else ''

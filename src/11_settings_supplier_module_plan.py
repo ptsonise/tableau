@@ -171,7 +171,7 @@ def make_settings_sheet(path, src=None):
     AR='Calibri'; NAVY='1F3864'; thin=Side(style='thin',color='BFBFBF'); bd=Border(left=thin,right=thin,top=thin,bottom=thin)
     wb=Workbook(); ws=wb.active; ws.title='Settings'; ws.sheet_view.showGridLines=False
     ws['A1']='Settings - all planning rules in one place. Type in the yellow cells, save, run the script'; ws['A1'].font=Font(name=AR,size=14,bold=True,color=NAVY)
-    ws['A2']=('Tip: copy this sheet into your MRP.xlsx once (right-click the tab > Move or Copy > Create a copy) and keep editing it there. Leave a rule blank when there is no real constraint.'
+    ws['A2']=('Tip: edit the Settings sheet of your PPC workbook (copy this sheet there once if it has none: right-click the tab > Move or Copy > Create a copy). Leave a rule blank when there is no real constraint.'
               +(f'  Read this run from: {os.path.basename(src)}' if src else '  (no Settings sheet found - defaults)'))
     ws['A2'].font=Font(name=AR,size=9,italic=True)
     yel=PatternFill('solid',fgColor='FFF2CC'); hf=Font(name=AR,size=10,bold=True,color='FFFFFF'); hfill=PatternFill('solid',fgColor=NAVY)

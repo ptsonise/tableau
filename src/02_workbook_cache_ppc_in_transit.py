@@ -601,7 +601,7 @@ def ppc_plan_sheet(ppc, base=None):
     merged=[(d.to_pydatetime(),ln,wp,cu,q,(mw if isinstance(mw,(int,float)) and not isinstance(mw,bool) else (q*wp/1e6 if isinstance(wp,(int,float)) else None)),'USA',mdl.get(cu.lower()))
             for d,ln,wp,cu,q,mw in rows if not is_az_line(ln)]           # Arizona plant ignored (user 1-Dec-2026)
     nomod=sorted({r[3] for r in merged if r[4] and not r[7]})
-    if nomod and not PLAN_NOTE[0]: print(f"NOTE: plan customer(s) with no Module Model on MRP.xlsx 'Index' (BOM by customer name = PPC BOM 'Customers' list, else MIS Standard BOM): {', '.join(nomod)}",flush=True)
+    if nomod and not PLAN_NOTE[0]: print(f"NOTE: plan customer(s) with no Module Model on the 'Index' sheet (PPC workbook) (BOM by customer name = PPC BOM 'Customers' list, else MIS Standard BOM): {', '.join(nomod)}",flush=True)
     merged.sort(key=lambda r:(pd.Timestamp(r[0]),str(r[1])))
     tot={}
     for r in merged: tot[r[1]]=tot.get(r[1],0.0)+r[4]
@@ -812,13 +812,17 @@ def _find_user_mrp():
     for p in sorted(cands,key=os.path.getmtime,reverse=True):
         if _is_user_mrp(p): return p
     return None
-if USER_MRP is None and not NO_MRP: USER_MRP=_find_user_mrp()
-if USER_MRP: print(f'Your MRP workbook (read only): {USER_MRP}')
-else: print('NOTE: no MRP.xlsx (with BOM and Production Plan sheets) found - 1_MRP uses the MIS plan only.')
 _PPC_DIRS=list(dict.fromkeys([os.path.dirname(os.path.abspath(USER_MRP)) if USER_MRP else os.getcwd(),OUTDIR,os.path.abspath(os.getcwd()),os.path.dirname(os.path.abspath(__file__))]))
 PPC_SRC[0]=find_ppc(_PPC_DIRS)
+if PPC_SRC[0] and 'Settings' in _sheetnames_raw(PPC_SRC[0]) and not NO_MRP:   # user 1-Dec-2026 "moved all sheets from MRP to PPC, i will delete MRP input":
+    if USER_MRP and os.path.abspath(USER_MRP)!=os.path.abspath(PPC_SRC[0]):     # Settings / Index / Common Name / Material Group / Batch Master = PPC workbook;
+        print(f"NOTE: {os.path.basename(USER_MRP)} is NOT read - Settings, Index, Common Name, Material Group and Batch Master come from {os.path.basename(PPC_SRC[0])}",flush=True)
+    USER_MRP=PPC_SRC[0]                                                          # MRP.xlsx is no longer needed (ignored when still there)
+elif USER_MRP is None and not NO_MRP: USER_MRP=_find_user_mrp()
+if USER_MRP: print(f'Your planning workbook (Settings, Index, masters; read only): {USER_MRP}')
+else: print('NOTE: no Settings sheet in the PPC workbook and no MRP.xlsx found - Settings from the last 1_MRP, else script defaults.')
 if PPC_SRC[0]: print(f'BOM and Stock Count read from: {os.path.basename(PPC_SRC[0])} (sheets BOM, Count'+(", module plan from '"+str(ppc_plan_name(_sheetnames(PPC_SRC[0])))+"')" if _has_ppc_plan(_sheetnames(PPC_SRC[0])) else ')'))
-else: print('WARNING: no PPC workbook (sheets Count + BOM) in the folder - physical stock counts come ONLY from the PPC Count sheet, so this run uses MB52 stock for every material; BOM is read from MRP.xlsx')
+else: print('WARNING: no PPC workbook (sheets Count + BOM) in the folder - physical stock counts come ONLY from the PPC Count sheet, so this run uses MB52 stock for every material; BOM is read from MRP.xlsx (if there)')
 USER_MB52_SHEET[0]=ppc_mb52_sheet(PPC_SRC[0]) if PPC_SRC[0] else None      # user 20-Nov-2026: "Find MB52 sheet from PPC from now on"
 if USER_MB52_SHEET[0]: USER_MB52[0]=PPC_SRC[0]
 else:

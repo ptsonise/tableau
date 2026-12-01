@@ -27,8 +27,8 @@ changing that area. New rule = one line here + detail there. Old history: `git l
    number / date wrong) = stop; WARNING (info sheet, duplicate key, file age, row not read) = go on. A new input / column the code reads = one line in `INPUT_SPEC`.
 
 ## Inputs / outputs / run
-Inputs (script folder): `WSA - Raw Material planning per day.xlsx`, `MRP.xlsx` (Settings + Index sheet), `MIS RM Dashboard - WSA.xlsx`,
-`PPC*.xlsx` (WSA_Arizona_OEM Prod Plan, BOM, Count, GR (new layout 30-Nov-2026: 'Quantity' + 'Unit of Entry' + 'Movement Type', `gr_cols`), MB52, PR / PO, Pending GR, PM_CS_Usage), MB52.xlsx only
+Inputs (script folder): `WSA - Raw Material planning per day.xlsx`, `MIS RM Dashboard - WSA.xlsx`,
+`PPC*.xlsx` (**also Settings, Index, Common Name, Material Group, Batch Master** - moved from MRP.xlsx, user 1-Dec-2026: PPC with a Settings sheet = `USER_MRP`, MRP.xlsx ignored / not needed; WSA_Arizona_OEM Prod Plan, BOM, Count, GR (new layout 30-Nov-2026: 'Quantity' + 'Unit of Entry' + 'Movement Type', `gr_cols`), MB52, PR / PO, Pending GR, PM_CS_Usage), MB52.xlsx only
 when PPC has no MB52 sheet. Outputs: 1_MRP, Inbound, 4_Status, 2_WSA (.xlsx), 6_Email (.eml/.html),
 7_Summary, 5_Web (.html = the ONLY web page). Run `python update_inbound.py` (Python 3.9+, ~60 s);
 `--no-align`, `--keep-old`, `--check-only` (input check only, exit 1 = ERROR), `--max-age N`.
@@ -48,7 +48,7 @@ back through `old_names_copy`. New sheet = add it to the table. 2_WSA keeps the 
   `read_block_plan` stops at the monthly summary) x qty per module = **MIS BOM FIRST** (user 1-Dec-2026 'scanning MIS BOM first ... then my BOM for material that can't
   find from MIS BOM', replaces 'PPC BOM first'; `mis_first_rate`, RM plan + `bom_usage`): MIS Standard BOM of the customer's MIS BOM Name on that line ('_IM' variants);
   PPC BOM only for a part MIS does not have (no code of that MIS material group; no group = code not in MIS) and for CS / PM (MIS has none); no MIS BOM = PPC BOM.
-  PPC BOM rows per customer: the FG Material's 'Customers' list (`bom_cust_names`), else MRP.xlsx 'Index' Module Model (`index_models`). One customer = ONE FG Material.
+  PPC BOM rows per customer: the FG Material's 'Customers' list (`bom_cust_names`), else 'Index' Module Model (PPC file) (`index_models`). One customer = ONE FG Material.
   MIS '-DCR' codes = their base material (planned on the base code).
 - **BOM vs MIS BOM** (user 1-Dec-2026 'always check my BOM and MIS BOM'): `bom_mis_questions` lists per customer + line where the PPC BOM uses another code for a
   MIS part ('PPC BOM differs from MIS BOM - MIS used': Check + 7_Summary + Settings rows). Settings **BOM SWAP** (Customer | Line blank = all | PPC code | MIS code |
@@ -62,7 +62,7 @@ back through `old_names_copy`. New sheet = add it to the table. 2_WSA keeps the 
   calculation (plan, stock, 2_WSA Balance). Supplier rows never hold JW (`plant_stock`). Only the Action List also shows a without-OEM scenario
   (USA Lines 1-4, Stock - 'to OEM Stock') as presentation.
 - **ARIZONA IGNORED** (user 1-Dec-2026 "ignore Arizona plant"): Arizona lines (PPC Arizona-1 / -2, MIS 'Arizona', `is_az_line`) are in NO calculation
-  or output - dropped at the source (`ppc_plan_sheet`, MIS rows via `plan_line_ok`); Arizona stock is not read. Module Models on MRP.xlsx 'Index' = the planner's.
+  or output - dropped at the source (`ppc_plan_sheet`, MIS rows via `plan_line_ok`); Arizona stock is not read. Module Models on the PPC 'Index' sheet = the planner's.
 - **In transit = MIS 'In Transit' ONLY** (user 30-Nov-2026, was PPC In_Transit; PPC In_Transit not read; `it_src`; labels still say 'PPC In Transit'). A line counts only with ETD + ETA + BL# + Final AtA; qty = Final Pending Qty;
   date = Final ATA2 only when Final AtA has a date. In Transit dates are the latest; never move the planner's WSA rows unless asked.
 - **Material of a shipment**: supplier + description first (PPC Final RM Code overridden + CHECK if it doesn't fit); WSA PO + BL#;
