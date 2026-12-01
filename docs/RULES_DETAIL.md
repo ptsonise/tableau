@@ -88,15 +88,10 @@ the other output, say why and ask. Shared logic (one source, check both when cha
   **Line BOM variant** (checker 1-Dec-2026): MIS runs 'Imperial Star' with '500 TC G2G_G12R_USA_35HS_IM' (JB 167, not 072); a plan customer on a
   line where MIS uses a variant of its linked BOM (same MIS customer + BOM name + a suffix) gets that BOM for that line only (`line_variant`,
   customer name unchanged = ALLOWED VENDORS still apply). MIS-only requirement rows count only on lines the PPC plan does not have (no double Imperial).
-- **Arizona = own plant** (user 1-Dec-2026 "Arizona lines use the MIS 'USA ARIZONA' stock column, not USA plant stock"): `is_az_line(ln)` (= `_line_key`
-  'Arizona'). PPC Arizona rows go to `AZ_ROWS` in `module_plan` (not `rows` / `modplan` -> not in any USA plan, CS / PM, target, 2_WSA, ALERT);
-  MIS Total Plan Req 'Arizona' rows fail `plan_line_ok` (not in the MIS plan / Check compare / MIS-only requirement). `AZ_STOCK` = RM Status
-  'USA ARIZONA' by header (INPUT_SPEC). 1_MRP '26 Arizona' (`make_arizona_xlsx`, last tab so the other sheet numbers stay): per MRP material Arizona
-  plan = sum of `bom_usage(mat, cs, row) x modules` over `AZ_ROWS`, Usage/Day = `usage_day` over the transit lead time, Days of cover (stock only),
-  first stock-zero day, line / customer; Arizona stock of non-MRP codes listed under it. No in transit (no destination plant in MIS In Transit).
-  Arizona stock of an alternate code counts on its MRP material (MIS 'Common Name' alias, = USA: busbar 036 -> 048). Customer links vote on USA days only
-  when the customer also runs a USA line. 1-Dec-2026: Arizona plan 0; stock 048 (via 036) 122,784 KG + RMRIBRW000038 (no MRP material). Test with Arizona-1 = 3,000 Banita/day 5-20 Dec: 14 materials
-  on the sheet, 0 USA ALERT rows changed.
+- **Arizona ignored** (user 1-Dec-2026 "ignore Arizona plant"; replaced the same day's 'Arizona = own plant' + 1_MRP '26 Arizona' sheet, deleted -
+  do not rebuild): `is_az_line(ln)` (= `_line_key` 'Arizona'). PPC Arizona-1 / -2 rows are dropped in `ppc_plan_sheet` (not in any plan, model, link,
+  target, 2_WSA, ALERT); MIS Total Plan Req 'Arizona' rows fail `plan_line_ok` (not in the MIS plan, Check compare, MIS-only requirement or link votes
+  through `tp_ok`). MIS RM Status 'USA ARIZONA' stock is not read (USA stock = MB52 plant 1602 + JW only).
 - **Substitutes = SEPARATE materials on EVERY sheet** (user 25-Nov-2026: "Show material and its substitutions, e.g. EPE 480 and EPE 420,
   SEPARATELY on every sheet and dashboard: each with its own stock, plan, in transit and arrivals ... when calculating inv days show when and
   what quantity is covered by which material and its substitution code"). A Settings SUBSTITUTES code that is itself an MRP material (own

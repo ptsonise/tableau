@@ -23,7 +23,6 @@ INPUT_SPEC=[
       cols=('FG Material','Material','Qty per Module','UoM','Customers'),
       key=('Material','Qty per Module'),num=('Qty per Module',),dup=('FG Material','Line #','Material','Customers','Supplier Code')),
  dict(file='PPC',sheet=('WSA_Arizona_OEM Prod Plan',),use='calc',need=True,cols=()),   # THE module plan (user 1-Dec-2026: WSA + OEM + Arizona lines, all count)
- dict(file='MIS',sheet=('RM Status for OEM JW',),use='calc',need=True,row='Material Code',cols=('Material Code','USA ARIZONA'),num=('USA ARIZONA',)),   # Arizona stock (1-Dec-2026)
  dict(file='MIS',sheet=('In Transit',),use='calc',need=False,row='Description',
       cols=('Supplier Name','Description','Final Pending Qty','Final AtA','Final RM Code','ETD','ETA as Per Booking|Revised ETA Port','HBLNo.|MBL','Invoice Number','PO'),
       warn_cols=('ETD','ETA as Per Booking|Revised ETA Port','HBLNo.|MBL','Invoice Number','PO'),

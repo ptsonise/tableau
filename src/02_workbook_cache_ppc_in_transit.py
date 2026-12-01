@@ -588,21 +588,21 @@ def index_models(base):
                 if len(r2)>jm and r2[jc] and isinstance(r2[jm],str) and r2[jm].strip().upper().startswith('BIN')}
     return {}
 def ppc_plan_sheet(ppc, base=None):
-    """Module plan = PPC 'WSA_Arizona_OEM Prod Plan': EVERY line on it (USA Line 1-4, OEM lines Imperial / Runergy, Arizona) counts
-       (user 1-Dec-2026 "dont ignore OEM production plan"). Returned in the Production Plan layout
+    """Module plan = PPC 'WSA_Arizona_OEM Prod Plan': EVERY line on it (USA Line 1-4, OEM lines Imperial / Runergy) counts
+       (user 1-Dec-2026 "dont ignore OEM production plan"); Arizona lines = ignored (user 1-Dec-2026 "ignore Arizona plant"). Returned in the Production Plan layout
        (Date, Production Line, Wp, Customer, Qty, MW, Plant, Module Model); Module Model = MRP.xlsx 'Index' by customer (`index_models`)."""
     hit=getattr(ppc,'_pp_merged',None)
     if hit is not None: return hit
     sn=ppc_plan_name(ppc.sheetnames); rows=read_block_plan(ppc[sn]); mdl=index_models(base)
     merged=[(d.to_pydatetime(),ln,wp,cu,q,(mw if isinstance(mw,(int,float)) and not isinstance(mw,bool) else (q*wp/1e6 if isinstance(wp,(int,float)) else None)),'USA',mdl.get(cu.lower()))
-            for d,ln,wp,cu,q,mw in rows]
+            for d,ln,wp,cu,q,mw in rows if not is_az_line(ln)]           # Arizona plant ignored (user 1-Dec-2026)
     nomod=sorted({r[3] for r in merged if r[4] and not r[7]})
     if nomod and not PLAN_NOTE[0]: print(f"NOTE: plan customer(s) with no Module Model on MRP.xlsx 'Index' (BOM by customer name, else MIS Standard BOM; no packaging BOM): {', '.join(nomod)}",flush=True)
     merged.sort(key=lambda r:(pd.Timestamp(r[0]),str(r[1])))
     tot={}
     for r in merged: tot[r[1]]=tot.get(r[1],0.0)+r[4]
     ds=[r[0] for r in merged]
-    PLAN_NOTE[0]=(f"Module plan from PPC '{sn}' ({min(ds):%d-%b-%y} to {max(ds):%d-%b-%y}; every line counts, OEM included): "
+    PLAN_NOTE[0]=(f"Module plan from PPC '{sn}' ({min(ds):%d-%b-%y} to {max(ds):%d-%b-%y}; every line counts, OEM included, Arizona ignored): "
                   +', '.join(f"{ln} {q:,.0f}" for ln,q in tot.items())+' modules') if merged else f"Module plan from PPC '{sn}': no rows with a quantity"
     print(PLAN_NOTE[0],flush=True)
     sh=_CachedSheet([PP_HDR]+[tuple(r) for r in merged],'Production Plan')

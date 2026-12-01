@@ -4,7 +4,7 @@
 PLAN_OEM='WSA'
 def plan_line_ok(line, oem, company, plant='USA'):
     if str(company or '').strip().upper()!=plant.upper(): return False
-    if is_az_line(line): return False                 # Arizona lines use Arizona stock (user 1-Dec-2026): not in the USA plan, see 'Arizona' sheet
+    if is_az_line(line): return False                 # Arizona plant ignored (user 1-Dec-2026): in no calculation
     if not PLAN_WSA_LINES_ONLY: return True
     ln=str(line or '').strip().upper()
     return str(oem or '').strip().upper()==PLAN_OEM and (ln.startswith('USA') or re.fullmatch(r'L\d+',ln) is not None)
@@ -302,9 +302,6 @@ def build_daily_stock(mis_path, start=None, ndays=None):
     if jw_neg: print("WARNING: MIS 'RM Status for OEM JW' has a NEGATIVE JW at the OEM for "+', '.join(f"{c_} ({q_:,.1f})" for c_,q_ in sorted(jw_neg.items()))
                      +" - counted as 0 (fix it in MIS)",flush=True)
     jw={c_:(0.0 if c_ in jw_neg else q_) for c_,q_ in jw.items()}
-    jaz_=next((c_ for c_ in rs.columns if ' '.join(str(c_).split()).upper()=='USA ARIZONA'),None)     # Arizona stock (user 1-Dec-2026), by header
-    AZ_STOCK.clear(); AZ_DESC.clear(); AZ_DESC.update({str(a_).strip():str(d_ or '') for a_,d_ in zip(bycol(rs,1),bycol(rs,3))})
-    if jaz_ is not None: AZ_STOCK.update({k_:v_ for k_,v_ in num(rs[jaz_]).groupby(bycol(rs,1).astype(str).str.strip()).sum().to_dict().items() if abs(v_)>1e-9})
     raw_stock=dict(stock); raw_jw=dict(jw)          # untouched copies, for the 'raw stock (own unit)' text
     # Alternate codes: other material codes with the same MIS Common Name as a dashboard material (e.g. Cell Fixation Tape T50:
     # dashboard RMTTT00000010 = 50 m rolls, stock and shipments on RMTTT00000018 = 100 m rolls). MIS converts their STOCK through

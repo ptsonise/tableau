@@ -44,7 +44,7 @@ Every file swap = `_mv` (retries ~30 s, `MV_WAITS`: OneDrive / antivirus hold a 
 back through `old_names_copy`. New sheet = add it to the table. 2_WSA keeps the planner's own sheet names.
 
 ## Calculation rules (detail: RULES_DETAIL 'Key rules')
-- **Demand** = module plan (PPC 'WSA_Arizona_OEM Prod Plan', user 1-Dec-2026: EVERY line counts - USA Line 1-4, OEM Imperial / Runergy, Arizona;
+- **Demand** = module plan (PPC 'WSA_Arizona_OEM Prod Plan', user 1-Dec-2026: EVERY line counts - USA Line 1-4, OEM Imperial / Runergy (Arizona ignored);
   `read_block_plan` stops at the monthly summary) x qty per module (PPC BOM via the customer's Module Model from MRP.xlsx 'Index', `index_models`;
   else MIS Standard BOM). Plan customer -> MRP customer only via LINKS / Settings MIS LINK.
 - **Stock** = MB52 (Unrestricted + QI) + JW stock at the OEM (negative JW = 0 + WARNING), MB52 replaced by PPC Count (main table, 'Physical Count Qty_BOM' + 'Count date') rolled forward
@@ -55,10 +55,8 @@ back through `old_names_copy`. New sheet = add it to the table. 2_WSA keeps the 
 - **OEM COUNTS** (user 1-Dec-2026 "dont ignore OEM production plan", replaces 'OEM in NO calculation'): OEM plan AND JW stock at the OEM are in every
   calculation (plan, stock, 2_WSA Balance). Supplier rows never hold JW (`plant_stock`). Only the Action List also shows a without-OEM scenario
   (USA Lines 1-4, Stock - 'to OEM Stock') as presentation.
-- **ARIZONA = own plant** (user 1-Dec-2026): Arizona lines (PPC Arizona-1 / -2, MIS 'Arizona', `is_az_line`) are in NO USA calculation / output (taken out
-  at the source: `module_plan` -> `AZ_ROWS`, MIS rows via `plan_line_ok`); they are planned on MIS RM Status 'USA ARIZONA' stock (`AZ_STOCK`) on 1_MRP
-  '26 Arizona' only (`make_arizona_xlsx`: same `bom_usage` / `usage_day`, no in transit - MIS In Transit has no destination). Module Models on
-  MRP.xlsx 'Index' are the planner's (Banita / Rowdy Creek / PGR to be added by the planner).
+- **ARIZONA IGNORED** (user 1-Dec-2026 "ignore Arizona plant"): Arizona lines (PPC Arizona-1 / -2, MIS 'Arizona', `is_az_line`) are in NO calculation
+  or output - dropped at the source (`ppc_plan_sheet`, MIS rows via `plan_line_ok`); Arizona stock is not read. Module Models on MRP.xlsx 'Index' = the planner's.
 - **In transit = MIS 'In Transit' ONLY** (user 30-Nov-2026, was PPC In_Transit; PPC In_Transit not read; `it_src`; labels still say 'PPC In Transit'). A line counts only with ETD + ETA + BL# + Final AtA; qty = Final Pending Qty;
   date = Final ATA2 only when Final AtA has a date. In Transit dates are the latest; never move the planner's WSA rows unless asked.
 - **Material of a shipment**: supplier + description first (PPC Final RM Code overridden + CHECK if it doesn't fit); WSA PO + BL#;
@@ -84,7 +82,7 @@ back through `old_names_copy`. New sheet = add it to the table. 2_WSA keeps the 
 - **Days-of-cover names**: 'Days of cover (stock only)', '(+ next arrival only)', '(+ all in transit)'.
 
 ## Output layout rules (detail: RULES_DETAIL 'ALERT', 'Dashboards', '2_WSA', 'Daily email')
-- **1_MRP**: last tab '26 Arizona' (Arizona plant, see Calculation rules); ALERT first tab (Material Status moved to 4_Status, user 30-Nov-2026); ALERT (formulas) / Calc / line sheets; ETD alert; NO dashboard sheets;
+- **1_MRP**: ALERT first tab (Material Status moved to 4_Status, user 30-Nov-2026); ALERT (formulas) / Calc / line sheets; ETD alert; NO dashboard sheets;
   no hidden sheets. ALERT = band row 1, header row 2, data from row 3 (`ALERT_HR`=2; NO summary boxes, class cards or note, user 27-Nov-2026). No 'Action' column on any sheet. No INVENTORY / QUALITY on ALERT / Material Status.
 - **1_MRP sheets 1-5** (ALERT, ETD alert, Action List, ALERT (formulas), RM Issues = '05 Issues', moved back from 4_Status user 1-Dec-2026) = 5_Web look (`web_style_mrp`, user 27-Nov-2026; news-app look 29-Nov-2026: red tab, Georgia red title, red group labels over a black rule, Georgia item names); presentation only.
 - **Inbound**: no ALERT sheets (only 'ETD alert').
@@ -177,7 +175,6 @@ not shown there, user 29-Nov-2026 'no'). Planner's 'Glass G12R Topcon Subanci' s
 updated yet. DMS 'Other Materials' mostly 'No demand' (PPC Count col K XLOOKUP).
 
 ## Open points (ask the user; remove when answered)
-- MIS Total Plan Req has 288,333 Arizona modules (Desri, Rowdy Creek, Banita), PPC Arizona plan = 0; since 1-Dec-2026 MIS Arizona is shown nowhere (not USA). Ask: show the MIS vs PPC Arizona gap on '26 Arizona'?
 - Substitute RTV drum RMRTV00000006-DCR (DR) / RMRTV00000013 (ML): no KG conversion known -> substitute cover blank. Ask: KG per DR / per ML (PPC Count row).
 - A counted material whose SAP GR is posted BEFORE its count date is also in stock twice (count + pending line). Not in 5 A. Ask: drop those too?
 - Speed (~70 s): which outputs are opened daily + 'Timing:' line from user's PC - not answered.

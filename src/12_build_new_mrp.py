@@ -804,8 +804,6 @@ def build_new_mrp(DS, BW, mis_path, out_path, prev_path=None, TD=None, old_mrp=N
     for n_ in ('it','sc','uc','pk','pc','ck','sg','ml'):
         if os.path.exists(sec(n_)): os.remove(sec(n_))
     make_no_demand_xlsx(DS,mis_path,bom,modplan,BW,part); graft_sheet(tmp,part,'No Demand',tab_color=GREY); os.remove(part)
-    n_az=make_arizona_xlsx(A,DS['dates'],part,DS.get('alias'),DS.get('alias_factor')); graft_sheet(tmp,part,'Arizona',tab_color=GREY); os.remove(part)
-    print(f"Arizona (own stock, MIS 'USA ARIZONA'; not in the USA plan): {n_az} MRP materials with Arizona plan or stock, {sum(1 for r_ in AZ_ROWS for q_ in r_['v'] if q_):,} Arizona plan days",flush=True)
     def _how(p_):
         w=Workbook(); h=w.active; h.title='How it works'
         lines=[('How this MRP works (current logic - details per header on the Definitions sheet)',True),('',False),
