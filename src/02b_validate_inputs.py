@@ -22,7 +22,7 @@ INPUT_SPEC=[
  dict(file='PPC',sheet=('BOM',),use='calc',need=True,row='FG Material',orphan='Material',
       cols=('FG Material','Material','Qty per Module','UoM','Customers'),
       key=('Material','Qty per Module'),num=('Qty per Module',),dup=('FG Material','Line #','Material','Customers','Supplier Code')),
- dict(file='PPC',sheet=('WSA_Arizona_OEM Prod Plan',),use='calc',need=True,cols=()),   # THE module plan (user 1-Dec-2026: WSA + OEM + Arizona lines, all count)
+ dict(file='PPC',sheet=('WSA_Arizona_OEM Prod Plan',),use='calc',need=True,cols=()),   # THE module plan (user 1-Dec-2026: WSA + OEM lines count, Arizona ignored)
  dict(file='MIS',sheet=('In Transit',),use='calc',need=False,row='Description',
       cols=('Supplier Name','Description','Final Pending Qty','Final AtA','Final RM Code','ETD','ETA as Per Booking|Revised ETA Port','HBLNo.|MBL','Invoice Number','PO'),
       warn_cols=('ETD','ETA as Per Booking|Revised ETA Port','HBLNo.|MBL','Invoice Number','PO'),

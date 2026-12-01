@@ -211,7 +211,7 @@ UNIT_SHEETS={'MB52':('material',[('total stock','base unit of measure'),('unrest
              'Total Plan Req':('standard bom.material code',[('standard bom.bom','standard bom.uom'),('total requirement','standard bom.uom')],None,['standard bom.uom']),
              'Standard BOM':('material code',[('bom','uom')],None,['uom']),
              'Common Name':('material code',[],None,['uom']),
-             'RM Status for OEM JW':('material code',[(k,'uom') for k in ('usa','usa warehouse','usa arizona','jw wsa to oem','usa depot')],'make',['uom']),
+             'RM Status for OEM JW':('material code',[(k,'uom') for k in ('usa','usa warehouse','jw wsa to oem','usa depot')],'make',['uom']),
              'PR':('material',[('quantity requested','unit of measure'),('quantity ordered','unit of measure')],'name of supplier',['unit of measure']),
              'PO':('material',[('order quantity','order unit'),('still to be delivered (qty)','order unit'),('still to be invoiced (qty)','order unit'),
                                ('quantity in sku','stockkeeping unit')],'supplier/supplying plant',['order unit','stockkeeping unit']),
@@ -529,7 +529,7 @@ PPC_SRC=[None]     # PPC workbook (sheets 'Count' + 'BOM' + 'WSA_Arizona_OEM Pro
 PP_HDR=('Date','Production Line','Wp','Customer','Qty','MW','Plant','Module Model')
 def _cu_clean(x): return ' '.join(str(x or '').split())
 def read_block_plan(ws):
-    """PPC 'WSA_Arizona_OEM Prod Plan' (user 1-Dec-2026: WSA + OEM + Arizona lines in ONE sheet): blocks side by side, one per production
+    """PPC 'WSA_Arizona_OEM Prod Plan' (user 1-Dec-2026: WSA + OEM + Arizona lines in ONE sheet; Arizona ignored, `ppc_plan_sheet`): blocks side by side, one per production
        line (line name above the block, then Wp / Customer / Qty / MW), one row per date. A new header row starts a new set of blocks.
        The daily table ends where the dates stop going forward (the monthly MW summary under it is not plan).
        Returns [(date, line, wp, customer, qty, mw)] for every cell with a Qty and a customer name."""
