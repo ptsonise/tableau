@@ -395,13 +395,13 @@ def _wsa_sheet_series(m, d0, nd):
     return out
 def _vp_from_sheets(S, sheets):
     """vendor_pools-like result of a material split over 2+ WSA sheets: short when any sheet is short (its customers may not use the
-       other sheet's suppliers) - eff = the short sheets together (never above the pooled projection S); lock = 0 (the material row is not pulled down by a short sheet)."""
-    nd=len(S); eff=[0.0]*nd; lock=[0.0]*nd; short=[0.0]*nd
+       other sheet's suppliers) - eff = the short sheets together (never above the pooled projection S); lock = S - eff."""
+    nd=len(S); eff=[0.0]*nd; lock=[0.0]*nd
     for k in range(nd):
         v=[sv[1][k] for sv in sheets.values() if k<len(sv[1])]
         neg=sum(x for x in v if x<0)
-        eff[k]=min(S[k],neg) if neg<-1e-6 else S[k]; short[k]=max(0.0,S[k]-eff[k])   # lock stays 0: a short sheet does not pull down the others (user 1-Dec-2026)
-    return dict(lock=lock,eff=eff,first=next((k for k in range(nd) if short[k]>0.5),None),sheets=sheets,pools={sh:sv[1] for sh,sv in sheets.items()},who={},sup={})
+        eff[k]=min(S[k],neg) if neg<-1e-6 else S[k]; lock[k]=max(0.0,S[k]-eff[k])
+    return dict(lock=lock,eff=eff,first=next((k for k in range(nd) if lock[k]>0.5),None),sheets=sheets,pools={sh:sv[1] for sh,sv in sheets.items()},who={},sup={})
 def vp_console(VP, d0):
     """One console text for vendor_pools results {name: vp}: the rule and whether it moved a stock-zero day."""
     out=[]
@@ -765,7 +765,7 @@ def align_wsa(src, AD, today=None, name_from=None):
             _xcell(f"{XL('ppcit')}3",(f"PPC In Transit = {PPC['src']} sheet {PPC.get('sheet') or 'In_Transit'}: Final Pending Qty. on Final AtA (late = today); material traced by your WSA PO + BL#, description, supplier, RM Code (Inbound sheet 'PPC In Transit')" if PARR else 'PPC In Transit: EMPTY - '+'; '.join(PPC.get('why') or ['no PPC file / In_Transit sheet'])),SX['note']))
         vpn_=w.get('vp')
         r3+=_xcell(f"{XL('vlock')}3",('Settings ALLOWED VENDORS: '+vp_rules_txt(vpn_)+'. Customers without a vendor rule may use the other vendors\' surplus; a customer may use every vendor listed for it, top row first (+ stock of unknown vendor). '
-                                       f"Column V (Plant + Port Days, PPC In Transit) subtracts column {XL('vlock')} = stock + arrivals no customer short that day may use (0 = the rule changes nothing that day)."
+                                       f"Column V (Plant + Port Days, PPC In Transit) subtracts column {XL('vlock')} = DEAD supply only (stock + arrivals no customer with demand may use; 0 = nothing). A vendor group that is short is NOT taken out of the other groups - see the vendor note column."
                                        if w.get('vp') else 'Settings ALLOWED VENDORS: no vendor rule for the customers of this sheet (any vendor).'),SX['note'])
         u4_=w['U'] if w['ufix'] else (B['uom'] or w['U'])          # user, Nov 2026: keep M2 (SAP) - a wrong label ('Pcs' on EVA / EPE 420) shows the MRP unit
         r4=_xcell('A4','Unit of Measurement',SX['label'])+_xcell('C4',u4_,SX['info'])+(_xcell('E4',f"MRP unit: {w['U']}",SX['info']) if w['U'] and _ug(u4_)!=_ug(w['U']) else (_xcell('E4',B['unote'],SX['info']) if B.get('unote') else ''))
