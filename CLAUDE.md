@@ -89,9 +89,9 @@ back through `old_names_copy`. New sheet = add it to the table. 2_WSA keeps the 
   **Count date** (user 30-Nov-2026) after 'Physical count' on sheets 01 + 02 = `count_date` (Stock Check count date, else PPC Count date; only next to a counted qty).
   **Material Status** (user 30-Nov-2026): moved from 1_MRP (built there, copied in `make_daily_material_status`, then deleted from 1_MRP); table only, NO summary boxes / cards / notes under it (deleted, do not rebuild).
   Sheet 1: 'BOM Material Dashboard - Weekly' (columns = `DMS_WEEKLY_KEEP`, 5_Web look (user 27-Nov-2026),
-  TWO rows per material (user 27-Nov-2026, 5_Web Summary layout C; the only sheet allowed two rows; + supplier sub-rows): row 1 = Item name, UOM, Estimated stock today, In transit, Usage/Day, Days of cover (+ all in transit) (`DMS_CHECK`, 1-Dec-2026),
+  TWO rows per material (user 27-Nov-2026, 5_Web Summary layout C; the only sheet allowed two rows; + supplier sub-rows): row 1 = Item name, UOM, Estimated stock today, In transit, Usage/Day, Days of cover (+ all in transit) (`DMS_CHECK`, 1-Dec-2026; the Usage/Day parts = own collapsed group, also on 02),
   Days of cover, week chips; row 2 = merged detail line 'Stock zero from → to' (red) + 'next: <the Arrival at plant column text>' (grey, = `ata_show`: days of cover, next 4 dates + '+N more'; same text on 5_Web Summary); all other columns stay as ONE collapsed
-  outline group; filter Days of cover < 22 on hidden key column (detail row hides with its material), print rows-fit A4 = `_dms_two_rows`).
+  outline group; filter Days of cover < 22 on the VISIBLE 'Cover (filter key)' + 'Material (filter key)' (item name on the material, detail and supplier rows: filter 1 material, user 1-Dec-2026) right of the weeks, not printed (detail row hides with its material), print rows-fit A4 = `_dms_two_rows`).
 - **2_WSA.xlsx**: one layout per sheet (rows 1-6 info, header row 7, columns A..AL), past rows = values, today on = formulas with
   cached values; must read back before replacing.
 - **5_Web.html** = only web page; news-app look (user 29-Nov-2026, Economist app screenshot: white, serif headlines, red kicker, top section tabs with red underline, bottom icon bar; own title, no brand copied); light theme; shows every BOM Weekly row and column (`DMS_INFO`), PO / PR ETA,

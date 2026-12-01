@@ -5,9 +5,8 @@ SUB_HEAD='Covered by substitute'      # Settings SUBSTITUTES (sub_cover, user 25
 DMS_WEEKLY_KEEP=('Item name',BOMD_HEAD,'Item Category','UOM','Estimated stock today','In transit','SAP stock (MB52)','Physical count','Count date','Days of cover (stock only)',SUB_HEAD,
                  'Usage/Day (module plan)','Days of cover (+ all in transit)','First stock-zero day',DMS_NAME2,'Stock zero from \u2192 to (\u26a0 = starts inside the transit lead time)',
                  'Arrival at plant (Final AtA)',PO_HEAD,PR_HEAD,PGRN_HEAD,POD_HEAD,STS_HEAD,GRR_HEAD,GRL_HEAD)
-DMS_CHECK=('Estimated stock today','In transit','Days of cover (stock only)','Usage/Day (module plan)','Usage/Day window (transit lead time)',
-           'Production days in window (plan > 0)','Module plan in window (modules)','Module plan per day (modules ÷ production days)','Modules × usage per module (by customer)','Plan need in window (module plan × usage per module)',
-           'Days of cover (+ all in transit)')   # row 1 of the two-row
+DMS_CHECK=('Estimated stock today','In transit','Days of cover (stock only)','Usage/Day (module plan)','Days of cover (+ all in transit)')   # the Usage/Day parts (UP_HEADS) right
+           # after Usage/Day = their OWN collapsed outline group (user 1-Dec-2026 "sheet 01 group column M to R")   # row 1 of the two-row
                  # layout = the check of Days of cover (+ all in transit) = (stock + in transit) / Usage/Day (user 1-Dec-2026 "add column ... so that I could check")
 DMS_ORDER=[]     # (code, item name) in the row order of the DMS BOM Weekly sheet (web page list order, user 25-Nov-2026)
 DMS_INFO={}      # (code, item name) -> [(header, text)] of every info column of the DMS BOM Weekly sheet (filled by _dms_info_capture; read by the web page)
@@ -320,12 +319,16 @@ def _dms_two_rows(w, ck, d0, hr=2):
             w.row_dimensions[q].height=14; w.row_dimensions[q].hidden=h_
     for r_,h_ in hid.items():
         if r_ not in ck: w.row_dimensions[f(r_)].hidden=h_         # group band rows keep their shown / hidden state
-    hc=last+1; w.cell(hr,hc,'Cover (filter key)')._style=_cp.copy(w.cell(hr,jc)._style)
+    hc=last+1; hm=last+2; w.cell(hr,hc,'Cover (filter key)')._style=_cp.copy(w.cell(hr,jc)._style)
+    w.cell(hr,hm,'Material (filter key)')._style=_cp.copy(w.cell(hr,jc)._style)
     for r_ in mat:
-        v=days[r_]
+        v=days[r_]; nm_=w.cell(f(r_),jn).value
         for n in range(f(r_),f(r_)+2+len(SUB_[r_])):                 # material, detail and supplier rows hide / show together
             y=w.cell(n,hc,v if isinstance(v,(int,float)) and not isinstance(v,bool) else None); y.number_format='0.0'
-    w.column_dimensions[L(hc)].hidden=True
+            y=w.cell(n,hm,nm_); y.font=Font(name=FN,size=8,color='FF'+WMUT); y.alignment=Alignment(horizontal='left',vertical='center')
+    w.column_dimensions[L(hc)].width=9; w.column_dimensions[L(hm)].width=30     # VISIBLE keys (user 1-Dec-2026 "difficult when I want to filter 1 material"):
+    # 'Cover' = the < PRINT_MAX_COVER filter (clear it from its own header), 'Material' = the item name on every row of the material, so
+    # picking one name shows the material row + its detail row + its supplier rows; right of the weeks, outside the print area
     for c in range(1,last+1):                                     # every column that is not row 1: one collapsed outline group
         cd=w.column_dimensions[L(c)]
         if c in keep: cd.outline_level=0; cd.hidden=False; continue
@@ -338,7 +341,7 @@ def _dms_two_rows(w, ck, d0, hr=2):
             t_=w.cell(1,m_.min_col).value
             if isinstance(t_,str) and 0<vis<len(t_)*1.25: w.cell(1,m_.min_col).value=t_.split(' ')[0]
     end=max(f(r_)+1+len(SUB_[r_]) for r_ in mat)
-    w.auto_filter.ref=f'A{hr}:{L(hc)}{end}'
+    w.auto_filter.ref=f'A{hr}:{L(hm)}{end}'
     w.auto_filter.filterColumn=[FilterColumn(colId=hc-1,customFilters=CustomFilters(customFilter=[CustomFilter(operator='lessThan',val=str(PRINT_MAX_COVER))]))]
     if miss: print(f"NOTE: {HEAT_NAME} (4_Status) detail row: no ALERT row for {', '.join(sorted(set(miss)))} - 'next:' shows '-'",flush=True)
     return len(mat)

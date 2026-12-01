@@ -667,7 +667,7 @@ def print_a4_all(wb, label):
                 tc=(h.get('Component'),h.get('Component description'))
                 print_a4(ws,4,gr,tc if all(tc) else None,f'{label} - Action List')
             elif ws.title==HEAT_NAME and str(ws.cell(2,1).value or '').strip()=='Item name':
-                h=hd(ws,2); last=max(h.values())               # user 25-Nov-2026: all ROWS on one page height, columns across pages
+                h=hd(ws,2); last=max(c_ for k_,c_ in h.items() if not str(k_).endswith('(filter key)'))   # user 25-Nov-2026: all ROWS on one page height, columns across pages; the filter keys (user 1-Dec-2026) are not printed
                 print_rows_fit(ws,2,_band_groups(ws,1,last),(1,1),f'{label} - {HEAT_NAME}')
         except Exception as _e_: _swallow(1459,_e_)
 

@@ -1197,7 +1197,10 @@ def make_daily_material_status(out_path, src_wb, AL_ORDER, bom, cnt_hdr, cnt_row
     _ms_count_date(ms_)                                            # 'Count date' after 'Physical count' (user 30-Nov-2026, `count_date` = BOM Weekly)
     _ms_dashboard_cols(ms_,item_of)                                # 'Item Category' + 'Estimated stock today' = sheet 01 (user 1-Dec-2026)
     jc_=next((c_.column for c_ in ms_[2] if str(c_.value or '').strip()=='Item code'),None)
-    if jc_: usage_part_cols(ms_,2,'Usage/Day',{r_:ms_.cell(r_,jc_).value for r_ in range(3,ms_.max_row+1) if ms_.cell(r_,jc_).value})   # the parts of Usage/Day next to it (user 1-Dec-2026)
+    if jc_ and usage_part_cols(ms_,2,'Usage/Day',{r_:ms_.cell(r_,jc_).value for r_ in range(3,ms_.max_row+1) if ms_.cell(r_,jc_).value}):   # the parts of Usage/Day next to it (user 1-Dec-2026)
+        ju_=next(c_.column for c_ in ms_[2] if str(c_.value or '').strip()=='Usage/Day')
+        for c_ in range(ju_+1,ju_+len(UP_HEADS)+1): ms_.column_dimensions[L(c_)].outline_level=1; ms_.column_dimensions[L(c_)].hidden=True   # one collapsed group (user 1-Dec-2026 "sheet 02 group column P to U")
+        ms_.column_dimensions[L(ju_+len(UP_HEADS)+1)].collapsed=True; ms_.column_dimensions.max_outline=1
     check_notes(ms_,2)                                             # Usage/Day + Days of cover (+ all in transit) rule on the headers (user 1-Dec-2026)
     web_news_sheet(ms_,2,1,())                                     # same 5_Web news-app look it had in 1_MRP
     for w_ in wb.worksheets:                                       # user, 18-Nov-2026: "hide all sheets except BOM Material Dashboard - Weekly" (+ Material Status 30-Nov-2026; RM Issues -> 1_MRP 1-Dec-2026)
