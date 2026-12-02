@@ -77,8 +77,8 @@ Needs: Python 3.9+, pandas, openpyxl, lxml
 import bisect
 import sys, os, re, glob, time, math, json, datetime as dt, warnings
 # OUTPUT FILE NAMES - ONE table (user, Nov 2026: short names that start with a number, so the planner can say "fix 3"). Change a name here only.
-OUT_NAME={'mrp':'1_MRP','wsa':'2_WSA','inb':'3_Inbound','dms':'4_Status','web':'5_Web','mail':'6_Email','sum':'7_Summary','rev':'8_Review'}
-_OUT_OLD={'mrp':'MRP_Daily','wsa':'WSA_Daily','inb':'Inbound','dms':'Daily_Material_Status','web':'Material_Daily_Update','mail':'Daily_Email','sum':'Run_Summary','rev':'Review_Panel'}
+OUT_NAME={'mrp':'1_MRP','wsa':'2_WSA','inb':'3_Inbound','dms':'4_Status','dms4':'4b_Status_L1-4','web':'5_Web','mail':'6_Email','sum':'7_Summary','rev':'8_Review'}
+_OUT_OLD={'mrp':'MRP_Daily','wsa':'WSA_Daily','inb':'Inbound','dms':'Daily_Material_Status','dms4':'Daily_Material_Status_L1-4','web':'Material_Daily_Update','mail':'Daily_Email','sum':'Run_Summary','rev':'Review_Panel'}
 RETIRED_KINDS=('rev',)    # 8_Review = 5_Web 'Review' tab since 29-Nov-2026: no longer written; a previous file goes to backup/ at the next good run
 def outfile_name(k,ext=''): return f'{OUT_NAME[k]}_{dt.date.today():%Y-%m-%d}'+('.'+ext if ext else '')
 def out_rx(k): return '(?:'+OUT_NAME[k]+'|'+_OUT_OLD[k]+')'            # today's name or the old long name (old files are still cleaned up)
@@ -488,7 +488,8 @@ def usage_parts(P, lt, k0=0):
        per module, BOM unit), ud = tot / days (None = no production). ONE calculation: `usage_day` returns its ud."""
     n=max(1,int(lt or LEAD_TIME_RM or 1)); nz=[v for v in list(P or [])[k0:k0+n] if v>0]
     return dict(k0=k0,n=n,days=len(nz),tot=float(sum(nz)),ud=(sum(nz)/len(nz)) if nz else None)
-NO_OEM_LINES={'L1','L2','L3','L4'}     # USA Lines 1-4 = the plant without the OEM lines (Imperial, Runergy); Action List + 4_Status 'Inv. days without OEM'
+NO_OEM_LINES={'L1','L2','L3','L4'}     # USA Lines 1-4 = the plant without the OEM lines (Imperial, Runergy); Action List + the 4b_Status_L1-4 scenario
+SCEN_L14=[False]                       # True = the 4b_Status_L1-4 pass (user 2-Dec-2026): module plan of USA Lines 1-4 only (`plan_line_ok`, `ppc_plan_sheet`) and NO JW stock at the OEM (`build_daily_stock`); everything else = the main logic
 def plan_wo_oem(b):
     """Module plan of a material per day WITHOUT the OEM lines (USA Lines 1-4 only): ONE rule for the Action List and 4_Status (user 2-Dec-2026)."""
     nd_=len(b.get('plan') or []); p_=[0.0]*nd_
@@ -578,6 +579,7 @@ def project_of(cu):
     m=difflib.get_close_matches(k,list(PROJECT_OF),n=1,cutoff=0.85)
     return PROJECT_OF[m[0]] if m else cu
 SUP_CODE={'KB':'KIBING','KN':'KIBING','FL':'FLAT','XY':'XINYI','XI':'XINYI'}   # Stock Count supplier code -> vendor name
+STOCK_EST_MAIN={}  # 4b_Status_L1-4 pass only: STOCK_EST of the main run (the count roll-forward uses the SAME usage per day = what happened to the plant stock, all lines)
 STOCK_EST={}       # code -> SAP stock, count, count date, usage / receipts since, estimated stock today (Stock Check sheet)
 COUNTED_RM={}      # raw material -> physical count used instead of MIS MB52 (your Stock Count)
 SDG={}             # material -> {(type, source, source code): qty, uom, factor} (Action List source columns, RM / PM Status)

@@ -5,8 +5,7 @@ SUB_HEAD='Covered by substitute'      # Settings SUBSTITUTES (sub_cover, user 25
 DMS_WEEKLY_KEEP=('Item name',BOMD_HEAD,'Item Category','UOM','Estimated stock today','In transit','SAP stock (MB52)','Physical count','Count date','Days of cover (stock only)',SUB_HEAD,
                  'Usage/Day (module plan)','Days of cover (+ all in transit)','First stock-zero day',DMS_NAME2,'Stock zero from \u2192 to (\u26a0 = starts inside the transit lead time)',
                  'Arrival at plant (Final AtA)',PO_HEAD,PR_HEAD,PGRN_HEAD,POD_HEAD,STS_HEAD,GRR_HEAD,GRL_HEAD)
-OEM_DAYS_HEADS=('Inv. days with OEM','Inv. days without OEM','Inv. days ignoring JW stock at OEM')   # 4_Status, every sheet, right after 'Days of cover (+ all in transit)' (user 2-Dec-2026)
-DMS_CHECK=('Estimated stock today','In transit','Days of cover (stock only)','Usage/Day (module plan)','Days of cover (+ all in transit)')+OEM_DAYS_HEADS   # the Usage/Day parts (UP_HEADS) right
+DMS_CHECK=('Estimated stock today','In transit','Days of cover (stock only)','Usage/Day (module plan)','Days of cover (+ all in transit)')   # the Usage/Day parts (UP_HEADS) right
            # after Usage/Day = their OWN collapsed outline group (user 1-Dec-2026 "sheet 01 group column M to R")   # row 1 of the two-row
                  # layout = the check of Days of cover (+ all in transit) = (stock + in transit) / Usage/Day (user 1-Dec-2026 "add column ... so that I could check")
 DMS_ORDER=[]     # (code, item name) in the row order of the DMS BOM Weekly sheet (web page list order, user 25-Nov-2026)
@@ -1165,6 +1164,7 @@ def estimate_counted_stock(blocks, mis_path, d0):
         if cnt is not None and date is not None:
             days=max(0,(d0-pd.Timestamp(date).normalize()).days)
             P=list(b.get('plan') or []); ud=(sum(P[:7])/min(7,len(P))) if P else 0.0
+            if SCEN_L14[0] and (STOCK_EST_MAIN.get(m) or {}).get('use_day') is not None: ud=STOCK_EST_MAIN[m]['use_day']      # 4b_Status_L1-4: the plant stock today is a fact = the main run's roll-forward (all lines); only JW is taken out
             rc=sum(gr_between(c_,pd.Timestamp(date).normalize(),d0) for c_ in [m]+alts_)   # GR after the count day (GR. Date, Excel number read as a date - was Final AtA)
             rs_={}                                                # the same receipts by their supplier (apply_count_by_supplier: a receipt goes to its own supplier)
             for c_ in [m]+alts_:

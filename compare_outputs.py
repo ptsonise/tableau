@@ -15,7 +15,7 @@ Exit code 0 = same output, 1 = differences (listed, first 15 per file), 2 = a fi
 import sys, os, re, datetime as dt, warnings
 warnings.filterwarnings('ignore')      # openpyxl: 'marked as a date but outside the limits' on the planner's own WSA cells (same in both runs)
 
-OUT_RX = re.compile(r'^[1-8]_[A-Za-z]+_\d{4}-\d{2}-\d{2}( \(2\))?\.(xlsx|html|eml|txt)$')
+OUT_RX = re.compile(r'^[1-8]b?_[A-Za-z]+(?:_L1-4)?_\d{4}-\d{2}-\d{2}( \(2\))?\.(xlsx|html|eml|txt)$')
 _DATE = re.compile(r'_\d{4}-\d{2}-\d{2}')
 
 

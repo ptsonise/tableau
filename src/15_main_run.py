@@ -1,3 +1,31 @@
+def make_status_l14(mis, bw, prev):
+    """4b_Status_L1-4 (user 2-Dec-2026 "4.status is too complicated due to with and without oem. Splits in 2 outputs, one for only line 1 to 4 ignore JW
+       stock at the OEM, and one for all including oem"): the SAME calculation as the main run (build_daily_stock -> build_new_mrp -> 4_Status), run a
+       second time with `SCEN_L14` on = module plan of USA Lines 1-4 only + no JW stock at the OEM (`plan_line_ok`, `ppc_plan_sheet`, `build_daily_stock`).
+       Runs LAST (it overwrites the run globals, which are put back); its 1_MRP is a temp file that is thrown away. 4_Status (main) = all lines + JW."""
+    import tempfile, shutil, io, contextlib
+    tmp_=tempfile.mkdtemp(prefix='l14_'); out_=os.path.join(tmp_,outfile_name('mrp','xlsx'))
+    keep_=dict(rows=list(ALERT_ROWS),d0=ALERT_D0[0],nodem=list(NODEM_),notes=len(RUN_NOTES),sl=len(SUMMARY_LINES),sw=dict(SWALLOWED)); q0_=_QUIET[0]; buf_=io.StringIO()
+    STOCK_EST_MAIN.clear(); STOCK_EST_MAIN.update({k_:dict(v_) for k_,v_ in STOCK_EST.items()}); SCEN_L14[0]=True; _QUIET[0]=True
+    try:
+        with contextlib.redirect_stdout(buf_):
+            ADDED_MATS.clear()                                       # the first resolve_substitutes of the main run saw none (it fills them later in build_daily_stock)
+            prepare_mis(mis,USER_MRP,prev); SUBS_ISSUES[:]=resolve_substitutes(mis) if SUBS else []
+            ds_=build_daily_stock(mis); attach_wsa(ds_,bw)
+            build_new_mrp(ds_,bw,mis,out_,prev_path=prev,TD=LEAD_TIME_RM,old_mrp=USER_MRP)
+        f_=os.path.join(tmp_,outfile_name('dms','xlsx'))
+        if not os.path.exists(f_): raise RuntimeError('the scenario run wrote no 4_Status file: '+' | '.join(l_ for l_ in buf_.getvalue().splitlines() if 'NOTE' in l_ or 'ERROR' in l_)[-400:])
+        finalize_sheet_names(('dms',f_))
+        wb_=load_workbook(f_); lab_='USA Lines 1-4 only: OEM plan and JW stock at the OEM are NOT counted (4_Status = all lines + JW)'      # the scenario is named on every sheet
+        for w_ in wb_.worksheets:
+            c_=w_['A1']; c_.value=('MATERIAL  ·  '+lab_) if str(c_.value or '')=='MATERIAL' else lab_; c_.font=Font(name='Calibri',size=10,bold=True,color='E3120B'); c_.alignment=Alignment(horizontal='left',vertical='center',wrap_text=False)
+        wb_.save(f_); shutil.move(f_,os.path.join(out_dir(),outfile_name('dms4','xlsx')))
+        n_=sum(1 for r_ in ALERT_ROWS if not r_.get('sup_row'))
+    finally:
+        SCEN_L14[0]=False; STOCK_EST_MAIN.clear(); _QUIET[0]=q0_; ALERT_ROWS[:]=keep_['rows']; ALERT_D0[0]=keep_['d0']; NODEM_[:]=keep_['nodem']; del RUN_NOTES[keep_['notes']:]
+        del SUMMARY_LINES[keep_['sl']:]; SWALLOWED.clear(); SWALLOWED.update(keep_['sw'])
+        shutil.rmtree(tmp_,ignore_errors=True)
+    return n_
 if __name__=='__main__':
     t0=time.time()
     run_input_check()       # INPUT CHECK first (src/02b): one report; ERROR = run stops, --check-only = only this
@@ -582,6 +610,8 @@ if __name__=='__main__':
                 if _a: WSA_DLV.setdefault(str(_a.get('where') or _a.get('code') or '').strip(),(_s.get('dlv') or [],_s.get('nd') or 0))
             try: write_material_daily_update(ALERT_ROWS,ALERT_D0[0],os.path.dirname(os.path.abspath(outn)))     # 5_Web (+ 'Review' tab = old 8_Review, user 29-Nov-2026)
             except Exception as ex_: print(f'NOTE: Material Daily Update not written ({type(ex_).__name__}: {ex_})')
+            try: print(f'4b_Status_L1-4 saved (USA Lines 1-4 only, no JW stock at the OEM): {make_status_l14(MIS,BW,prev)} ALERT rows',flush=True)                      # 4b_Status_L1-4: the same run for USA Lines 1-4 without JW stock at the OEM (user 2-Dec-2026)
+            except Exception as ex_: import traceback; traceback.print_exc(); print(f'WARNING: 4b_Status_L1-4 not written ({type(ex_).__name__}: {ex_}) - the previous file is kept')
         except _CaptureDone: pass                                    # step 1 of the alignment: numbers captured, no 1_MRP needed
         except PermissionError as ex_:                               # outputs are written in the staging folder: a lock here is an input / temp file
             print(f'ERROR building 1_MRP: a file was locked ({ex_}) - close it and run again. No output file was changed.')

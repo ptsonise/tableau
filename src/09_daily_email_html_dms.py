@@ -893,42 +893,6 @@ def usage_part_cols(w, hr, ucol, codes):
         if m_.min_row<hr and m_.max_col==ju:
             r1,c1,r2=m_.min_row,m_.min_col,m_.max_row; w.unmerge_cells(str(m_)); w.merge_cells(start_row=r1,start_column=c1,end_row=r2,end_column=ju+n)
     return filled
-def oem_days_cols(w, hr, ucol, codes):
-    """4_Status, every sheet (user 2-Dec-2026 "all sheet in 4.status show me inv days with and without oem"): `OEM_DAYS_HEADS` right after
-       'Days of cover (+ all in transit)'. WITH OEM = that column's own value (OEM lines and JW stock at the OEM are in every calculation);
-       WITHOUT OEM = (stock - JW stock at the OEM + in transit) / Usage/Day of USA Lines 1-4 only (`plan_wo_oem`, `usage_day`) = ALERT row 'inv_wo'
-       (same Usage/Day window as the main column); IGNORING JW STOCK AT THE OEM (user 2-Dec-2026) = (stock - JW + in transit) / the main Usage/Day (OEM plan still counts) = row 'inv_nojw'. The ALERT row of a sheet row = same code and the same Usage/Day; no match / no demand = '-'.
-       codes = {row: code}. Supplier sub-rows stay blank. Returns the rows filled."""
-    from copy import copy as _cp
-    hd={str(w.cell(hr,j).value or '').strip():j for j in range(1,w.max_column+1)}
-    jd,ju=hd.get('Days of cover (+ all in transit)'),hd.get(ucol)
-    if not jd or not ju: return 0
-    by={}
-    for r_ in ALERT_ROWS: by.setdefault(str(r_.get('code') or '').strip().upper(),[]).append(r_)
-    n=len(OEM_DAYS_HEADS); _ins_cols(w,jd+1,n); filled=0
-    for k_,h_ in enumerate(OEM_DAYS_HEADS,1):
-        j=jd+k_; w.column_dimensions[L(j)].width=13
-        for r_ in range(1,w.max_row+1): w.cell(r_,j)._style=_cp(w.cell(r_,jd)._style)
-        w.cell(hr,j).value=h_
-    for r_,code in codes.items():
-        if r_<=hr: continue
-        d_=w.cell(r_,jd).value; u_=w.cell(r_,ju).value
-        if not isinstance(d_,(int,float)) or isinstance(d_,bool): continue
-        w.cell(r_,jd+1).value=d_
-        wo_=nj_='-'
-        if isinstance(u_,(int,float)) and not isinstance(u_,bool):
-            cand=[x for k_ in re.split(r'\s*(?:/|,|\+|\n)\s*',str(code or '').strip().upper()) for x in by.get(k_,[]) if x.get('up') and x['up'].get('ud')]
-            ar=min(cand,key=lambda x: abs(x['up']['ud']-u_),default=None)
-            if ar is not None and abs(ar['up']['ud']-u_)<=max(0.06,abs(u_)*0.001):       # same ALERT row (code + Usage/Day)
-                if ar.get('inv_wo') is not None: wo_=ar['inv_wo']
-                if ar.get('inv_nojw') is not None: nj_=ar['inv_nojw']
-        for k_,v_ in ((2,wo_),(3,nj_)):
-            w.cell(r_,jd+k_).value=v_ if v_=='-' else (round(v_) if isinstance(d_,int) else v_)
-        filled+=1
-    for m_ in list(w.merged_cells.ranges):                         # a band ending at the days-of-cover column covers the new columns too
-        if m_.min_row<hr and m_.max_col==jd:
-            r1,c1,r2=m_.min_row,m_.min_col,m_.max_row; w.unmerge_cells(str(m_)); w.merge_cells(start_row=r1,start_column=c1,end_row=r2,end_column=jd+n)
-    return filled
 def check_notes(w, hr, code_col='Item code', codes=None):
     """4_Status, every sheet (user 1-Dec-2026 "add columns ... so that I could check" the Usage/Day and Days of cover (+ all in transit) rule):
        Excel note `CHECK_DEF` on the 'Usage/Day' and 'Days of cover (+ all in transit)' headers, and on 'Estimated stock today' of a row whose
@@ -1051,7 +1015,6 @@ def _indirect_sheet(wb, ms_, pc, sap, item_of, d0, ships):
            'Short from':((d0+pd.Timedelta(days=y['kz'])).to_pydatetime() if y['kz'] is not None else 'none'),
            'Days of cover (stock only)':(round(y['dos']) if y['dos'] is not None else '-'),'Shortage risk':y['cls'],
            'Days of cover (+ all in transit)':(round(y['dit']) if y['dit'] is not None else '-')}
-        v[OEM_DAYS_HEADS[0]]=v[OEM_DAYS_HEADS[1]]=v[OEM_DAYS_HEADS[2]]=v['Days of cover (+ all in transit)']      # CS / PM: a fixed daily rate, no OEM plan or JW stock to take out = the same days
         for j in range(1,nc+1):
             h_=str(ms_.cell(2,j).value or '').strip(); t=ms_.cell(tr,j)
             cc=wi.cell(r_,j,(v.get(h_,'-' if h_ in UP_HEADS else None) if h_ else None)); cc._style=_cp(t._style)
@@ -1359,7 +1322,6 @@ def make_daily_material_status(out_path, src_wb, AL_ORDER, bom, cnt_hdr, cnt_row
             jc_=_col_of(w,2,'Code'); ck_={r_:str(w.cell(r_,jc_).value or '').strip() for r_ in _code_rows(w,3,jc_)} if jc_ else {}
             _bom_weekly_keep(wb[HEAT_NAME])
             usage_part_cols(wb[HEAT_NAME],2,'Usage/Day (module plan)',ck_)     # the parts of Usage/Day next to it (user 1-Dec-2026; 5_Web Details show them too)
-            oem_days_cols(wb[HEAT_NAME],2,'Usage/Day (module plan)',ck_)      # Inv. days with / without OEM (user 2-Dec-2026)
             _dms_info_capture(wb[HEAT_NAME],ck_)                # the web page shows every column of this sheet (user 25-Nov-2026)
             check_notes(wb[HEAT_NAME],2,codes=ck_)              # Usage/Day + Days of cover (+ all in transit) rule on the headers (user 1-Dec-2026)
             _dms_two_rows(wb[HEAT_NAME],ck_,d0)                 # LAST step: two rows per material (user 27-Nov-2026, 5_Web Summary layout); rows shift, so after the capture above
@@ -1377,7 +1339,6 @@ def make_daily_material_status(out_path, src_wb, AL_ORDER, bom, cnt_hdr, cnt_row
         ju_=next(c_.column for c_ in ms_[2] if str(c_.value or '').strip()=='Usage/Day')
         for c_ in range(ju_+1,ju_+len(UP_HEADS)+1): ms_.column_dimensions[L(c_)].outline_level=1; ms_.column_dimensions[L(c_)].hidden=True   # one collapsed group (user 1-Dec-2026 "sheet 02 group column P to U")
         ms_.column_dimensions[L(ju_+len(UP_HEADS)+1)].collapsed=True; ms_.column_dimensions.max_outline=1
-    if jc_: oem_days_cols(ms_,2,'Usage/Day',{r_:ms_.cell(r_,jc_).value for r_ in range(3,ms_.max_row+1) if ms_.cell(r_,jc_).value})   # Inv. days with / without OEM (user 2-Dec-2026); 03 copies this header
     check_notes(ms_,2)                                             # Usage/Day + Days of cover (+ all in transit) rule on the headers (user 1-Dec-2026)
     wi_,n_ind,ind_left=_indirect_sheet(wb,ms_,pc,sap,item_of,d0,ships)   # '03 Indirect Materials' = PPC CS_Usage, same layout as 02 (user 1-Dec-2026)
     web_news_sheet(ms_,2,1,())                                     # same 5_Web news-app look it had in 1_MRP

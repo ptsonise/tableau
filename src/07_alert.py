@@ -128,7 +128,7 @@ def build_alert_rows(A, d0, nd):
         b=x['b']; m=b['mat']
         lt=b.get('lt_used')
         shs=[g for g in on.get(m,[]) if g.get('dem_by_date')]
-        if len(shs)>1:                                       # one row per customer project (WSA sheet)
+        if len(shs)>1 and not SCEN_L14[0]:                   # one row per customer project (WSA sheet); 4b_Status_L1-4: the sheets' demand is the aligned 2_WSA (all lines) = not the scenario -> the material row (module plan L1-4 + vendor rules)
             for g in shs:
                 bb=g.get('bal_by_date') or {}; st=bb.get(dts[0])
                 if st is None: st=bb.get(g['asof'])
@@ -159,11 +159,6 @@ def build_alert_rows(A, d0, nd):
             dc_=(VP_MRP.get(m) or {}).get('dead_cum') if (vl_ and dn_) else None     # dead stock / arrivals are already out of stock / Tp: only the rest is a lock
             if dc_: vl_=[max(0.0,v_-(dc_[k_] if k_<len(dc_) else 0.0)) for k_,v_ in enumerate(vl_)]
             r['vlock']=list(vl_)[:nd] if vl_ and any(v_>1e-6 for v_ in vl_) else None
-            nw_=None if x.get('no_demand') else usage_day(plan_wo_oem(b),lt_of(b))       # Usage/Day without the OEM lines (user 2-Dec-2026 'inv days with and without OEM')
-            oem_=0.0 if b.get('count_stock') else float(b.get('st_jw') or 0.0)             # JW stock at the OEM = out of the without-OEM stock
-            r['inv_wo']=(max(0.0,float(r['stock'] or 0.0)-oem_+float(r['tr_tot'] or 0.0))/nw_) if nw_ else None
-            na_=None if x.get('no_demand') else x.get('pl_need')                           # scenario 'ignore JW stock at the OEM': all lines (OEM plan counts), stock without the JW (user 2-Dec-2026)
-            r['inv_nojw']=(max(0.0,float(r['stock'] or 0.0)-oem_+float(r['tr_tot'] or 0.0))/na_) if na_ else None
             r.update(up=(None if x.get('no_demand') else usage_parts(b.get('plan') or [],lt_of(b))))   # the parts of x['pl_need'] (4_Status, user 1-Dec-2026)
             r.update(P=([0.0]*nd if x.get('no_demand') else list(b.get('plan') or [])[:nd]),
                      Tp=[a_+c_-(dT_[k_] if dT_ and k_<len(dT_) else 0.0) for k_,(a_,c_) in enumerate(zip(b['transit'],b.get('adhoc') or [0.0]*nd))][:nd])
