@@ -5,7 +5,7 @@ def add_scen_cols(main_f, l14_f):
     import copy
     from openpyxl.utils import get_column_letter as L
     wm_=load_workbook(main_f); wl_=load_workbook(l14_f); n_=0
-    for sn_ in ('02 Direct Materials','03 Indirect Materials'):
+    for sn_ in (sheet_new('dms','Material Status'),sheet_new('dms','Indirect Materials')):
         if sn_ not in wm_.sheetnames or sn_ not in wl_.sheetnames: continue
         a_,b_=wm_[sn_],wl_[sn_]
         def grp(w_):
