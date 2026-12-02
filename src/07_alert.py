@@ -55,7 +55,8 @@ def vp_subs(r):
     """Settings ALLOWED VENDORS supplier sub-rows of an ALERT row (user 28-Nov-2026: "ALERT, Material Status, 4_Status, 5_Web: a material with
        Settings ALLOWED VENDORS rules gets one sub-row per supplier under the material row (= Action List supplier rows). Numbers come from
        vendor_pools, no new calculation"). = the Action List supplier rows of the material (AL_ORDER_ 'sup_row', built in build_new_mrp from
-       vendor_pools: own stock, own PPC arrivals, own projection). Presentation only: no days of cover (no Usage/Day per supplier).
+       vendor_pools: own stock, own PPC arrivals, own projection). User 2-Dec-2026 "I want calculation for each supplier, not combine": every
+       sub-row also has its OWN Usage/Day (the customers whose first allowed vendor it is, src/12), days of cover, class, stock-zero (ev).
        [] for a row per WSA sheet (333: that row is already one supplier) or a material with one supplier / no rule."""
     m=str(r.get('code') or '').strip()
     if r.get('where') or m not in VP_MRP: return []
@@ -67,7 +68,24 @@ def vp_subs(r):
         wins=px.get('wins') or []
         uk=next((k for k,v in enumerate(px.get('S') or []) if v<=0.5),None) if (px.get('pool') and not wins and float(px.get('own_stock') or 0)+float(px.get('tr_tot') or 0)>0.5) else None
         used=(f"used up {d0+pd.Timedelta(days=uk):%d-%b} (its customers move to their next allowed vendor)" if (uk is not None and d0 is not None) else None)   # user 28-Nov-2026 '3 = yes': a vendor_pools pool used first (RTV DOW, then HU)
-        out.append(dict(sup=str(px['sup_row']),custs=('no customer may use this vendor' if nc else str(px.get('custs') or '')),nc=nc,
+        need=None if nc else px.get('pl_need'); stk_=float(px.get('own_stock') or 0.0); it_=float(px.get('tr_tot') or 0.0); lt_=r.get('lt'); S_=px.get('S') or []
+        own_sh=[s_ for s_ in SHIPS_.get(m,[]) if s_.get('raw') is not None and _vend_hit(px['sup_row'],s_.get('sup'))]
+        # CALCULATION PER SUPPLIER (user 2-Dec-2026): the supplier's own Usage/Day (`px['pl_need']`, its customers' plan, src/12) -> its own days of cover, class, stock-zero
+        ev=alert_eval(str(px['sup_row']),m,r.get('uom'),float(px['S_stk'] if px.get('S_stk') is not None else stk_),S_,[],need,lt_,it_,d0,
+                      why=alert_why(S_,need,d0,lt_,ships_=own_sh)) if d0 is not None else None
+        if ev is not None and need:
+            ev['days']=max(0.0,stk_)/need; ev['days_it']=max(0.0,stk_+it_)/need           # own stock (+ own in transit) / own Usage/Day
+            ev['cls']=0 if ev['zin']>0 else (1 if ev['first'] is not None else (2 if ev['days']<tgt_days(lt_) else (3 if ev['why']['t'] is not None else 4)))
+        ub=None
+        if need and px.get('up') and px['up'].get('days'):                                 # 'modules x usage per module' text of THIS supplier's customers (= usage_by_customer)
+            pl_=[dict(cu=l_['cu'],src=l_['src'],rate=l_['rate'],f=l_['f'],k=k_,mods=m_) for l_ in px.get('plan_l_sub') or [] for k_,m_ in enumerate(l_['mods']) if m_]
+            ub=usage_by_customer(dict(up=px['up'],P=px.get('plan_sub') or [],plan_l=pl_,uom=r.get('uom')))
+        pb_=px.get('b') or {}; sp_=[float(q_) for k_,q_ in (pb_.get('sup_sap') or {}).items() if _vend_hit(px['sup_row'],k_)]     # SAP stock (MB52) / physical count of THIS supplier (batch Make; count by supplier)
+        cp_=[float(q_) for k_,q_ in (pb_.get('sup_cnt') or {}).items() if _vend_hit(px['sup_row'],k_)]
+        out.append(dict(ev=ev,up=px.get('up') if need else None,ub=ub,need=need,uom=str(r.get('uom') or ''),lt=lt_,sap=(sum(sp_) if sp_ else None),cnt=(sum(cp_) if cp_ else None),
+                        nxd=min((s_['raw'] for s_ in own_sh if s_['raw']>=d0),default=None) if d0 is not None else None,
+                        ovd=sum(s_['qty'] for s_ in own_sh if d0 is not None and s_['raw']<d0),
+                        sup=str(px['sup_row']),custs=('no customer may use this vendor' if nc else str(px.get('custs') or '')),nc=nc,
                         st=float(px.get('own_stock') or 0.0),it=float(px.get('tr_tot') or 0.0),
                         per=('not counted: no customer demand yet' if nc else (used or (wins_txt(wins,d0,r.get('lt')) if d0 is not None else ''))),
                         first=(d0+pd.Timedelta(days=wins[0][0]) if (wins and not nc and d0 is not None) else None),ata=ata,
@@ -498,7 +516,7 @@ def write_alert_sheet(wb, rows, d0, where):
     CC={'LATE ARRIVAL':('FDEBD0','B9770E'),'LATE + NOT ENOUGH':('FADBD8','C0392B'),'NO SUPPLY':('FADBD8','C0392B')}
     SCH={'Above reorder':('EAF2F8','1F618D'),'Below reorder':('FCF3CF','9A7D0A'),'Out of Stock':('FADBD8','C0392B')}   # Material Status Status chips
     fm=[None,None,None,None,None,None,'#,##0','0.0','#,##0',None,'#,##0','#,##0.0','0.0','0','0','dd-mmm-yy',None,'dd-mmm-yy',None,'0','#,##0',None,'#,##0',None]
-    ALERT_POS.clear(); rr=HR; SUBR=[]
+    ALERT_POS.clear(); rr=HR; SUBR=[]; SUBV=[]
     for i,r in enumerate(rows):
         rr+=1; ALERT_POS.append(rr); lab=ALERT_CLS[r['cls']][0]; w_=r.get('why') or {}
         nm=r['name']+(f"\n(WSA sheet: {r['where']})" if r.get('where') else '')+(f"\n({r['subnote']})" if r.get('subnote') else '')
@@ -529,12 +547,20 @@ def write_alert_sheet(wb, rows, d0, where):
         nl_=max(1,str(r['per']).count('\n')+1,nm.count('\n')+1,2 if len(nx)>24 else 1,str(ata_ or '').count('\n')+1,2 if len(lab)>18 else 1)
         ws.row_dimensions[rr].height=max(19,15*nl_)            # every period / arrival line visible in Excel
         for s in vp_subs(r):                                   # Settings ALLOWED VENDORS: one sub-row per supplier (= Action List supplier rows), no code / Sr.
-            rr+=1; SUBR.append(rr)
-            sv={4:vp_sub_name(s),6:r['uom'],7:s['st'],16:(s['first'].to_pydatetime() if s.get('first') is not None else None),17:s['per'] or 'no stock-zero day',21:s['it'],24:s['ata']}
+            rr+=1; SUBR.append(rr); SUBV.append((rr,s))
+            e_=s.get('ev') or {}; w2_=e_.get('why') or {}
+            sv={2:ALERT_CLS[e_['cls']][0] if e_ else '-',4:vp_sub_name(s),5:item_category(r['code']),6:r['uom'],7:s['st'],8:(e_.get('days') if e_.get('days') is not None else '-'),12:(s['need'] if s['need'] else '-'),
+                13:(e_.get('days_it') if e_.get('days_it') is not None else '-'),14:r['lt'],15:(e_.get('zin') if e_ else '-'),
+                16:(s['first'].to_pydatetime() if s.get('first') is not None else None),17:s['per'] or 'no stock-zero day',
+                18:(w2_['below'].to_pydatetime() if w2_.get('below') is not None else 'not below'),19:w2_.get('cause') or '-',20:w2_.get('late'),
+                21:s['it'],22:(f"{s['nxd']:%d-%b}" if s.get('nxd') is not None else 'none'),23:(s['ovd'] if s.get('ovd') else '-'),24:s['ata']}
             for j in range(1,NCOL+1):
                 c=ws.cell(rr,j,sv.get(j)); c.font=F(size=9,italic=True,color=('8A949E' if s['nc'] else '4A5868')); c.border=Border(bottom=thin); fill(c,'F7F9FB')
                 c.alignment=Alignment(horizontal=('left' if j in LEFT else 'center'),vertical='center',wrap_text=j in WR)
                 if fm[j-1]: c.number_format=fm[j-1]
+            if e_ and not s['nc']:
+                bg_,fg_=CHIP[e_['cls']]; fill(ws.cell(rr,2),bg_); ws.cell(rr,2).font=F(size=9,bold=True,color=fg_)
+                if e_.get('zin',0)>0: ws.cell(rr,15).font=F(size=9,italic=True,bold=True,color='C0392B')
             if s['first'] is not None: ws.cell(rr,17).font=F(size=9,italic=True,bold=True,color='C0392B')
             ws.row_dimensions[rr].height=max(17,13*max(str(s['per']).count('\n')+1,str(s['ata'] or '').count('\n')+1))
     if not rows: ws.cell(HR+1,1,f'No material under lead time, none below lead time within {HZW()} and none out of stock inside its transit lead time.').font=F(size=11,bold=True,color='1E8449')
@@ -561,6 +587,10 @@ def write_alert_sheet(wb, rows, d0, where):
         ws.column_dimensions[L(j)].width=12
     for rr in SUBR:
         for j in (8,9): ws.cell(rr,j)._style=_cp(ws.cell(rr,7)._style)
+    for rr,s_ in SUBV:                                                       # supplier sub-rows: its own SAP stock / physical count (user 2-Dec-2026)
+        for j,v in ((8,(round(s_['sap']) if s_.get('sap') is not None else '-')),(9,(round(s_['cnt']) if s_.get('cnt') is not None else ('no counting' if s_.get('sap') is not None or s_['st'] else '-')))):
+            c=ws.cell(rr,j,v)
+            if isinstance(v,str): c.font=F(size=9,italic=True,color=MUTED)
     for i,r in enumerate(rows):
         rr=ALERT_POS[i]; one=r.get('where') and r.get('sups') is None          # 333 sheet row whose suppliers were not found: '-'
         for j,v in ((8,(r['sap'] if r.get('sap') is not None else '-')),(9,(r['cnt'] if r.get('cnt') is not None else ('-' if one else 'no counting')))):

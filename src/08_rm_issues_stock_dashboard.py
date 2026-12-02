@@ -635,13 +635,17 @@ def add_stock_mgmt_dashboard(path, AL_ORDER, mlog, ships, d0, mis_path):
         ws.row_dimensions[r].height=19; r+=1
         for s in (vp_subs(x['ar']) if x.get('ar') else []):          # Settings ALLOWED VENDORS: one sub-row per supplier (= ALERT / Action List supplier rows), no code / Sr.
             uoms.append(x.get('uom'))
-            sv={3:vp_sub_name(s),6:round(s['st']),9:round(s['it']),16:(s['first'].to_pydatetime() if s.get('first') is not None else ('not counted' if s['nc'] else (s['per'].split(' (')[0] if str(s['per']).startswith('used up') else 'none')))}
+            e_=s.get('ev') or {}; rk_=CLS_.get(e_.get('cls'),'No demand') if (e_ and not s['nc']) else 'No demand'      # own risk class (user 2-Dec-2026: calculation per supplier)
+            sv={3:vp_sub_name(s),5:x['cat'],6:round(s['st']),7:(round(s['sap']) if s.get('sap') is not None else '-'),8:(round(s['cnt']) if s.get('cnt') is not None else ('no counting' if (s.get('sap') is not None or s['st']) else '-')),9:round(s['it']),10:(s['nxd'].to_pydatetime() if s.get('nxd') is not None else 'none'),11:(round(s['ovd']) if s.get('ovd') else '-'),
+                13:(round(s['need'],1) if s['need'] else '-'),16:(s['first'].to_pydatetime() if s.get('first') is not None else ('not counted' if s['nc'] else (s['per'].split(' (')[0] if str(s['per']).startswith('used up') else 'none'))),
+                17:(round(e_['days']) if e_.get('days') is not None else '-'),18:rk_,19:(round(e_['days_it']) if e_.get('days_it') is not None else '-')}
             for j in range(1,len(H)+1):
                 c=ws.cell(r,j,sv.get(j)); c.font=F(size=9,italic=True,color=('8A949E' if s['nc'] else '4A5868')); c.border=Border(bottom=thin); fill(c,'F7F9FB')
                 c.alignment=Alignment(horizontal=('left' if j in (2,3,5) else 'center'),vertical='center')
                 if fmts[j-1]: c.number_format=fmts[j-1]
             ws.merge_cells(start_row=r,start_column=3,end_row=r,end_column=4)
             if s['first'] is not None: ws.cell(r,16).font=F(size=9,italic=True,bold=True,color='C0392B')
+            bg,fg=CH.get(rk_,('FDEBD0','B9770E')); fill(ws.cell(r,18),bg); ws.cell(r,18).font=F(size=9,italic=True,bold=True,color=fg)
             ws.row_dimensions[r].height=17; r+=1
     _del_cols(ws,[12,14,15])                                      # no INVENTORY (Reorder level) / QUALITY (Status, On hold) (user, Nov 2026: "delete quality and inventory")
     _add_uom_col(ws,uoms)                                        # UOM after Category (user, Nov 2026); supplier sub-rows included

@@ -337,7 +337,7 @@ def write_material_daily_update(rows, d0, out_dir):
         c_=r.get('cls'); c_=4 if c_ is None else int(c_)
         data.append(dict(n=e((r.get('name') or r.get('code') or '')+(f" ({str(r['where']).replace('Glass G12R Topcon ','')})" if r.get('where') else '')),c=e(str(r.get('code') or '')),d=e(BOM_DESC.get(str(r.get('code') or '').strip().upper()) or ''),ch=det_data(r,d0),
             nxl=e(next_arrival_text(r,d0)),
-            vs=[dict(n=e(vp_sub_name(s_).strip()),st=num(s_['st']),it=num(s_['it']),per=e(str(s_['per'] or '').replace('\n',' · ')),z=s_.get('first') is not None,nc=s_['nc'],nxl=e(s_['nxl'])) for s_ in vp_subs(r)],   # Settings ALLOWED VENDORS supplier sub-rows (user 28-Nov-2026)
+            vs=[dict(n=e(vp_sub_name(s_).strip()),st=num(s_['st']),it=num(s_['it']),nd=num(s_['need']),dy=num((s_.get('ev') or {}).get('days')),di=num((s_.get('ev') or {}).get('days_it')),rk=(ALERT_CLS[s_['ev']['cls']][0] if (s_.get('ev') and not s_['nc']) else ''),per=e(str(s_['per'] or '').replace('\n',' · ')),z=s_.get('first') is not None,nc=s_['nc'],nxl=e(s_['nxl'])) for s_ in vp_subs(r)],   # Settings ALLOWED VENDORS supplier sub-rows (user 28-Nov-2026)
             g=_heat_grp(r),k=c_,lt=lt,N=N,st=num(stock),u=e(str(r.get('uom') or '')),nd=num(need),
             dy=num(r.get('days')),di=num(r.get('days_it')),dn=num(r.get('days_nx')),
             dw=num(r.get('days_nx')) if need>0 else None,   # next arrival ONLY (user 23-Nov-2026)
@@ -532,7 +532,7 @@ function show(i){const r=R[i];CUR=i;const L=lead(r),stt=stl(r);
 $('#out').addEventListener('click',e=>{const c=e.target.closest('.mc');if(c){TAB='tk';show(+c.dataset.i);$('#ov').scrollTop=0}});
 document.addEventListener('keydown',e=>{if(e.key=='Escape')$('#ov').classList.remove('on')});
 const rdc=v=>v!=null&&v<7?' rd':'';
-const sbl=(t,sep)=>'<ul class="sbl">'+t.split(sep).map(x=>'<li>'+x+'</li>').join('')+'</ul>',nbl=t=>{const m=/^next: (.*)$/.exec(t||'');return (!m||m[1]=='none')?(t||'next: none'):'next:'+sbl(m[1],' | ')};$('#w21').innerHTML=`<div class="ph"><b>${R.filter(r=>r.il).length}</b><span>materials within their transit lead time (days of cover, stock only) · tap a line</span></div><table><thead><tr><th>Material</th><th>Days of cover<br>(stock only)</th><th>Days of cover<br>(+ next arrival only)</th><th>Days of cover<br>(+ all in transit)</th></tr></thead><tbody>${R.map((r,i)=>[r,i]).filter(([r])=>r.il).map(([r,i])=>`<tr class="tp" data-j="${i}"><td class="mt"><b>${r.n}</b><span class="sm">${r.g}${r.wh?' \u00b7 '+r.wh:''}</span></td><td class="r${rdc(r.dy)}">${f1(r.dy)}</td><td class="r${rdc(r.dw)}">${f1(r.dw)}</td><td class="r${rdc(r.di)}">${f1(r.di)}</td></tr><tr class="tp" data-j="${i}"><td class="sub" colspan="4">${r.per?'<div class="z">Stock zero'+sbl(r.per,' \u00b7 ')+'</div>':'<div class="nx">no stock-zero day</div>'}<div class="nx">${nbl(r.nxl)}</div></td></tr>${(r.vs||[]).map(s=>`<tr class="tp vs" data-j="${i}"><td class="sub" colspan="4"><div class="vn${s.nc?' nc':''}">${s.n}</div><ul class="sbl nx"><li>stock ${s.st==null?'-':Math.round(s.st).toLocaleString('en-US')} ${r.u}</li><li>in transit ${s.it==null?'-':Math.round(s.it).toLocaleString('en-US')}</li>${s.per?'<li class="'+(s.z?'z':'')+'">Stock zero'+sbl(s.per,' \u00b7 ')+'</li>':'<li>no stock-zero day</li>'}</ul><div class="nx">${nbl(s.nxl)}</div></td></tr>`).join('')}`).join('')}</tbody></table>`;
+const sbl=(t,sep)=>'<ul class="sbl">'+t.split(sep).map(x=>'<li>'+x+'</li>').join('')+'</ul>',nbl=t=>{const m=/^next: (.*)$/.exec(t||'');return (!m||m[1]=='none')?(t||'next: none'):'next:'+sbl(m[1],' | ')};$('#w21').innerHTML=`<div class="ph"><b>${R.filter(r=>r.il).length}</b><span>materials within their transit lead time (days of cover, stock only) · tap a line</span></div><table><thead><tr><th>Material</th><th>Days of cover<br>(stock only)</th><th>Days of cover<br>(+ next arrival only)</th><th>Days of cover<br>(+ all in transit)</th></tr></thead><tbody>${R.map((r,i)=>[r,i]).filter(([r])=>r.il).map(([r,i])=>`<tr class="tp" data-j="${i}"><td class="mt"><b>${r.n}</b><span class="sm">${r.g}${r.wh?' \u00b7 '+r.wh:''}</span></td><td class="r${rdc(r.dy)}">${f1(r.dy)}</td><td class="r${rdc(r.dw)}">${f1(r.dw)}</td><td class="r${rdc(r.di)}">${f1(r.di)}</td></tr><tr class="tp" data-j="${i}"><td class="sub" colspan="4">${r.per?'<div class="z">Stock zero'+sbl(r.per,' \u00b7 ')+'</div>':'<div class="nx">no stock-zero day</div>'}<div class="nx">${nbl(r.nxl)}</div></td></tr>${(r.vs||[]).map(s=>`<tr class="tp vs" data-j="${i}"><td class="sub" colspan="4"><div class="vn${s.nc?' nc':''}">${s.n}</div><ul class="sbl nx"><li>stock ${s.st==null?'-':Math.round(s.st).toLocaleString('en-US')} ${r.u}</li><li>in transit ${s.it==null?'-':Math.round(s.it).toLocaleString('en-US')}</li>${s.nc?'':'<li>Usage/Day '+(s.nd?Math.round(s.nd).toLocaleString('en-US')+' '+r.u:'-')+' · days of cover '+(s.dy==null?'-':s.dy.toFixed(1))+' (stock only) · '+(s.di==null?'-':s.di.toFixed(1))+' (+ all in transit)'+(s.rk?' · '+s.rk:'')+'</li>'}${s.per?'<li class="'+(s.z?'z':'')+'">Stock zero'+sbl(s.per,' \u00b7 ')+'</li>':'<li>no stock-zero day</li>'}</ul><div class="nx">${nbl(s.nxl)}</div></td></tr>`).join('')}`).join('')}</tbody></table>`;
 window.fitP=()=>{};(function(){const P=$('#w21'),fit=window.fitP=()=>{if(!P.offsetParent)return;P.style.maxHeight='';const rs=[...P.querySelectorAll('tbody tr')],h=P.querySelector('.ph').offsetHeight+P.querySelector('thead').offsetHeight+(P.offsetHeight-P.clientHeight)+14;P.style.maxHeight=Math.max(240,innerHeight-P.getBoundingClientRect().top-scrollY-100)+'px'};fit();addEventListener('resize',fit);
  P.onclick=e=>{const t=e.target.closest('tr[data-j]');if(t){TAB='ov';show(+t.dataset.j);$('#ov').scrollTop=0}}})();
 $('#sub').textContent=`All ${R.length} materials (BOM Material Dashboard order) · ${R.filter(r=>r.il).length} need action: stock will not last until a new order could arrive · base date ${M.d0t}`;
@@ -773,6 +773,22 @@ def it_pod_status(codes, sheet=None, own=False, kind='pod'):
     return ' | '.join(f"{t_}: {', '.join(list(dict.fromkeys(d_))[:4])}"+(f" +{len(set(d_))-4} more" if len(set(d_))>4 else '') for t_,d_ in g_.items())
 def pod_text(codes, sheet=None, own=False): return it_pod_status(codes,sheet,own,'pod')
 def status_text(codes, sheet=None, own=False): return it_pod_status(codes,sheet,own,'status')
+def sub_rows_of(w, hr, jc, jn):
+    """Supplier sub-rows of a 4_Status sheet (Settings ALLOWED VENDORS, `vp_sub_name`: '↳ <supplier> · <customers>', no code): {row: (parent code, its
+       `vp_subs` dict)} - the parent = the nearest row above with an item code, the sub = the one whose name matches. ONE finder for the columns that
+       are added after the sheet is copied (Count date, Item Category, ETA - PO / PR, Usage/Day parts; user 2-Dec-2026 calculation per supplier)."""
+    out={}; par=None; ar_={}
+    for r_ in range(hr+1,w.max_row+1):
+        nm=str(w.cell(r_,jn).value or '')
+        if w.cell(r_,jc).value and not nm.lstrip().startswith('↳'):
+            par=' '.join(str(w.cell(r_,jc).value).split()); continue
+        if not nm.lstrip().startswith('↳') or par is None: continue
+        code=par.split()[0].upper() if par else par
+        if code not in ar_: ar_[code]=[a_ for a_ in ALERT_ROWS if str(a_.get('code') or '').strip().upper()==code and not a_.get('where')]
+        for a_ in ar_[code]:
+            sb=next((x_ for x_ in vp_subs(a_) if ' '.join(vp_sub_name(x_).split())==' '.join(nm.split())),None)
+            if sb is not None: out[r_]=(par,a_,sb); break
+    return out
 def _ms_count_date(w, hr=2):
     """4_Status Material Status: column 'Count date' right after 'Physical count' (user 30-Nov-2026), inside the 'STORE · stock' band.
        Value = `count_date` of the row's Item code, only next to a counted quantity ('-' otherwise; supplier sub-rows blank)."""
@@ -788,6 +804,11 @@ def _ms_count_date(w, hr=2):
             q_=w.cell(r_,jp).value; d_=count_date(w.cell(r_,jc).value) if isinstance(q_,(int,float)) and not isinstance(q_,bool) else None
             w.cell(r_,j).value=d_.to_pydatetime() if d_ is not None else '-'
             if d_ is not None: w.cell(r_,j).number_format='dd-mmm-yy'
+    jn=hd.get('Item name') or 3
+    for r_,(par,a_,sb) in sub_rows_of(w,hr,jc,jn).items():          # supplier sub-row: the count date of its material when this supplier was counted
+        q_=w.cell(r_,jp).value; d_=count_date(par) if isinstance(q_,(int,float)) and not isinstance(q_,bool) else None
+        w.cell(r_,j).value=d_.to_pydatetime() if d_ is not None else '-'
+        if d_ is not None: w.cell(r_,j).number_format='dd-mmm-yy'
     for m_ in list(w.merged_cells.ranges):                         # the band over 'Physical count' covers the new column too
         if m_.min_row<hr and m_.max_col==jp:
             r1,c1,r2=m_.min_row,m_.min_col,m_.max_row; w.unmerge_cells(str(m_)); w.merge_cells(start_row=r1,start_column=c1,end_row=r2,end_column=j)
@@ -805,6 +826,7 @@ def _ms_dashboard_cols(w, item_of, hr=2):
         w.cell(r_,j)._style=_cp(w.cell(r_,jk)._style)
         if r_==hr: w.cell(r_,j).value='Item Category'
         elif r_>hr and w.cell(r_,jc).value: w.cell(r_,j).value=item_of.get(' '.join(str(w.cell(r_,jc).value).split()),'-') or '-'
+        elif r_>hr and str(w.cell(r_,hd.get('Item name') or 3).value or '').lstrip().startswith('↳') and r_>hr+1: w.cell(r_,j).value=w.cell(r_-1,j).value    # supplier sub-row = its material's Item Category (user 2-Dec-2026)
     for m_ in list(w.merged_cells.ranges):                         # a band ending at 'Category' covers the new column too
         if m_.min_row<hr and m_.max_col==jk:
             r1,c1,r2=m_.min_row,m_.min_col,m_.max_row; w.unmerge_cells(str(m_)); w.merge_cells(start_row=r1,start_column=c1,end_row=r2,end_column=j)
@@ -832,6 +854,12 @@ def _ms_eta_cols(w, hr=2):
             c_=w.cell(r_,j)
             if isinstance(c_.value,str) and c_.value.strip() not in ('','-'):
                 c_.value=eta_days(c_.value,nd_,str(w.cell(r_,hd['UOM']).value or '').strip() if hd.get('UOM') else ''); n+=1
+    from copy import copy as _cp
+    for r_,(par,a_,sb) in sub_rows_of(w,hr,jc,hd.get('Item name') or 3).items():       # supplier sub-row: its OWN open PO / PR lines (supplier name) as quantity AND its days of cover
+        for kd_,h_ in (('PO',PO_HEAD),('PR',PR_HEAD)):
+            c_=w.cell(r_,hd[h_]); c_._style=_cp(w.cell(r_,hd[h_]-1)._style); c_.number_format='General'
+            t_=pr_po_text([k_ for k_ in re.split(r'\s*(?:/|,|\+|\n)\s*',par.upper()) if k_],kind=kd_,sup=sb['sup'])
+            c_.value=eta_days(t_,sb['need'],sb['uom']) if t_ not in ('-',None,'') else '-'
     return len(rows_)
 UP_HEADS=('Usage/Day window (transit lead time)','Production days in window (plan > 0)','Module plan in window (modules)','Module plan per day (modules ÷ production days)',
           'Modules × usage per module (by customer)','Plan need in window (module plan × usage per module)')
@@ -855,6 +883,14 @@ def usage_by_customer(r):
         tot+=q_; sr=re.sub(r'\s*\(.*$','',src) if src.startswith('your BOM') else src
         txt.append(f"{cu}: {q_:,.0f} {u} ({sr})" if mis else f"{cu}: {m_:,.0f} modules ({m_/up['days']:,.0f}/day) × {rate:,.6g} {u} = {q_:,.0f} {u} ({sr})")   # per day = ÷ production days (user 1-Dec-2026)
     return mods,txt,tot
+def sub_up_vals(sb, d0):
+    """The 6 `UP_HEADS` values of a supplier sub-row (Usage/Day parts of ITS OWN customers, user 2-Dec-2026 "calculation for each supplier"): window,
+       production days, module plan in window, per day, 'modules x usage per module' text, plan need - same as `usage_part_cols` of a material row."""
+    up=sb.get('up'); bc=sb.get('ub')
+    if up and bc and abs(bc[2]-up['tot'])>max(0.5,up['tot']*1e-6): bc=None
+    if not up: return ['-']*6
+    d0=pd.Timestamp(d0).normalize()
+    return [f"{(d0+pd.Timedelta(days=up['k0'])):%d-%b} → {(d0+pd.Timedelta(days=up['k0']+up['n']-1)):%d-%b} ({up['n']} d)",up['days'],(bc[0] if bc else '-'),(bc[0]/up['days'] if bc else '-'),(' | '.join(bc[1]) if bc else '-'),up['tot']]
 def usage_part_cols(w, hr, ucol, codes):
     """4_Status, both sheets (user 1-Dec-2026 "to calc usage/day, what calculation you need, I want that next to usage/day" + "I dont see
        module plan?"): `UP_HEADS` right after the Usage/Day column `ucol`, from the ALERT row: window = stock date .. + transit lead time - 1
@@ -888,6 +924,14 @@ def usage_part_cols(w, hr, ucol, codes):
             c_=w.cell(r_,ju+k_,v_); c_.alignment=Alignment(horizontal=('left' if k_ in (1,5) else 'center'),vertical='center',wrap_text=False)
             if f_: c_.number_format=f_
         filled+=1
+    jcc,jnn=hd.get('Item code') or hd.get('Code'),hd.get('Item name') or hd.get('Item')
+    if jcc and jnn:                                                # supplier sub-rows: THEIR OWN window / production days / module plan / plan need (user 2-Dec-2026 calculation per supplier)
+        for r_,(par,a_,sb) in sub_rows_of(w,hr,jcc,jnn).items():
+            vals_=sub_up_vals(sb,d0)
+            for k_,(v_,f_) in enumerate(zip(vals_,(None,'0','#,##0','#,##0',None,'#,##0')),1):
+                c_=w.cell(r_,ju+k_,v_); c_.alignment=Alignment(horizontal=('left' if k_ in (1,5) else 'center'),vertical='center',wrap_text=False)
+                if f_ and not isinstance(v_,str): c_.number_format=f_
+            filled+=1
     if bad: print(f"NOTE: 4_Status '{w.title}': module lines do not add up to the plan need for {', '.join(sorted(set(bad)))} - module columns '-'",flush=True)
     for m_ in list(w.merged_cells.ranges):                         # a band ending at Usage/Day covers the new columns too
         if m_.min_row<hr and m_.max_col==ju:

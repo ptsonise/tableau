@@ -310,6 +310,17 @@ def _dms_two_rows(w, ck, d0, hr=2):
                 if not c: continue
                 y=w.cell(q,c,v); y.font=Font(name=FN,size=8,italic=True,color=ink); y.alignment=Alignment(horizontal=('left' if c==jn else 'center'),vertical='center',indent=(1 if c==jn else 0))
                 if c==js: y.number_format='#,##0'
+            e_=s.get('ev') or {}
+            vv_={'Item Category':w.cell(n,col('Item Category')).value if col('Item Category') else None,'SAP stock (MB52)':(round(s['sap']) if s.get('sap') is not None else '-'),
+                 'Physical count':(round(s['cnt']) if s.get('cnt') is not None else ('no counting' if (s.get('sap') is not None or s['st']) else '-')),
+                 'In transit':round(s['it']),'Usage/Day (module plan)':(round(s['need'],1) if s['need'] else '-'),
+                 'Days of cover (stock only)':(e_['days'] if e_.get('days') is not None else '-'),'Days of cover (+ all in transit)':(e_['days_it'] if e_.get('days_it') is not None else '-')}
+            vv_.update(dict(zip(UP_HEADS,sub_up_vals(s,d0))))                                   # its OWN Usage/Day parts (user 2-Dec-2026: calculation per supplier)
+            for h_,v_ in vv_.items():
+                c_=col(h_)
+                if not c_ or v_ is None: continue
+                y=w.cell(q,c_,v_); y.font=Font(name=FN,size=8,italic=True,color=ink); y.alignment=Alignment(horizontal=('left' if h_ in (UP_HEADS[0],UP_HEADS[4],'Item Category') else 'center'),vertical='center')
+                if not isinstance(v_,str): y.number_format=w.cell(n,c_).number_format
             z=s['per'] if s['per'] else 'no stock-zero day'
             y=w.cell(q,min(wkc)); y.value=CellRichText(TextBlock(InlineFont(rFont=FN,sz=8,i=True,color=ink),f"in transit {s['it']:,.0f}   |   "),
                                                    TextBlock(InlineFont(rFont=FN,sz=8,i=True,color='FF'+(WRED if s.get('first') is not None else ('9AA19E' if s['nc'] else WMUT))),' \u00b7 '.join(z.split('\n'))),
@@ -934,7 +945,7 @@ def _eta_cols_days(w, hr, rows_, code_col):
             v_=eta_days(c.value,nd_,str(w.cell(r_,ju).value or '').strip() if ju else '')
             if v_!=c.value: c.value=v_; n+=1
     return n
-def _prpo_by(codes, kind=None):
+def _prpo_by(codes, kind=None, sup=None):
     """Open PR / PO lines of a row's codes (alias codes too, supplier rule applied): ({(date, kind): qty}, undated qty). One source for
        the DMS 'ETA - PO' / 'ETA - PR' text and the web page Arrival / Weeks tabs (user 25-Nov-2026)."""
     by={}; seen=set(); undated=0.0
@@ -942,15 +953,15 @@ def _prpo_by(codes, kind=None):
         if c_ in seen: continue
         seen.add(c_); _,_,is_dead=vp_dead(c_)
         for z in PRPO_LINES.get(c_,[]):
-            if (kind and z['kind']!=kind) or (is_dead and z['sup'] and is_dead(z['sup'])): continue
+            if (kind and z['kind']!=kind) or (is_dead and z['sup'] and is_dead(z['sup'])) or (sup and not _vend_hit(sup,z['sup'])): continue    # sup = ONE supplier's own lines (supplier sub-rows, user 2-Dec-2026)
             if z['date'] is None: undated+=z['qty']; continue
             k_=(z['date'],z['kind']); by[k_]=by.get(k_,0.0)+z['qty']
     return by,undated
-def pr_po_text(codes, sheet=None, own=False, kind=None, dated_only=False):
+def pr_po_text(codes, sheet=None, own=False, kind=None, dated_only=False, sup=None):
     """'ETA - PO' / 'ETA - PR' (kind) of a 4_Status row: open lines of the row's codes (PPC PR_PO, `read_pr_po`), one line:
        passed dates as one total, the next ATA_SHOW dates ('dd-Mmm qty'), the rest as one total. '-' = nothing open.
        Supplier rule (customer goes with supplier): a line of a supplier no customer of the material may use is left out."""
-    d0=base_d0(); by,undated=_prpo_by(codes,kind)
+    d0=base_d0(); by,undated=_prpo_by(codes,kind,sup)
     if dated_only: undated=0.0
     if not by and undated<=1e-9: return '-'
     past=[(k,q) for k,q in sorted(by.items()) if k[0]<d0]; fut=[(k,q) for k,q in sorted(by.items()) if k[0]>=d0]
