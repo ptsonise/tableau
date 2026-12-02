@@ -652,10 +652,23 @@ def build_new_mrp(DS, BW, mis_path, out_path, prev_path=None, TD=None, old_mrp=N
         use_rows_=[v_ for v_ in vall_ if not _nc_row(v_)]
         wt_={v_:max(0.0,float((supd_.get(sup_key(v_,sups_) or v_) or {}).get('stock') or 0)+sum((supd_.get(sup_key(v_,sups_) or v_) or {}).get('transit') or [])) for v_ in use_rows_}
         wsum_=sum(wt_.values()); share_={v_:((wt_[v_]/wsum_) if wsum_>0 else 1.0/len(use_rows_)) for v_ in use_rows_}
+        # JW stock at the OEM goes to the supplier the OEM customers may use (Settings ALLOWED VENDORS, user 2-Dec-2026 "you can logically know what is the supplier of that material at OEM"):
+        #   weight = OEM-line plan of the customers whose first vendor is that supplier; OEM customers without a rule / no OEM plan = split like the free usage (stock + in transit).
+        jw_=0.0 if b.get('count_stock') else max(0.0,float(b.get('st_jw') or 0.0)); jwq_={v_:0.0 for v_ in vall_}
+        if jw_>0 and use_rows_:
+            ow_={v_:0.0 for v_ in vall_}; ofree_=0.0
+            for pl_ in b.get('plan_lines') or []:
+                if not pl_.get('ln') or _line_key(pl_['ln']) in NO_OEM_LINES: continue
+                q_=sum(float(m_ or 0.0) for m_ in pl_['mods'][:nd])*float(pl_['rate']); vs_=vends_of(pl_['cu'],b['mat'])
+                r_=next((v_ for v_ in vall_ if vs_ and (v_==vs_[0] or _vend_hit(v_,vs_[0]))),None) if vs_ else None
+                if r_ is not None: ow_[r_]+=q_
+                elif not vs_: ofree_+=q_
+            tw_=sum(ow_.values())+ofree_
+            for v_ in vall_: jwq_[v_]=jw_*((ow_[v_]+ofree_*share_.get(v_,0.0))/tw_ if tw_>0 else share_.get(v_,0.0))
         for v_ in vall_:
             k_=sup_key(v_,sups_) or v_
             sp_=supd_.get(k_) or {}
-            st_=float(sp_.get('stock') or 0.0); it_=float(sum(sp_.get('transit') or []))
+            st_=float(sp_.get('stock') or 0.0); it_=float(sum(sp_.get('transit') or [])); jq_=jwq_.get(v_,0.0)   # jq_ = its share of the JW stock at the OEM
             # counted material: b['sup'] already holds the count by supplier rolled forward (apply_count_by_supplier)
             nw_=nby_(v_,need_); nwo_=nby_(v_,need0_)
             px=dict(x); px['b']=dict(b,common=f"{b['common']} - {v_}",desc=f"{b.get('desc') or ''} | supplier {v_}"); px['sup_row']=v_; px['nc']=None   # a supplier row = that supplier's own stock / arrivals (already physical)
@@ -675,14 +688,14 @@ def build_new_mrp(DS, BW, mis_path, out_path, prev_path=None, TD=None, old_mrp=N
                     Sv_=[s_-(vpx_['dead_cum'][k] if k<len(vpx_.get('dead_cum') or []) else 0.0) for k,s_ in enumerate(Sv_)]
                 if not vpx_.get('sheets') and not vpx_.get('dead'):      # vendor_pools own balance of this supplier (RTV DOW used first, then HU; user 23-Nov-2026)
                     pv_=next((V_ for V_ in vpx_.get('tied') or [] if _vend_hit(V_,v_)),None)
-                    if pv_ is not None: Sv_=list(vpx_['pools'][pv_]); px['pool']=pv_
-                px['S_stk']=(st_ if ((vpx_.get('sheets') and len(hit_)==1) or pv_ is not None) else x.get('stk0'))
+                    if pv_ is not None: Sv_=[v2_+jq_ for v2_ in vpx_['pools'][pv_]]; px['pool']=pv_       # + its JW stock (in the pooled projection it sits in the unknown-vendor pool)
+                px['S_stk']=(st_+(jq_ if pv_ is not None else 0.0) if ((vpx_.get('sheets') and len(hit_)==1) or pv_ is not None) else x.get('stk0'))
                 wv_=floor_wins(Sv_,px['S_stk'])
                 px['S']=list(Sv_); px['wins']=wv_
             px['ata_txt']=_ata_text([s_ for s_ in ships.get(b['mat'],[]) if _vend_hit(v_,s_.get('sup'))],d0)   # each supplier row = its OWN arrivals (user 26-Nov-2026 'Own')
-            px['pl_days']=None if px.get('no_cust') else ((max(0.0,st_+it_)/px['pl_need']) if px.get('pl_need') else None)   # own days of cover (stock + in transit) / own Usage/Day; no customer may use it: none (show it, don't count it)
-            px.update(cw=None,own_stock=st_,oem_stock=0.0,tr_tot=it_,tr_al=it_,tgt_need=nw_,tgt_need_wo=nwo_,
-                      tgt_days=(max(0.0,st_+it_)/nw_ if nw_ else None),tgt_days_wo=(max(0.0,st_+it_)/nwo_ if nwo_ else None),
+            px['pl_days']=None if px.get('no_cust') else ((max(0.0,st_+jq_+it_)/px['pl_need']) if px.get('pl_need') else None)   # own days of cover (stock + in transit) / own Usage/Day; no customer may use it: none (show it, don't count it)
+            px.update(cw=None,own_stock=st_+jq_,oem_stock=jq_,tr_tot=it_,tr_al=it_,tgt_need=nw_,tgt_need_wo=nwo_,
+                      tgt_days=(max(0.0,st_+jq_+it_)/nw_ if nw_ else None),tgt_days_wo=(max(0.0,st_+it_)/nwo_ if nwo_ else None),
                       custs=(', '.join(dict.fromkeys(c_ for k_,cs_ in cus_.items() if k_==v_ or _vend_hit(k_,v_) for c_ in cs_)) or 'no customer allowed this vendor'),proj=None,mods=None)
             out_.append(px)
     AL_ORDER=out_

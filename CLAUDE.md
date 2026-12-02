@@ -61,7 +61,7 @@ back through `old_names_copy`. New sheet = add it to the table. 2_WSA keeps the 
   208 DR received in SAP, MIS PPC GRN 0): count roll-forward adds SAP GR posted after the count date (`sap_gr_since_count`, `to_bom` unit, supplier = MIS In Transit of the PO,
   else Batch Master); a receipt MIS already shows (PPC GRN > 0, same invoice or same PO + qty) is not added again. A receipt goes to ITS OWN supplier; usage beyond the count comes out of the receipts.
 - **OEM COUNTS** (user 1-Dec-2026 "dont ignore OEM production plan", replaces 'OEM in NO calculation'): OEM plan AND JW stock at the OEM are in every
-  calculation (plan, stock, 2_WSA Balance). Supplier rows never hold JW (`plant_stock`). The without-OEM scenario (USA Lines 1-4, no JW) is shown ONLY on the Action List and in the separate file `4b_Status_L1-4` (below) = presentation.
+  calculation (plan, stock, 2_WSA Balance). Supplier rows hold the JW stock of the OEM customers that may use that supplier (`jwq_` in src/12, user 2-Dec-2026; the material row = the sum). The without-OEM scenario (USA Lines 1-4, no JW) is shown ONLY on the Action List and in the separate file `4b_Status_L1-4` (below) = presentation.
 - **ARIZONA IGNORED** (user 1-Dec-2026 "ignore Arizona plant"): Arizona lines (PPC Arizona-1 / -2, MIS 'Arizona', `is_az_line`) are in NO calculation
   or output - dropped at the source (`ppc_plan_sheet`, MIS rows via `plan_line_ok`); Arizona stock is not read. Module Models on the PPC 'Index' sheet = the planner's.
 - **In transit = MIS 'In Transit' ONLY** (user 30-Nov-2026, was PPC In_Transit; PPC In_Transit not read; `it_src`; labels still say 'PPC In Transit'). A line counts only with ETD + ETA + BL# + Final AtA; qty = Final Pending Qty;
