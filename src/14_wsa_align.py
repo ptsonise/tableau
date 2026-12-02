@@ -206,8 +206,7 @@ def vendor_pools(dem, stock, arr, nd, vend):
        projection is below zero - the 'up to that day' rule of every projection here (no fixed order of use).
        Returns None when no customer with demand has a rule, else dict(lock=[per day], eff=[per day], pools={label: [own balance:
        supply - demand of that vendor's customers, end of day]}, who={label: [customers]}, first=first day the rule makes short or
-       None). eff = projection that follows the rule (< 0 = short by that much); lock = pooled projection - eff = stock + arrivals
-       no customer short that day may use (0 = the rule changes nothing that day). Sum of the pools = the pooled projection."""
+       None). eff = projection that follows the rule (< 0 = short by that much); lock = DEAD supply only (stock + arrivals no customer with demand may use; 0 = nothing); a short group (eff < 0) is NOT taken out of the other groups' stock. Sum of the pools = the pooled projection."""
     def vl(c):                                                        # allowed vendors of a customer, preferred first ([] = no rule)
         v=vend(c) if c is not None else None
         return [] if not v else ([v] if isinstance(v,str) else [x for x in v if x])
@@ -260,15 +259,16 @@ def vendor_pools(dem, stock, arr, nd, vend):
     dead=sum(need['ANY'])<=1e-6
     Dc=cum(sup['ANY']) if dead else [0.0]*nd
     dst=sum(float(q or 0.0) for n,q in stock.items() if pool_of(n)=='ANY') if dead else 0.0
-    lock=[0.0]*nd; eff=[0.0]*nd; Sp=[0.0]*nd
+    lock=[0.0]*nd; eff=[0.0]*nd; Sp=[0.0]*nd; short=[0.0]*nd
     for K in range(nd):
         S_=Sp[K]=Fc[K]+sum(Sc[V][K] for V in tied)-sum(G[g][K] for g in gl)-Ad[K]
         viol=max([0.0]+[sum(G[g][K] for g in sg)-sum(Sc[V][K] for V in U) for sg,U in subs])-Fc[K]
         eff[K]=min(S_-Dc[K],-viol) if viol>1e-6 else S_-Dc[K]
-        lock[K]=max(0.0,S_-eff[K])
+        short[K]=max(0.0,S_-eff[K])                                   # what the rule makes unusable for the short customers (first / console only)
+        lock[K]=Dc[K]                                                  # the material row leaves out ONLY dead supply (no customer may use it); a short vendor group never pulls down the groups that can run (user 1-Dec-2026)
     al_=[alloc(K) for K in range(nd)]
     pools={**{V:[al_[K][V] for K in range(nd)] for V in tied},'any vendor':[-x for x in Ad],'unknown vendor':Fc}
-    first=next((k for k in range(nd) if lock[k]>0.5 and eff[k]<-0.5 and Sp[k]>-0.5),None)   # the rule makes the day short (pooled not short)
+    first=next((k for k in range(nd) if short[k]>0.5 and eff[k]<-0.5 and Sp[k]>-0.5),None)   # the rule makes the day short (pooled not short)
     dT=[x for x in sup['ANY']] if dead else [0.0]*nd
     if dead and nd: dT[0]-=dst                                        # arrivals only (day 1 also holds the stock)
     return dict(lock=lock,eff=eff,pools=pools,who={**{V:who[V] for V in tied},'any vendor':who['ANY'],'unknown vendor':[]},first=first,
@@ -765,7 +765,7 @@ def align_wsa(src, AD, today=None, name_from=None):
             _xcell(f"{XL('ppcit')}3",(f"PPC In Transit = {PPC['src']} sheet {PPC.get('sheet') or 'In_Transit'}: Final Pending Qty. on Final AtA (late = today); material traced by your WSA PO + BL#, description, supplier, RM Code (Inbound sheet 'PPC In Transit')" if PARR else 'PPC In Transit: EMPTY - '+'; '.join(PPC.get('why') or ['no PPC file / In_Transit sheet'])),SX['note']))
         vpn_=w.get('vp')
         r3+=_xcell(f"{XL('vlock')}3",('Settings ALLOWED VENDORS: '+vp_rules_txt(vpn_)+'. Customers without a vendor rule may use the other vendors\' surplus; a customer may use every vendor listed for it, top row first (+ stock of unknown vendor). '
-                                       f"Column V (Plant + Port Days, PPC In Transit) subtracts column {XL('vlock')} = stock + arrivals no customer short that day may use (0 = the rule changes nothing that day)."
+                                       f"Column V (Plant + Port Days, PPC In Transit) subtracts column {XL('vlock')} = DEAD supply only (stock + arrivals no customer with demand may use; 0 = nothing). A vendor group that is short is NOT taken out of the other groups - see the vendor note column."
                                        if w.get('vp') else 'Settings ALLOWED VENDORS: no vendor rule for the customers of this sheet (any vendor).'),SX['note'])
         u4_=w['U'] if w['ufix'] else (B['uom'] or w['U'])          # user, Nov 2026: keep M2 (SAP) - a wrong label ('Pcs' on EVA / EPE 420) shows the MRP unit
         r4=_xcell('A4','Unit of Measurement',SX['label'])+_xcell('C4',u4_,SX['info'])+(_xcell('E4',f"MRP unit: {w['U']}",SX['info']) if w['U'] and _ug(u4_)!=_ug(w['U']) else (_xcell('E4',B['unote'],SX['info']) if B.get('unote') else ''))

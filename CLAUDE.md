@@ -74,6 +74,7 @@ back through `old_names_copy`. New sheet = add it to the table. 2_WSA keeps the 
 - **Settings ALLOWED VENDORS in every projection** (`vendor_pools`); customer goes with supplier at the SOURCE of every list;
   DEAD supply (vendor no customer with demand may use, e.g. 312 FLAT) = **SHOW IT, DON'T COUNT IT** (user 28-Nov-2026): every stock / In transit / SAP / count /
   overdue / Arrival at plant field and 2_WSA T/U show it (`vp_nc`, `stock_show`); every cover / stock-zero / projection / class leaves it out from day 1.
+- **Short vendor group never pulls down the others** (user 1-Dec-2026, RTV: PGR allowed DOW only, DOW 0, others HU 286k showed 'stock zero from 10-Dec' for the whole material): `vendor_pools` `lock` = DEAD supply only; the material row = pooled projection minus dead supply. The short group shows on its own supplier sub-row / 2_WSA vendor note (`first`, `pools`), not on the material row.
 - **Front / back glass = two materials** (own WSA sheets).
 - **Unit = your BOM unit everywhere** (PPC BOM UoM; `to_bom` = ONE conversion where a quantity enters: PPC Count 'Quantity' by supplier,
   EA=NOS=PC, LITER=L; unknown supplier = main + Check; no conversion = 'UNIT ?' on Check, left out). Not in your BOM = SAP unit.
