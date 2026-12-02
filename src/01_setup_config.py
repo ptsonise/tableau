@@ -488,6 +488,14 @@ def usage_parts(P, lt, k0=0):
        per module, BOM unit), ud = tot / days (None = no production). ONE calculation: `usage_day` returns its ud."""
     n=max(1,int(lt or LEAD_TIME_RM or 1)); nz=[v for v in list(P or [])[k0:k0+n] if v>0]
     return dict(k0=k0,n=n,days=len(nz),tot=float(sum(nz)),ud=(sum(nz)/len(nz)) if nz else None)
+NO_OEM_LINES={'L1','L2','L3','L4'}     # USA Lines 1-4 = the plant without the OEM lines (Imperial, Runergy); Action List + 4_Status 'Inv. days without OEM'
+def plan_wo_oem(b):
+    """Module plan of a material per day WITHOUT the OEM lines (USA Lines 1-4 only): ONE rule for the Action List and 4_Status (user 2-Dec-2026)."""
+    nd_=len(b.get('plan') or []); p_=[0.0]*nd_
+    for (cu_,ln_),arr_ in (b.get('cust_line') or {}).items():
+        if ln_ and _line_key(ln_) in NO_OEM_LINES:
+            for k in range(min(nd_,len(arr_))): p_[k]+=arr_[k]
+    return p_
 def usage_day(P, lt, k0=0):
     """Usage/Day (user rule, Nov 2026: 'only Usage/Day and Inv. Days'): average plan usage per production day (plan > 0) over the
        material's transit lead time, days k0 .. k0 + lt - 1. None = no production in that window. Inv. Days = stock / Usage/Day."""

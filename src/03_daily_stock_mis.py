@@ -824,7 +824,9 @@ def make_daily_stock_xlsx(DS, path, title='MRP Daily', table='MRPDaily', weekly_
         for rr,(cu,ln) in zip(rc,custs):
             src_=(b.get('line_src') or {}).get((_norm(cu),_line_key(ln))) if ln else None
             if src_: src_=src_.replace(b['mat'],'own stock')
-            ident(rr,b,(f'from: {src_}' if (src_ and src_ not in ('-','own stock')) else supname),'Gross requirement',cu,ln)
+            if src_=='-': lab_='from: none - no stock / arrival of a vendor this customer may use'   # Settings ALLOWED VENDORS: never show another vendor's name on this line (user 2-Dec-2026, RTV PGR = DOW only, showed Huitian)
+            else: lab_=f'from: {src_}' if (src_ and src_!='own stock') else supname
+            ident(rr,b,lab_,'Gross requirement',cu,ln)
         for rr,hd in zip((rs_,rt,ro,ri,rj),('Projected available balance','In transit (PPC) - by arrival date','Firm receipt (Open PO, no vessel)')+inv_lab):
             if rr is not None: ident(rr,b,supname,hd)
         ident(rPR,b,supname,'Planned order receipt')

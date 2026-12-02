@@ -460,7 +460,6 @@ def build_new_mrp(DS, BW, mis_path, out_path, prev_path=None, TD=None, old_mrp=N
     # ---- SCENARIOS for the Action List
     #  with OEM    = all lines (Settings targets / highest planned day for lines without one), stock = MB52 + JW stock at the OEM
     #  without OEM = USA Lines 1-4 only, stock = MB52 only (CS / PM: Stock Count 'Today Qty_BOM' in both)
-    NO_OEM_LINES={'L1','L2','L3','L4'}
     for x in A:
         b=x['b']; tr_=x.get('tr_tot') or 0
         x['oem_stock']=0.0 if b.get('count_stock') else (b.get('st_jw') or 0.0)
@@ -469,11 +468,7 @@ def build_new_mrp(DS, BW, mis_path, out_path, prev_path=None, TD=None, old_mrp=N
         x['tr_al']=tr_
         x['tgt_need_wo']=x['tgt_need_wo_c'] if CUSTOMER_TARGETS else sum(v for k,v in (x.get('tgt_parts') or {}).items() if k in NO_OEM_LINES)
         x['tgt_days_wo']=(max(0.0,x['own_stock']-x['oem_stock']+tr_)/x['tgt_need_wo']) if x['tgt_need_wo'] else None
-        nd_=len(b.get('plan') or [])
-        p_wo=[0.0]*nd_
-        for (cu_,ln_),arr_ in (b.get('cust_line') or {}).items():
-            if ln_ and _line_key(ln_) in NO_OEM_LINES:
-                for k in range(min(nd_,len(arr_))): p_wo[k]+=arr_[k]
+        p_wo=plan_wo_oem(b)
         avg21=lambda p__: (lambda v__: sum(v__)/len(v__) if v__ else None)([q for q in p__[:PLAN_AVG_DAYS] if q>0])
         x['plan_need_wo']=avg21(p_wo); x['plan_need']=avg21(b.get('plan') or [])
         x['plan_days_wo']=(max(0.0,x['own_stock']-x['oem_stock']+tr_)/x['plan_need_wo']) if x['plan_need_wo'] else None
