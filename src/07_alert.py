@@ -162,6 +162,8 @@ def build_alert_rows(A, d0, nd):
             nw_=None if x.get('no_demand') else usage_day(plan_wo_oem(b),lt_of(b))       # Usage/Day without the OEM lines (user 2-Dec-2026 'inv days with and without OEM')
             oem_=0.0 if b.get('count_stock') else float(b.get('st_jw') or 0.0)             # JW stock at the OEM = out of the without-OEM stock
             r['inv_wo']=(max(0.0,float(r['stock'] or 0.0)-oem_+float(r['tr_tot'] or 0.0))/nw_) if nw_ else None
+            na_=None if x.get('no_demand') else x.get('pl_need')                           # scenario 'ignore JW stock at the OEM': all lines (OEM plan counts), stock without the JW (user 2-Dec-2026)
+            r['inv_nojw']=(max(0.0,float(r['stock'] or 0.0)-oem_+float(r['tr_tot'] or 0.0))/na_) if na_ else None
             r.update(up=(None if x.get('no_demand') else usage_parts(b.get('plan') or [],lt_of(b))))   # the parts of x['pl_need'] (4_Status, user 1-Dec-2026)
             r.update(P=([0.0]*nd if x.get('no_demand') else list(b.get('plan') or [])[:nd]),
                      Tp=[a_+c_-(dT_[k_] if dT_ and k_<len(dT_) else 0.0) for k_,(a_,c_) in enumerate(zip(b['transit'],b.get('adhoc') or [0.0]*nd))][:nd])

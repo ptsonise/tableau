@@ -897,7 +897,7 @@ def oem_days_cols(w, hr, ucol, codes):
     """4_Status, every sheet (user 2-Dec-2026 "all sheet in 4.status show me inv days with and without oem"): `OEM_DAYS_HEADS` right after
        'Days of cover (+ all in transit)'. WITH OEM = that column's own value (OEM lines and JW stock at the OEM are in every calculation);
        WITHOUT OEM = (stock - JW stock at the OEM + in transit) / Usage/Day of USA Lines 1-4 only (`plan_wo_oem`, `usage_day`) = ALERT row 'inv_wo'
-       (same Usage/Day window as the main column). The ALERT row of a sheet row = same code and the same Usage/Day; no match / no demand = '-'.
+       (same Usage/Day window as the main column); IGNORING JW STOCK AT THE OEM (user 2-Dec-2026) = (stock - JW + in transit) / the main Usage/Day (OEM plan still counts) = row 'inv_nojw'. The ALERT row of a sheet row = same code and the same Usage/Day; no match / no demand = '-'.
        codes = {row: code}. Supplier sub-rows stay blank. Returns the rows filled."""
     from copy import copy as _cp
     hd={str(w.cell(hr,j).value or '').strip():j for j in range(1,w.max_column+1)}
@@ -915,12 +915,15 @@ def oem_days_cols(w, hr, ucol, codes):
         d_=w.cell(r_,jd).value; u_=w.cell(r_,ju).value
         if not isinstance(d_,(int,float)) or isinstance(d_,bool): continue
         w.cell(r_,jd+1).value=d_
-        wo_='-'
+        wo_=nj_='-'
         if isinstance(u_,(int,float)) and not isinstance(u_,bool):
             cand=[x for k_ in re.split(r'\s*(?:/|,|\+|\n)\s*',str(code or '').strip().upper()) for x in by.get(k_,[]) if x.get('up') and x['up'].get('ud')]
             ar=min(cand,key=lambda x: abs(x['up']['ud']-u_),default=None)
-            if ar is not None and abs(ar['up']['ud']-u_)<=max(0.06,abs(u_)*0.001) and ar.get('inv_wo') is not None: wo_=ar['inv_wo']
-        c_=w.cell(r_,jd+2); c_.value=wo_ if wo_=='-' else (round(wo_) if isinstance(d_,int) else wo_)
+            if ar is not None and abs(ar['up']['ud']-u_)<=max(0.06,abs(u_)*0.001):       # same ALERT row (code + Usage/Day)
+                if ar.get('inv_wo') is not None: wo_=ar['inv_wo']
+                if ar.get('inv_nojw') is not None: nj_=ar['inv_nojw']
+        for k_,v_ in ((2,wo_),(3,nj_)):
+            w.cell(r_,jd+k_).value=v_ if v_=='-' else (round(v_) if isinstance(d_,int) else v_)
         filled+=1
     for m_ in list(w.merged_cells.ranges):                         # a band ending at the days-of-cover column covers the new columns too
         if m_.min_row<hr and m_.max_col==jd:
@@ -1048,7 +1051,7 @@ def _indirect_sheet(wb, ms_, pc, sap, item_of, d0, ships):
            'Short from':((d0+pd.Timedelta(days=y['kz'])).to_pydatetime() if y['kz'] is not None else 'none'),
            'Days of cover (stock only)':(round(y['dos']) if y['dos'] is not None else '-'),'Shortage risk':y['cls'],
            'Days of cover (+ all in transit)':(round(y['dit']) if y['dit'] is not None else '-')}
-        v[OEM_DAYS_HEADS[0]]=v[OEM_DAYS_HEADS[1]]=v['Days of cover (+ all in transit)']      # CS / PM: a fixed daily rate, no OEM plan or JW stock to take out = the same days
+        v[OEM_DAYS_HEADS[0]]=v[OEM_DAYS_HEADS[1]]=v[OEM_DAYS_HEADS[2]]=v['Days of cover (+ all in transit)']      # CS / PM: a fixed daily rate, no OEM plan or JW stock to take out = the same days
         for j in range(1,nc+1):
             h_=str(ms_.cell(2,j).value or '').strip(); t=ms_.cell(tr,j)
             cc=wi.cell(r_,j,(v.get(h_,'-' if h_ in UP_HEADS else None) if h_ else None)); cc._style=_cp(t._style)
