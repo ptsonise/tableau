@@ -2,9 +2,10 @@
 # Plan scope: every MIS Total Plan Req row of the plant (Company = USA). Set PLAN_WSA_LINES_ONLY=True to count only
 # production lines USA* with OEM Category WSA (OEM lines Imperial Star, Runergy, Inox and Arizona excluded).
 PLAN_OEM='WSA'
-def plan_line_ok(line, oem, company, plant='USA'):
+def plan_line_ok(line, oem, company, plant='USA', all_lines=False):
     if str(company or '').strip().upper()!=plant.upper(): return False
     if is_az_line(line): return False                 # Arizona plant ignored (user 1-Dec-2026): in no calculation
+    if SCEN_L14[0] and not all_lines and _line_key(line) not in NO_OEM_LINES: return False     # 4b_Status_L1-4 scenario: OEM lines (Imperial, Runergy) out (all_lines = the LIST of materials, same in both runs)
     if not PLAN_WSA_LINES_ONLY: return True
     ln=str(line or '').strip().upper()
     return str(oem or '').strip().upper()==PLAN_OEM and (ln.startswith('USA') or re.fullmatch(r'L\d+',ln) is not None)
@@ -270,7 +271,7 @@ def build_daily_stock(mis_path, start=None, ndays=None):
     for d_,ln_,oem_,co_,bn_,c_,ds_,q_ in zip(day(bycol(tp,0)),bycol(tp,1),bycol(tp,18),bycol(tp,21),bycol(tp,4),bycol(tp,10),bycol(tp,11),num(bycol(tp,14))):
         c_=str(c_ or '').strip()
         if c_.upper().endswith('-DCR') and CODE.match(c_[:-4]): c_=c_[:-4]      # MIS plans a '-DCR' code: plan its material (base code, user 1-Dec-2026)
-        if not CODE.match(c_) or c_.upper().startswith('JW') or c_ in known_ or q_<=0 or pd.isna(d_) or d_<start or not plan_line_ok(ln_,oem_,co_,plant): continue
+        if not CODE.match(c_) or c_.upper().startswith('JW') or c_ in known_ or q_<=0 or pd.isna(d_) or d_<start or not plan_line_ok(ln_,oem_,co_,plant,all_lines=True): continue      # which materials exist = all lines (4b_Status_L1-4 keeps the same materials)
         nm_=str((cn_.get(c_) or [None]*4)[3] or '').strip()
         if nm_ and nm_.lower() in dash_names_: continue
         x_=extra_.setdefault(c_,dict(desc=ds_,bn={},name=nm_)); k_=str(bn_ or '').strip(); x_['bn'][k_]=x_['bn'].get(k_,0.0)+q_
@@ -304,7 +305,7 @@ def build_daily_stock(mis_path, start=None, ndays=None):
     jw_neg={c_:q_ for c_,q_ in jw.items() if q_<-0.005}            # JW counts since 1-Dec-2026: a negative JW total is not stock - not counted (0)
     if jw_neg: print("WARNING: MIS 'RM Status for OEM JW' has a NEGATIVE JW at the OEM for "+', '.join(f"{c_} ({q_:,.1f})" for c_,q_ in sorted(jw_neg.items()))
                      +" - counted as 0 (fix it in MIS)",flush=True)
-    jw={c_:(0.0 if c_ in jw_neg else q_) for c_,q_ in jw.items()}
+    jw={c_:(0.0 if (c_ in jw_neg or SCEN_L14[0]) else q_) for c_,q_ in jw.items()}      # 4b_Status_L1-4 scenario: no JW stock at the OEM
     raw_stock=dict(stock); raw_jw=dict(jw)          # untouched copies, for the 'raw stock (own unit)' text
     # Alternate codes: other material codes with the same MIS Common Name as a dashboard material (e.g. Cell Fixation Tape T50:
     # dashboard RMTTT00000010 = 50 m rolls, stock and shipments on RMTTT00000018 = 100 m rolls). MIS converts their STOCK through
@@ -534,7 +535,7 @@ def build_daily_stock(mis_path, start=None, ndays=None):
     bmats_all={b['mat'] for b in blocks}
     for r_ in rs.itertuples(index=False):
         c_=str(r_[1] or '').strip(); q_=r_[11] if len(r_)>11 and isinstance(r_[11],(int,float)) else 0.0
-        if not q_ or c_ in jw_neg: continue                             # negative JW total: not counted (= jw above)
+        if not q_ or c_ in jw_neg or SCEN_L14[0]: continue              # negative JW total: not counted (= jw above); 4b_Status_L1-4 scenario: no JW stock
         if c_ in bmats_all: tgt_,f_=c_,1.0
         elif alias.get(c_) in bmats_all and (c_ in tape_factor or c_ in DCR_OF): tgt_,f_=alias[c_],(tape_factor.get(c_) or 1.0)
         else: continue
