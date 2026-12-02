@@ -5,7 +5,8 @@ SUB_HEAD='Covered by substitute'      # Settings SUBSTITUTES (sub_cover, user 25
 DMS_WEEKLY_KEEP=('Item name',BOMD_HEAD,'Item Category','UOM','Estimated stock today','In transit','SAP stock (MB52)','Physical count','Count date','Days of cover (stock only)',SUB_HEAD,
                  'Usage/Day (module plan)','Days of cover (+ all in transit)','First stock-zero day',DMS_NAME2,'Stock zero from \u2192 to (\u26a0 = starts inside the transit lead time)',
                  'Arrival at plant (Final AtA)',PO_HEAD,PR_HEAD,PGRN_HEAD,POD_HEAD,STS_HEAD,GRR_HEAD,GRL_HEAD)
-DMS_CHECK=('Estimated stock today','In transit','Days of cover (stock only)','Usage/Day (module plan)','Days of cover (+ all in transit)')   # the Usage/Day parts (UP_HEADS) right
+OEM_DAYS_HEADS=('Inv. days with OEM','Inv. days without OEM')   # 4_Status, every sheet, right after 'Days of cover (+ all in transit)' (user 2-Dec-2026)
+DMS_CHECK=('Estimated stock today','In transit','Days of cover (stock only)','Usage/Day (module plan)','Days of cover (+ all in transit)')+OEM_DAYS_HEADS   # the Usage/Day parts (UP_HEADS) right
            # after Usage/Day = their OWN collapsed outline group (user 1-Dec-2026 "sheet 01 group column M to R")   # row 1 of the two-row
                  # layout = the check of Days of cover (+ all in transit) = (stock + in transit) / Usage/Day (user 1-Dec-2026 "add column ... so that I could check")
 DMS_ORDER=[]     # (code, item name) in the row order of the DMS BOM Weekly sheet (web page list order, user 25-Nov-2026)
