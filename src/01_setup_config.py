@@ -95,15 +95,17 @@ OUT_SHEETS={
  'inb':[('ETD alert','ETD'),('Summary','Summary'),('Below zero','BelowZero'),('To chase','Chase'),('Inbound','Inbound'),('PPC In Transit','PPCTransit'),
         ('Other materials','Other'),('By Week','ByWeek'),('Changes','Changes'),('Read me','ReadMe')],
  'dms':[('BOM Material Dashboard - Weekly','Dashboard'),('Material Status','Direct Materials'),('Indirect Materials','Indirect Materials')]}      # user 1-Dec-2026: '01 Weekly' -> '01 Dashboard', RM Issues -> 1_MRP, '02 Status' -> '02 Direct Materials', + '03 Indirect Materials' (PPC CS_Usage)
+PLAIN_SHEETS=('dms',)      # user 2-Dec-2026 '4_status, dont put number in sheet name': 4_Status / 4b sheets = plain names, tab order unchanged
+def _sheet_label(key,i_,s_): return s_ if key in PLAIN_SHEETS else f'{i_+1:02d} {s_}'
 def sheet_new(key,old):
-    return next((f'{i_+1:02d} {s_}' for i_,(o_,s_) in enumerate(OUT_SHEETS[key]) if o_==old),old)
+    return next((_sheet_label(key,i_,s_) for i_,(o_,s_) in enumerate(OUT_SHEETS[key]) if o_==old),old)
 def rename_sheets(path,key,out=None,back=False):
     """Rename the sheets of a FINISHED output file to the numbered names of OUT_SHEETS (back=True: the other way) and put the tabs in priority
        order. Edits the xlsx XML only, so cached values stay: formulas, print areas, hyperlinks and the quoted sheet names in texts follow.
        Returns (changed, names that are not in the table). Nothing is written when no sheet of the table is in the file."""
     import zipfile, html
-    pairs=[(o_,f'{i_+1:02d} {s_}') for i_,(o_,s_) in enumerate(OUT_SHEETS[key])]
-    if back: pairs=[(n_,o_) for o_,n_ in pairs]
+    pairs=[(o_,_sheet_label(key,i_,s_)) for i_,(o_,s_) in enumerate(OUT_SHEETS[key])]
+    if back: pairs=[(n_,o_) for o_,n_ in pairs]+[(f'{i_+1:02d} {s_}',o_) for i_,(o_,s_) in enumerate(OUT_SHEETS[key])]      # a previous day's file may still carry the numbers
     mp=dict(pairs); pos={a_:i_ for i_,(a_,b_) in enumerate(pairs)}; out=out or path; tmp=out+'.rename.tmp'
     esc=lambda s_: html.escape(s_,quote=False)
     with zipfile.ZipFile(path) as zi:
@@ -151,7 +153,7 @@ def old_names_copy(path):
         return _OLDCOPY[ck]
     except Exception as e_: print(f'NOTE: sheet names of {os.path.basename(path)} not restored ({type(e_).__name__}: {e_})'); return path
 def finalize_sheet_names(*files):
-    """Last step of a run, once the files are final (before the email attaches 4_Status): number the sheets + Calibri 9. files = (key, path)."""
+    """Last step of a run, once the files are final (before the email attaches 4_Status): name the sheets (numbered except PLAIN_SHEETS) + Calibri 9. files = (key, path)."""
     for key,p_ in files:
         if not os.path.exists(p_): continue
         try:

@@ -30,7 +30,7 @@ def weekly_detail(path):
     """4_Status 'BOM Material Dashboard - Weekly' has TWO rows per material (user 27-Nov-2026): the line under a material row (UOM filled)
     that has text in column A and nothing in UOM = its detail row 'Stock zero ...  |  next: ...'. Returns {item name: [(zero text, next text), ...]}."""
     wb = openpyxl.load_workbook(path, read_only=True, data_only=True)
-    sh = next((x for x in wb.sheetnames if x.endswith((' Dashboard', 'Weekly'))), None); out = collections.defaultdict(list)   # '01 Dashboard' since 1-Dec-2026
+    sh = next((x for x in wb.sheetnames if x == 'Dashboard' or x.endswith((' Dashboard', 'Weekly'))), None); out = collections.defaultdict(list)   # '01 Dashboard' since 1-Dec-2026
     if sh is None: return out
     rs = list(wb[sh].iter_rows(values_only=True))
     hr = next((i for i, r in enumerate(rs[:15]) if 'Item name' in [str(x).strip() if x else '' for x in r]), None)

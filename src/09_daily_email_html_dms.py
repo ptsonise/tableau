@@ -1393,8 +1393,16 @@ def make_daily_material_status(out_path, src_wb, AL_ORDER, bom, cnt_hdr, cnt_row
             cd_=str(ms_.cell(r_,jc_).value or '').strip().upper()
             if cd_: gr_.append([r_,r_,sorted({str(l_['cu']) for x_ in ALERT_ROWS if str(x_.get('code') or '').strip().upper()==cd_ and not x_.get('sup_row') for l_ in (x_.get('plan_l') or []) if l_.get('mods')}),ms_.cell(r_,jcv_).value])
             elif gr_ and any(ms_.cell(r_,c_).value not in (None,'') for c_ in range(1,jcv_+1)): gr_[-1][1]=r_      # a supplier sub-row follows its material
-        if gr_: cust_filter_cols(ms_,2,[tuple(g_) for g_ in gr_],jcv_,ms_.max_column+1,max(g_[1] for g_ in gr_),apply=False)
-    if wi_ is not None: web_news_sheet(wi_,2,1,())                 # = 02
+        if gr_: cust_filter_cols(ms_,2,[tuple(g_) for g_ in gr_],jcv_,ms_.max_column+1,max(g_[1] for g_ in gr_))      # user 2-Dec-2026 '4_status output auto filter less than 22 days after run': 02 opens filtered like 01
+    if wi_ is not None:
+        web_news_sheet(wi_,2,1,())                                 # = 02
+        jci_=next((c_.column for c_ in wi_[2] if str(c_.value or '').strip()=='Item code'),None); jcc_=next((c_.column for c_ in wi_[2] if str(c_.value or '').strip()=='Days of cover (stock only)'),None)
+        if jci_ and jcc_:                                          # 03 opens filtered the same way (CS_Usage has no module plan: only 'All customers')
+            gi_=[]
+            for r_ in range(3,wi_.max_row+1):
+                if str(wi_.cell(r_,jci_).value or '').strip(): gi_.append([r_,r_,[],wi_.cell(r_,jcc_).value])
+                elif gi_ and any(wi_.cell(r_,c_).value not in (None,'') for c_ in range(1,jcc_+1)): gi_[-1][1]=r_
+            if gi_: cust_filter_cols(wi_,2,[tuple(g_) for g_ in gi_],jcc_,wi_.max_column+1,max(g_[1] for g_ in gi_))
     for w_ in wb.worksheets:                                       # user, 18-Nov-2026: "hide all sheets except BOM Material Dashboard - Weekly" (+ Material Status 30-Nov-2026; RM Issues -> 1_MRP 1-Dec-2026; Indirect Materials 1-Dec-2026)
         if w_.title not in (HEAT_NAME,'Material Status','Indirect Materials'): w_.sheet_state='hidden'
     vis=[i_ for i_,w_ in enumerate(wb.worksheets) if w_.sheet_state=='visible']
