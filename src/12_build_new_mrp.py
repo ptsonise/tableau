@@ -631,7 +631,7 @@ def build_new_mrp(DS, BW, mis_path, out_path, prev_path=None, TD=None, old_mrp=N
         nby_=lambda v_,d_: sum(q_ for k_,q_ in d_.items() if k_!='ANY VENDOR' and (k_==v_ or _vend_hit(k_,v_)))
         act_=[v_ for v_ in vall_
               if float((supd_.get(sup_key(v_,sups_) or v_) or {}).get('stock') or 0)>0 or sum((supd_.get(sup_key(v_,sups_) or v_) or {}).get('transit') or [])>0 or nby_(v_,need_)>0]
-        if len(act_)<2: continue                                        # one supplier only: its row would repeat the material row
+        if not act_: continue                                           # every material with a Settings ALLOWED VENDORS rule gets its supplier row(s), even with ONE supplier (user 2-Dec-2026: same as RMGLS00000312)
         # ---- CALCULATION PER SUPPLIER (user 2-Dec-2026 "I want calculation for each supplier, not combine", ALERT / 4_Status / 5_Web sub-rows too):
         #      a customer's module plan x usage per module belongs to the FIRST vendor of its Settings ALLOWED VENDORS rows (top row used first, `vendor_pools`);
         #      a customer without a rule may use every usable supplier -> its usage is split by stock + in transit (zero = equal); a supplier no customer may
