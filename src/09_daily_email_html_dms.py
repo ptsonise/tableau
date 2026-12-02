@@ -1386,6 +1386,14 @@ def make_daily_material_status(out_path, src_wb, AL_ORDER, bom, cnt_hdr, cnt_row
     check_notes(ms_,2)                                             # Usage/Day + Days of cover (+ all in transit) rule on the headers (user 1-Dec-2026)
     wi_,n_ind,ind_left=_indirect_sheet(wb,ms_,pc,sap,item_of,d0,ships)   # '03 Indirect Materials' = PPC CS_Usage, same layout as 02 (user 1-Dec-2026)
     web_news_sheet(ms_,2,1,())                                     # same 5_Web news-app look it had in 1_MRP
+    jcv_=next((c_.column for c_ in ms_[2] if str(c_.value or '').strip()=='Days of cover (stock only)'),None)       # customer picker (user 2-Dec-2026), same as sheet 01
+    if jc_ and jcv_:
+        gr_=[]
+        for r_ in range(3,ms_.max_row+1):
+            cd_=str(ms_.cell(r_,jc_).value or '').strip().upper()
+            if cd_: gr_.append([r_,r_,sorted({str(l_['cu']) for x_ in ALERT_ROWS if str(x_.get('code') or '').strip().upper()==cd_ and not x_.get('sup_row') for l_ in (x_.get('plan_l') or []) if l_.get('mods')}),ms_.cell(r_,jcv_).value])
+            elif gr_ and any(ms_.cell(r_,c_).value not in (None,'') for c_ in range(1,jcv_+1)): gr_[-1][1]=r_      # a supplier sub-row follows its material
+        if gr_: cust_filter_cols(ms_,2,[tuple(g_) for g_ in gr_],jcv_,ms_.max_column+1,max(g_[1] for g_ in gr_),apply=False)
     if wi_ is not None: web_news_sheet(wi_,2,1,())                 # = 02
     for w_ in wb.worksheets:                                       # user, 18-Nov-2026: "hide all sheets except BOM Material Dashboard - Weekly" (+ Material Status 30-Nov-2026; RM Issues -> 1_MRP 1-Dec-2026; Indirect Materials 1-Dec-2026)
         if w_.title not in (HEAT_NAME,'Material Status','Indirect Materials'): w_.sheet_state='hidden'

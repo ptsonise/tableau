@@ -216,6 +216,36 @@ def _dms_weekly_style(w, hr, last):
     w.sheet_properties.tabColor=WACC
     for c in range(5,min(19,last)+1): w.column_dimensions[L(c)].width=11     # user 25-Nov-2026: "column width 11 from column E to S"
     _dms_cover_filter(w,hr,last)
+def cust_filter_cols(w, hr, groups, jcov, at, end, apply=True):
+    """Customer picker (user 2-Dec-2026 'I need button in 4_status, to choose customer so that I can just check less than 22 days coverage of each customer'):
+       a drop-down cell (row 1) + 'Show' column = 1 when the material's days of cover (stock only) < PRINT_MAX_COVER AND (All customers OR the picked customer has
+       module plan demand for it, `plan_l`). The sheet's autofilter is on 'Show' = 1 (All customers = the same rows as the < 22 days filter); after picking a customer
+       press Ctrl+Alt+L (re-apply filter). `groups` = [(first row, last row, customers, cover value)]: a material, its detail and supplier rows show / hide together.
+       Excel has no button without macros. Presentation only: no value is calculated (the cover is the material's own, stock is shared by its customers). apply=False (sheet 02): every row stays visible until the user filters Show = 1. Returns the Show column."""
+    import copy
+    from openpyxl.worksheet.datavalidation import DataValidation
+    from openpyxl.worksheet.filters import FilterColumn, Filters
+    from openpyxl.styles import Font, PatternFill, Alignment
+    FN='Segoe UI'; hk,hs,hl=at,at+1,at+3; ALL='All customers'
+    names=sorted({c_ for g_ in groups for c_ in g_[2]},key=str.lower)
+    for c_,t_ in ((hk,'Customer (filter key)'),(hs,'Show (cover < %d + customer)'%PRINT_MAX_COVER)): w.cell(hr,c_,t_)._style=copy.copy(w.cell(hr,max(1,at-1))._style)
+    inline=','.join([ALL]+names); inl=len(inline)<=250 and not any(',' in n_ for n_ in names)      # a drop-down list typed into the cell is limited to 255 characters
+    if not inl:
+        w.cell(hr,hl,'Customers')._style=copy.copy(w.cell(hr,max(1,at-1))._style); w.column_dimensions[L(hl)].width=22
+        for i_,t_ in enumerate([ALL]+names): w.cell(hr+1+i_,hl,t_).font=Font(name=FN,size=8,color='FF5C5C5C')
+    sel=f'${L(hk)}$1'; x=w.cell(1,hk,ALL); x.font=Font(name=FN,size=10,bold=True,color='FFC9372C'); x.fill=PatternFill('solid',fgColor='FFFFF2CC'); x.alignment=Alignment(horizontal='center',vertical='center')
+    y=w.cell(1,hs,'\u25c4 pick customer, then Ctrl+Alt+L'); y.font=Font(name=FN,size=8,italic=True,color='FF5C5C5C'); y.alignment=Alignment(horizontal='center',vertical='center',wrap_text=True)
+    dv=DataValidation(type='list',formula1=(f'"{inline}"' if inl else f'${L(hl)}${hr+1}:${L(hl)}${hr+1+len(names)}'),allow_blank=False,showDropDown=False); dv.promptTitle='Customer'; dv.prompt='Pick a customer, then press Ctrl+Alt+L to re-apply the filter'; dv.showInputMessage=True; w.add_data_validation(dv); dv.add(x)
+    for a_,b_,cu_,v_ in groups:
+        key='|'+'|'.join(cu_)+'|' if cu_ else ''; ok_=isinstance(v_,(int,float)) and not isinstance(v_,bool) and v_<PRINT_MAX_COVER
+        for n in range(a_,b_+1):
+            if apply: w.row_dimensions[n].hidden=not ok_              # the saved filter state (All customers) = the Show rule on every row of the material
+            k=w.cell(n,hk,key or None); k.font=Font(name=FN,size=8,color='FF5C5C5C'); k.alignment=Alignment(horizontal='left',vertical='center')
+            q=w.cell(n,hs,f'=IF(AND(ISNUMBER({L(jcov)}{n}),{L(jcov)}{n}<{PRINT_MAX_COVER},OR({sel}="{ALL}",ISNUMBER(SEARCH("|"&{sel}&"|",{L(hk)}{n})))),1,0)'); q.alignment=Alignment(horizontal='center',vertical='center'); q.font=Font(name=FN,size=8,color='FF5C5C5C')
+    for c_,wd in ((hk,26),(hs,18)): w.column_dimensions[L(c_)].width=wd
+    w.auto_filter.ref=f'A{hr}:{L(hs)}{end}'
+    if apply: w.auto_filter.filterColumn=[FilterColumn(colId=hs-1,filters=Filters(filter=['1']))]
+    return hs
 def _dms_cover_filter(w, hr, last):
     """Print / view filter (user 25-Nov-2026: "pdf, I want to print Days of cover (stock only) less than 22 days only"): the sheet's
        autofilter is set on 'Days of cover (stock only)' < PRINT_MAX_COVER and the other material rows are hidden, so Ctrl+P / Save as
@@ -352,8 +382,7 @@ def _dms_two_rows(w, ck, d0, hr=2):
             t_=w.cell(1,m_.min_col).value
             if isinstance(t_,str) and 0<vis<len(t_)*1.25: w.cell(1,m_.min_col).value=t_.split(' ')[0]
     end=max(f(r_)+1+len(SUB_[r_]) for r_ in mat)
-    w.auto_filter.ref=f'A{hr}:{L(hm)}{end}'
-    w.auto_filter.filterColumn=[FilterColumn(colId=hc-1,customFilters=CustomFilters(customFilter=[CustomFilter(operator='lessThan',val=str(PRINT_MAX_COVER))]))]
+    cust_filter_cols(w,hr,[(f(r_),f(r_)+1+len(SUB_[r_]),sorted({str(l_['cu']) for l_ in ((AR_[r_] or {}).get('plan_l') or []) if l_.get('mods')}),days[r_]) for r_ in mat],hc,hm+1,end)   # customer picker (user 2-Dec-2026)
     if miss: print(f"NOTE: {HEAT_NAME} (4_Status) detail row: no ALERT row for {', '.join(sorted(set(miss)))} - 'next:' shows '-'",flush=True)
     return len(mat)
 def _heat_final(w):
