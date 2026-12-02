@@ -1,3 +1,40 @@
+def add_scen_cols(main_f, l14_f):
+    """4_Status shows the without-OEM scenario too (user 2-Dec-2026 'add in the 4.status all scenarios, I want to see without oem scenarios in it'):
+       on '02 Direct Materials' and '03 Indirect Materials' the 4 AGING ANALYSIS columns of 4b_Status_L1-4 (same calculation, USA Lines 1-4, no JW) are copied
+       to the right of the group, matched by item code + item name (supplier sub-rows by their parent code). Own header names (no duplicate header). Presentation only."""
+    import copy
+    from openpyxl.utils import get_column_letter as L
+    wm_=load_workbook(main_f); wl_=load_workbook(l14_f); n_=0
+    for sn_ in ('02 Direct Materials','03 Indirect Materials'):
+        if sn_ not in wm_.sheetnames or sn_ not in wl_.sheetnames: continue
+        a_,b_=wm_[sn_],wl_[sn_]
+        def grp(w_):
+            c0_=next((c_ for c_ in range(1,w_.max_column+1) if str(w_.cell(1,c_).value or '').strip().upper()=='AGING ANALYSIS'),None)
+            if not c0_: return None
+            c1_=c0_
+            while c1_+1<=w_.max_column and not str(w_.cell(1,c1_+1).value or '').strip(): c1_+=1
+            return c0_,c1_
+        ga_,gb_=grp(a_),grp(b_)
+        if not ga_ or not gb_ or ga_[1]-ga_[0]!=gb_[1]-gb_[0]: print(f'NOTE: {sn_}: AGING ANALYSIS group not found - without-OEM columns not added to 4_Status'); continue
+        def keyed(w_):
+            d_={}; par_=''
+            for r_ in range(3,w_.max_row+1):
+                code_=str(w_.cell(r_,2).value or '').strip(); par_=code_ or par_
+                d_.setdefault((code_ if code_ else par_+'|sub',str(w_.cell(r_,3).value or '').strip()),r_)
+            return d_
+        kb_=keyed(b_); ka_=keyed(a_); w_n=ga_[1]-ga_[0]+1; at_=a_.max_column+1
+        for i_ in range(w_n):
+            cs_=ga_[0]+i_; cd_=at_+i_
+            a_.column_dimensions[L(cd_)].width=a_.column_dimensions[L(cs_)].width or 11
+            for r_ in range(1,a_.max_row+1): a_.cell(r_,cd_)._style=copy.copy(a_.cell(r_,cs_)._style)
+            a_.cell(2,cd_).value=str(a_.cell(2,cs_).value)+' (without OEM)'
+            for k_,r_ in ka_.items():
+                rb_=kb_.get(k_)
+                if rb_ is not None:
+                    a_.cell(r_,cd_).value=b_.cell(rb_,gb_[0]+i_).value; a_.cell(r_,cd_).number_format=b_.cell(rb_,gb_[0]+i_).number_format; n_+=1
+        h_=a_.cell(1,at_); h_.value='AGING ANALYSIS - WITHOUT OEM (USA Lines 1-4, no JW)'; a_.merge_cells(start_row=1,start_column=at_,end_row=1,end_column=at_+w_n-1)
+    wm_.save(main_f)
+    return n_
 def make_status_l14(mis, bw, prev):
     """4b_Status_L1-4 (user 2-Dec-2026 "4.status is too complicated due to with and without oem. Splits in 2 outputs, one for only line 1 to 4 ignore JW
        stock at the OEM, and one for all including oem"): the SAME calculation as the main run (build_daily_stock -> build_new_mrp -> 4_Status), run a
@@ -20,6 +57,7 @@ def make_status_l14(mis, bw, prev):
         for w_ in wb_.worksheets:
             c_=w_['A1']; c_.value=('MATERIAL  ·  '+lab_) if str(c_.value or '')=='MATERIAL' else lab_; c_.font=Font(name='Calibri',size=10,bold=True,color='E3120B'); c_.alignment=Alignment(horizontal='left',vertical='center',wrap_text=False)
         wb_.save(f_); shutil.move(f_,os.path.join(out_dir(),outfile_name('dms4','xlsx')))
+        add_scen_cols(os.path.join(out_dir(),outfile_name('dms','xlsx')),os.path.join(out_dir(),outfile_name('dms4','xlsx')))      # 4_Status also shows the without-OEM aging columns
         n_=sum(1 for r_ in ALERT_ROWS if not r_.get('sup_row'))
     finally:
         SCEN_L14[0]=False; STOCK_EST_MAIN.clear(); _QUIET[0]=q0_; ALERT_ROWS[:]=keep_['rows']; ALERT_D0[0]=keep_['d0']; NODEM_[:]=keep_['nodem']; del RUN_NOTES[keep_['notes']:]
