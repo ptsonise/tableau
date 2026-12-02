@@ -188,6 +188,16 @@ def _vendor_rules(AD):
             lst=out.setdefault((n,al.get(c,c)),[])
             if v not in lst: lst.append(v)
     return out
+def cust_vendors(cu, mat):
+    """Allowed vendors of a PLAN customer for one MRP material (Settings ALLOWED VENDORS), top row first; [] = no rule (any vendor). ONE function for
+       the supplier rows (Action List, ALERT / 4_Status / 5_Web sub-rows: which customer's usage belongs to which supplier, user 2-Dec-2026)."""
+    L_=next((v for k,v in LINKS.items() if _norm(k)==_norm(cu)),None) or {}
+    ks={_norm(cu),_norm(L_.get('mis'))}-{''}; out=[]
+    for r_ in SET_CUSTSUP or []:
+        if not (r_.get('Customer') and r_.get('Code') and r_.get('Supplier')) or str(r_['Code']).strip()!=str(mat).strip() or _norm(r_['Customer']) not in ks: continue
+        v=str(r_['Supplier']).strip().upper()
+        if v not in out: out.append(v)
+    return out
 def _vend_hit(a, b):
     """Same vendor? Settings 'FLAT' = batch Make 'FLAT' = 'FLAT (HONG KONG) CO., LIMITED'; KB = KIBING."""
     a=str(a or '').upper().strip(); b=str(b or '').upper().strip()

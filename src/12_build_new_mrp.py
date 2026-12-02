@@ -609,14 +609,7 @@ def build_new_mrp(DS, BW, mis_path, out_path, prev_path=None, TD=None, old_mrp=N
     AL_ORDER=sorted(A,key=lambda x_:rrank(x_['b']['mat']))   # ONE ranking for every sheet: highest shortage risk first
     # GLASS PER SUPPLIER (PPC Usage way): each customer's need goes to its first allowed vendor (Settings ALLOWED VENDORS);
     # stock = that vendor's batches, in transit = that vendor's shipments. Rows follow the material's own row.
-    allow_={}
-    for r_ in SET_CUSTSUP or []:
-        if r_.get('Code') and r_.get('Supplier'): allow_.setdefault((_norm(r_['Customer']),str(r_['Code']).strip()),[]).append(str(r_['Supplier']).strip().upper())
-    def vends_of(cu_,mat_):                                            # every allowed vendor of a customer, top row first ([] = no rule)
-        L_=next((v for k,v in LINKS.items() if _norm(k)==_norm(cu_)),None) or {}
-        for k_ in (_norm(cu_),_norm(L_.get('mis'))):
-            if allow_.get((k_,mat_)): return allow_[(k_,mat_)]
-        return []
+    vends_of=cust_vendors                                              # every allowed vendor of a customer, top row first ([] = no rule)
     def vend_of(cu_,mat_): return (vends_of(cu_,mat_) or [None])[0]
     def sup_key(name_,keys_):
         return next((k_ for k_ in keys_ if k_ and _vend_hit(k_,name_)),None)      # Settings 'HU' = batch Make 'SHANGHAI HUITIAN ...' (same rule as vendor_pools)
@@ -639,6 +632,26 @@ def build_new_mrp(DS, BW, mis_path, out_path, prev_path=None, TD=None, old_mrp=N
         act_=[v_ for v_ in vall_
               if float((supd_.get(sup_key(v_,sups_) or v_) or {}).get('stock') or 0)>0 or sum((supd_.get(sup_key(v_,sups_) or v_) or {}).get('transit') or [])>0 or nby_(v_,need_)>0]
         if len(act_)<2: continue                                        # one supplier only: its row would repeat the material row
+        # ---- CALCULATION PER SUPPLIER (user 2-Dec-2026 "I want calculation for each supplier, not combine", ALERT / 4_Status / 5_Web sub-rows too):
+        #      a customer's module plan x usage per module belongs to the FIRST vendor of its Settings ALLOWED VENDORS rows (top row used first, `vendor_pools`);
+        #      a customer without a rule may use every usable supplier -> its usage is split by stock + in transit (zero = equal); a supplier no customer may
+        #      use (312 FLAT) = no usage (show it, don't count it). Usage/Day = `usage_day` of the supplier's own plan (the material's rule, own plan).
+        own_={v_:[0.0]*nd for v_ in vall_}; free_=[0.0]*nd; own_l_={v_:[] for v_ in vall_}; free_l_=[]
+        for pl_ in b.get('plan_lines') or []:
+            vs_=vends_of(pl_['cu'],b['mat']); row_=next((v_ for v_ in vall_ if vs_ and (v_==vs_[0] or _vend_hit(v_,vs_[0]))),None) if vs_ else None
+            for k_ in range(min(nd,len(pl_['mods']))):
+                q_=float(pl_['mods'][k_] or 0.0)*float(pl_['rate'])
+                if not q_: continue
+                if row_ is not None: own_[row_][k_]+=q_
+                elif not vs_: free_[k_]+=q_
+            ln_=dict(cu=pl_['cu'],src=pl_['src'],rate=float(pl_['rate']),f=1.0,mods=[float(m_ or 0.0) for m_ in pl_['mods'][:nd]])
+            if row_ is not None: own_l_[row_].append(ln_)
+            elif not vs_: free_l_.append(ln_)
+        ucu_=[vends_of(l_.split(':')[0].strip(),b['mat']) for l_ in str(x.get('usage_src') or '').split('\n') if l_.strip() and not l_.strip().startswith('+')]
+        _nc_row=lambda v_: not any(any(_vend_hit(z_,v_) for z_ in w_) for w_ in ucu_)   # no customer may use this vendor (Settings ALLOWED VENDORS)
+        use_rows_=[v_ for v_ in vall_ if not _nc_row(v_)]
+        wt_={v_:max(0.0,float((supd_.get(sup_key(v_,sups_) or v_) or {}).get('stock') or 0)+sum((supd_.get(sup_key(v_,sups_) or v_) or {}).get('transit') or [])) for v_ in use_rows_}
+        wsum_=sum(wt_.values()); share_={v_:((wt_[v_]/wsum_) if wsum_>0 else 1.0/len(use_rows_)) for v_ in use_rows_}
         for v_ in vall_:
             k_=sup_key(v_,sups_) or v_
             sp_=supd_.get(k_) or {}
@@ -649,6 +662,9 @@ def build_new_mrp(DS, BW, mis_path, out_path, prev_path=None, TD=None, old_mrp=N
             ul_=[l_ for l_ in str(x.get('usage_src') or '').split('\n') if l_.strip() and not l_.strip().startswith('+')
                  and (lambda w_: (not w_ and v_=='ANY VENDOR') or any(_vend_hit(z_,v_) for z_ in w_))(vends_of(l_.split(':')[0].strip(),b['mat']))]   # a customer with 2 vendor rows is on both (RTV DOW then HU)
             px['usage_src']='\n'.join(ul_) or 'no customer may use this vendor (Settings ALLOWED VENDORS)'; px['no_cust']=not ul_   # customer goes with supplier (user 22-Nov-2026)
+            sh_=share_.get(v_,0.0); Ps_=[own_[v_][k_]+free_[k_]*sh_ for k_ in range(nd)]      # this supplier's own plan (modules x usage per module, BOM unit)
+            px['plan_sub']=Ps_; px['plan_l_sub']=[dict(l_) for l_ in own_l_[v_]]+[dict(l_,mods=[m_*sh_ for m_ in l_['mods']]) for l_ in free_l_ if sh_>0]
+            px['up']=usage_parts(Ps_,lt_of(b)); px['pl_need']=px['up']['ud'] if not px['no_cust'] else None
             vpx_=VP_MRP.get(b['mat']); pv_=None
             if vpx_:                                                     # vendor rule: the supplier row is not the pooled (locked) projection (checker finding)
                 Sv_=x.get('S_pool') or x.get('S') or []
@@ -660,11 +676,11 @@ def build_new_mrp(DS, BW, mis_path, out_path, prev_path=None, TD=None, old_mrp=N
                 if not vpx_.get('sheets') and not vpx_.get('dead'):      # vendor_pools own balance of this supplier (RTV DOW used first, then HU; user 23-Nov-2026)
                     pv_=next((V_ for V_ in vpx_.get('tied') or [] if _vend_hit(V_,v_)),None)
                     if pv_ is not None: Sv_=list(vpx_['pools'][pv_]); px['pool']=pv_
-                wv_=floor_wins(Sv_,(st_ if ((vpx_.get('sheets') and len(hit_)==1) or pv_ is not None) else x.get('stk0')))
+                px['S_stk']=(st_ if ((vpx_.get('sheets') and len(hit_)==1) or pv_ is not None) else x.get('stk0'))
+                wv_=floor_wins(Sv_,px['S_stk'])
                 px['S']=list(Sv_); px['wins']=wv_
             px['ata_txt']=_ata_text([s_ for s_ in ships.get(b['mat'],[]) if _vend_hit(v_,s_.get('sup'))],d0)   # each supplier row = its OWN arrivals (user 26-Nov-2026 'Own')
-            if vpx_ and vpx_.get('dead'):                               # vendor rule with a supplier no customer may use
-                px['pl_days']=None if px.get('no_cust') else ((max(0.0,st_+it_)/x['pl_need']) if x.get('pl_need') else None)   # no customer may use it: no days of cover (show it, don't count it)
+            px['pl_days']=None if px.get('no_cust') else ((max(0.0,st_+it_)/px['pl_need']) if px.get('pl_need') else None)   # own days of cover (stock + in transit) / own Usage/Day; no customer may use it: none (show it, don't count it)
             px.update(cw=None,own_stock=st_,oem_stock=0.0,tr_tot=it_,tr_al=it_,tgt_need=nw_,tgt_need_wo=nwo_,
                       tgt_days=(max(0.0,st_+it_)/nw_ if nw_ else None),tgt_days_wo=(max(0.0,st_+it_)/nwo_ if nwo_ else None),
                       custs=(', '.join(dict.fromkeys(c_ for k_,cs_ in cus_.items() if k_==v_ or _vend_hit(k_,v_) for c_ in cs_)) or 'no customer allowed this vendor'),proj=None,mods=None)
