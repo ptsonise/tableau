@@ -176,6 +176,18 @@ the other output, say why and ask. Shared logic (one source, check both when cha
   report, heatmap colours, RM Issues gap, line threshold `LINE_LT` (longest lead time of its materials). `lt_used` = Settings
   'TRANSIT LEAD TIME' table (`LT_OVERRIDE`, column F 'Your lead time', read from MRP.xlsx Settings) > median ETD -> plant days from the
   WSA deliveries > fallback Settings LEAD_TIME_RM 49 / LEAD_TIME_CSPM 14 (`LT_TABLE` writes the table). WSA Plant Days unchanged.
+  **Lead time log (user 3-Dec-2026, WSA frozen step 2)**: request 'lead time from MIS In Transit history (ETD -> Final AtA)'. First build (commit eeb007d,
+  reverted) took every MIS line with Final AtA <= today: checker finding - 297 of 299 lines still pending, Final AtA = forecast, Final ATA2 = run date, so
+  'days' = run date - ETD of open shipments (SS 312 113k -> 339k). User chose option 'build own log': `ppc_it_rows` records every raw MIS line with a
+  receipt (PPC GRN > 0, or SAP GR posted = `gr_in_stock` qty, before that line can be dropped) in `LT_RCV` (raw Final AtA, ETD, invoice, PO, description);
+  `normalize_in_transit` keeps the traced code per (invoice, PO, description) in `LT_TRACE`; `lt_log_update` (src/12, in `build_new_mrp`) reads
+  OUTDIR/lead_time_history.csv (found but unreadable = `stop_run`), adds new keys (code + invoice + PO; Final AtA <= stock date, days > 0) and returns
+  {code: days}. Order per material: Settings 'Your lead time' > log median (`LT_LOG_MIN` = 2 shipments) > frozen WSA median > fallback; `lt_sd` from
+  the same source (Source column 'MIS log' / 'WSA history'). `lt_log_save` (src/15, after `commit_outputs` True and `STAGE['done']`: not the alignment
+  child, not a failed run) writes it (temp + `_mv`; open in Excel = WARNING, next run adds the rows again). Settings TRANSIT LEAD TIME columns D / E / I =
+  'History ...' / 'Shipments in history' / 'History std'. First run (3-Dec-2026 inputs): 10 shipments (206, 244, 312 x1; 333 x3, 356 x2, RTV 006 x2,
+  all Final AtA 01-Dec); used lead time unchanged (every one has 'Your lead time'); std 333 5.5 -> 4.7, 356 13.5 -> none (2 x 57 d = std 0 -> 25 %),
+  RTV none -> none: safety stock / reorder point of 333 + 356 only (1_MRP + 2_WSA row 4). Second run same day = 0 new rows.
   Dashboard colours `DAY_BINS(lt)`; Shortage Watch has no Status column (user 14-Nov-2026). Dead code is deleted (user:
   "delete all script that you ignore") - do not keep unused functions / constants.
 - **Daily targets and OEM columns = Action List ONLY.** Every other sheet follows the module plan. Action List shows BOTH scenarios

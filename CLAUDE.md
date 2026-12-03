@@ -83,9 +83,13 @@ back through `old_names_copy`. New sheet = add it to the table. 2_WSA keeps the 
 - **Front / back glass = two materials** (own WSA sheets).
 - **Unit = your BOM unit everywhere** (PPC BOM UoM; `to_bom` = ONE conversion where a quantity enters: PPC Count 'Quantity' by supplier,
   EA=NOS=PC, LITER=L; unknown supplier = main + Check; no conversion = 'UNIT ?' on Check, left out). Not in your BOM = SAP unit.
-- **Every day threshold = the material's transit lead time** (Settings TRANSIT LEAD TIME > median WSA > fallback 49 RM / 14 CS-PM).
+- **Every day threshold = the material's transit lead time** (Settings TRANSIT LEAD TIME > median of the **lead time log** (2+ shipments) > median frozen WSA > fallback 49 RM / 14 CS-PM).
+  **Lead time log** (user 3-Dec-2026, WSA frozen step 2; MIS In Transit has NO history - received lines leave it, Final AtA of an open line is a forecast):
+  `lead_time_history.csv` in the output folder, kept between runs (not an output: never moved to backup; written after a GOOD commit only, `lt_log_save`).
+  Each run adds MIS In Transit lines with a receipt for the first time (PPC GRN > 0 or SAP GR, `LT_RCV`): ETD -> Final AtA, traced code (`lt_log_update`);
+  a row never changes; the planner may delete a row (outlier). Lead-time std (safety stock) = the same source.
 - **Safety stock / reorder point = `ss_rop`** (user 28-Nov-2026, option A, replaces 'SS = lead time of usage'): service level per ABC x XYZ
-  (Settings SAFETY STOCK table), lead-time std from WSA history; ONE function for MRP Daily / Weekly rows, ALERT (formulas), Material Status, RM Issues, 2_WSA row 4.
+  (Settings SAFETY STOCK table), lead-time std from the same history as the lead time (log, else WSA); ONE function for MRP Daily / Weekly rows, ALERT (formulas), Material Status, RM Issues, 2_WSA row 4.
 - **Usage/Day** = average plan per production day over the lead time. Daily targets / OEM columns = Action List only.
 - **Stock never below 0** in every cover / stock-zero calculation (`floor_path`). NOT in the planner's WSA formulas (Balance, Plant
   Days, column V) or MRP Daily/Weekly projection rows - ask before changing.
@@ -192,7 +196,7 @@ updated yet. DMS 'Other Materials' mostly 'No demand' (PPC Count col K XLOOKUP).
 
 ## Open points (ask the user; remove when answered)
 - PPC 'PO' sheet has NO delivery date column: 88 open PO lines (glass 333 469,811 / 312 336,900 / 356 57,000, CS / PM) have no date when the PO has no PR line -> left out of cover 3 + ETD alert (Check + WARNING). Ask: add the delivery date (ME2M / EKET schedule line) to the SAP PO export.
-- WSA frozen steps 2 + 3 (user 3-Dec-2026): 2 = transit lead time (now WSA ETD history), 3 = 2_WSA + 3_Inbound WSA delivery sheets ('Inbound', 'By Week', 'To chase', Action List 'In transit (total qty, WSA RM Planning)').
+- WSA frozen step 3 (user 3-Dec-2026; step 2 = lead time log, done 3-Dec-2026): 3 = 2_WSA + 3_Inbound WSA delivery sheets ('Inbound', 'By Week', 'To chase', Action List 'In transit (total qty, WSA RM Planning)').
 - -DCR + physical count: today the count is taken as covering the -DCR rolls (checker: 17-Nov count put DCR busbar under the base code). Ask: does the PPC count include -DCR stock? If NOT, add it.
 - Substitute RTV drum RMRTV00000006-DCR (DR) / RMRTV00000013 (ML): no KG conversion known -> substitute cover blank. Ask: KG per DR / per ML (PPC Count row).
 - A counted material whose SAP GR is posted BEFORE its count date is also in stock twice (count + pending line). Not in 5 A. Ask: drop those too?

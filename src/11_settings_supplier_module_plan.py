@@ -207,13 +207,13 @@ def make_settings_sheet(path, src=None):
         ws.cell(r,3,'Modules per day').border=bd; r+=1
     r+=1
     r=title(r,'TRANSIT LEAD TIME (days, per material)','Every day threshold of a material = its transit lead time (Usage/Day window, ALERT under / below lead time, safety stock, look-ahead). '
-            'Type a number in column F "Your lead time" to set it; blank = WSA history (median ETD -> plant days of your WSA deliveries), else the fallback above. Copy this sheet into your MRP.xlsx to keep your numbers.')
-    r=table(r,['Code','Material','Type','WSA history (median ETD -> plant days)','Deliveries in history','Your lead time (days)','Used this run','Source','WSA history std (days, safety stock)'],
+            'Type a number in column F "Your lead time" to set it; blank = history: the lead time log lead_time_history.csv in the output folder (MIS In Transit shipments with a receipt: ETD -> Final AtA; used from 2 shipments on - delete a row there to drop an outlier), else your frozen WSA ETD -> plant history, else the fallback above. Copy this sheet into your MRP.xlsx to keep your numbers.')
+    r=table(r,['Code','Material','Type','History (median ETD -> arrival days; Source column)','Shipments in history','Your lead time (days)','Used this run','Source','History std (days, safety stock)'],
             [list(x) for x in sorted(LT_TABLE,key=lambda x:(x[2]!='Raw material',str(x[1] or ''),str(x[0])))]
             +[[k,'(not in the MRP this run)',None,None,None,v,None,'Your lead time - material not in this run'] for k,v in sorted(LT_OVERRIDE.items()) if k not in {str(x[0]).upper() for x in LT_TABLE}],[5],0)+1
     r=title(r,'SAFETY STOCK - service level % per class (ABC by value x XYZ by demand variation)',
             'Safety stock = z(service level) x SQRT(lead time x daily-usage std^2 + Usage/Day^2 x lead-time std^2); reorder point = Usage/Day x lead time + safety stock. '
-            'Lead-time std = your WSA ETD -> plant history (2+ deliveries, std 1 day or more - column I of TRANSIT LEAD TIME), else the % in ADVANCED SETTINGS (blank column I = that %). PM = packaging / consumables (one value, column B).')
+            'Lead-time std = the same history as the lead time (MIS lead time log, else WSA; 2+ shipments, std 1 day or more - column I of TRANSIT LEAD TIME), else the % in ADVANCED SETTINGS (blank column I = that %). PM = packaging / consumables (one value, column B).')
     r=table(r,['Class','X (stable)','Y (variable)','Z (erratic)'],[[c_]+[SS_SL.get(c_+x_) for x_ in 'XYZ'] for c_ in 'ABC']+[['PM',SS_SL.get('PM'),None,None]],[1,2,3],0)+1
     r=title(r,'UNLIMITED MATERIALS','Never short - one material code, or a word from the description, per row')
     r=table(r,['Code or description word'],[[v] for v in sorted(UNLIMITED_CODES)+list(UNLIMITED_WORDS)],[0],3)+1
