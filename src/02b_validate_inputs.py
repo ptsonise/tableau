@@ -24,8 +24,8 @@ INPUT_SPEC=[
       key=('Material','Qty per Module'),num=('Qty per Module',),dup=('FG Material','Line #','Material','Customers','Supplier Code')),
  dict(file='PPC',sheet=('WSA_Arizona_OEM Prod Plan',),use='calc',need=True,cols=()),   # THE module plan (user 1-Dec-2026: WSA + OEM lines count, Arizona ignored)
  dict(file='MIS',sheet=('In Transit',),use='calc',need=False,row='Description',
-      cols=('Supplier Name','Description','Final Pending Qty','Final AtA','Final RM Code','ETD','ETA as Per Booking|Revised ETA Port','HBLNo.|MBL','Invoice Number','PO'),
-      warn_cols=('ETD','ETA as Per Booking|Revised ETA Port','HBLNo.|MBL','Invoice Number','PO'),
+      cols=('Supplier Name','Description','Final Pending Qty','Final AtA','Final RM Code','ETD','ETA as Per Booking|Revised ETA Port','HBLNo.|MBL','Invoice Number','PO','GR. Date'),
+      warn_cols=('ETD','ETA as Per Booking|Revised ETA Port','HBLNo.|MBL','Invoice Number','PO','GR. Date'),   # GR. Date = lead time log receipt date (PPC GRN lines with no SAP GR)
       num=('Final Pending Qty',),date=('ETD','Final AtA','Revised ETA Port','ETA as Per Booking'),sev_date='WARNING',
       dup=('Invoice Number','PO','Description','Final RM Code','Final Pending Qty')),
  dict(file='PPC',sheet=('MB52',),use='calc',need=False,row='Material',

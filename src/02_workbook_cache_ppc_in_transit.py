@@ -382,11 +382,27 @@ def _gr_double_index():
                         c_=str(r[0]).strip().upper(); d_=_any_date(r[icd]) if icd is not None and icd<len(r) else None   # counted material -> its latest count date
                         cnt[c_]=max(cnt.get(c_) or d_,d_) if d_ is not None else cnt.get(c_)
         except Exception as ex_: stop_run('reading the PPC Count for the double-count check',ex_,file=PPC_SRC[0],sheet='Count')
+    GR_POST[0]=idd
     root,uns,mroot=_gr_unseen(idd)
     for k_,ps_ in uns.items():                         # net SAP GR on / before the MB52 date that MIS does not show yet (posted after the MB52 date = not in the stock yet)
         t_=sum(u_ for d_,q_,u_ in ps_ if d_<=mb_)
         if abs(t_)>1e-9: idx[k_]=t_
     _GR_IDX[0]=(idx,cnt,mb_,uns,root,mroot); return _GR_IDX[0]
+GR_POST=[None]     # every PPC GR posting {(invoice key, SAP material): [(posting date, qty)]} (`_gr_double_index`)
+def gr_first_date(invoice, codes):
+    """First SAP GR posting date (qty > 0, on / before the MB52 date) of this invoice group + material = the real receipt date of a MIS
+       In Transit line (lead time log, user 3-Dec-2026; MIS 'Final AtA' is a clamped forecast). Same invoice match as `gr_in_stock`. None = no GR."""
+    if not PPC_SRC[0] or not _inv_key(invoice): return None
+    idx,cnt,mb_,uns,root,mroot=_gr_double_index(); idd=GR_POST[0] or {}
+    iv_=_inv_key(invoice); best=None
+    for c in [str(c).strip().upper() for c in codes if c and str(c).strip()]:
+        rs_={root[(i_,c)] for i_ in iv_.split('/') if (i_,c) in root}
+        for g_,ps_ in idd.items():
+            if g_[1]==c and root.get((g_[0].split('/')[0],c)) in rs_:
+                for d_,q_ in ps_:
+                    if q_>0 and d_<=mb_ and (best is None or d_<best): best=d_
+        if best is not None: return pd.Timestamp(best).normalize()
+    return None
 def _mis_grn_index():
     """MIS In Transit (`it_src`) -> {(invoice key, Final RM Code): 'PPC GRN'} = the receipts MIS already shows (taken off its 'Final Pending Qty.')."""
     out={}
@@ -507,16 +523,16 @@ def ppc_it_rows(mis_rows):
     iDs,iInv=ix('description'),ix('invoice number'); nod_=[]; iFC,iRC=ix('final rm code'),ix('rm code'); gr_used_={}; GR_OFF_PO.clear()
     iPO_,iSu_=ix('po'),ix('supplier name')
     iETD,iEB,iHB,iMB=ix('etd'),ix('eta as per booking'),ix('hblno.','hbl no.','hbl'),ix('mbl'); has_=_ppc_it_has(iETD,iE,iEB,iHB,iMB,iA)
-    LT_RCV.clear()
-    def lt_seen_(ev_):                                   # receipt evidence -> lead time log (raw Final AtA = the actual arrival once received)
-        LT_RCV.append(dict(inv=str(g_(iInv) or '').strip(),po=str(g_(iPO_) or '').strip(),desc=' '.join(str(g_(iDs) or '').split()),
-                           code=str(g_(iFC) or g_(iRC) or '').strip().upper(),sup=' '.join(str(g_(iSu_) or '').split()),
-                           etd=_date_cell(g_(iETD)),ata=ata0_,ev=ev_))
+    LT_RCV.clear(); iGD=ix('gr. date','gr date')
     for r in raw[hi+1:]:
         r=list(r)+[None]*max(0,len(hdr)-len(r))
         g_=lambda i_: r[i_] if i_ is not None else None
-        ata0_=_date_cell(g_(iA)) if iA is not None else None; grn_=_num_cell(g_(iG)) if iG is not None else None
-        if grn_ and grn_>0: lt_seen_('PPC GRN')
+        rd_=gr_first_date(g_(iInv),[g_(i_) for i_ in (iFC,iRC)]); ev_='SAP GR posting'      # lead time log: the REAL receipt date (Final AtA = forecast)
+        if rd_ is None and (_num_cell(g_(iG)) or 0)>0 and iGD is not None: rd_=_any_date(g_(iGD)); ev_='MIS GR. Date'
+        if rd_ is not None:
+            LT_RCV.append(dict(inv=str(g_(iInv) or '').strip(),po=str(g_(iPO_) or '').strip(),desc=' '.join(str(g_(iDs) or '').split()),
+                               code=str(g_(iFC) or g_(iRC) or '').strip().upper(),sup=' '.join(str(g_(iSu_) or '').split()),
+                               etd=_date_cell(g_(iETD)),rcv=pd.Timestamp(rd_).normalize(),ev=ev_))
         d_=_ppc_it_date(g_(iA2),g_(iA),g_(iE),iA2 is not None,iA is not None)    # = read_ppc_in_transit (WSA column T)
         mi_=_ppc_it_missing(g_(iETD),g_(iE),g_(iEB),g_(iHB),g_(iMB),g_(iA),has_)   # raw cells, before Final AtA is overwritten below
         if iA is not None: r[iA]=d_.to_pydatetime() if d_ is not None else None
@@ -531,7 +547,6 @@ def ppc_it_rows(mis_rows):
                 nod_.append(_ppc_nodate_txt(g_(iDs),g_(iInv),r[iQ],mi_ or ['arrival date'])); continue
             tq_,gx_=gr_in_stock(g_(iInv),[g_(i_) for i_ in (iFC,iRC)],_num_cell(r[iQ]),gr_used_)   # SAP GR already in MB52 = counted twice (user 29-Nov-2026 '5 A')
             if gx_:
-                if not (grn_ and grn_>0): lt_seen_('SAP GR')
                 if GR_DOUBLE[0] is None: GR_DOUBLE[0]=[]
                 GR_DOUBLE[0].append(gx_); r[iQ]=_num_cell(r[iQ])-tq_
                 k_=(g_(iPO_),str(g_(iFC) or g_(iRC) or '').strip(),' '.join(str(g_(iSu_) or '').split()))   # PO + code + supplier: the PO sheet may not have this GR yet (`read_pr_po`)

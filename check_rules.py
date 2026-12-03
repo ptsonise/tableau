@@ -21,6 +21,7 @@ CONSTANTS = {
                             'RMLAB00000097', 'RMLAB00000098', 'RMLAB00000121'}, 'USER', "the planner's consumables list"),
     'LEAD_TIME_RM':       (49,  'USER',    'fallback RM lead time when Settings has no row (21-Nov-2026: 49)'),
     'LEAD_TIME_CSPM':     (14,  'USER', 'fallback packaging / consumables lead time'),
+    'LT_LOG_MIN':         (2,   'DEFAULT', 'lead time log: consignments a material needs before the log is its lead time history (3-Dec-2026, not confirmed)'),
     'ALERT_HORIZON':      (112, 'USER', "look-ahead of 'below lead time later' (16 weeks)"),
     'RISK_DAYS':          (5,   'USER', 'dashboard risk order 2nd step'),
     'RELEASE_WINDOW':     (7,   'USER', "STOCK-OUT LATER / 'ORDER NOW' window"),

@@ -86,8 +86,8 @@ back through `old_names_copy`. New sheet = add it to the table. 2_WSA keeps the 
 - **Every day threshold = the material's transit lead time** (Settings TRANSIT LEAD TIME > median of the **lead time log** (2+ shipments) > median frozen WSA > fallback 49 RM / 14 CS-PM).
   **Lead time log** (user 3-Dec-2026, WSA frozen step 2; MIS In Transit has NO history - received lines leave it, Final AtA of an open line is a forecast):
   `lead_time_history.csv` in the output folder, kept between runs (not an output: never moved to backup; written after a GOOD commit only, `lt_log_save`).
-  Each run adds MIS In Transit lines with a receipt for the first time (PPC GRN > 0 or SAP GR, `LT_RCV`): ETD -> Final AtA, traced code (`lt_log_update`);
-  a row never changes; the planner may delete a row (outlier). Lead-time std (safety stock) = the same source.
+  Each run adds MIS In Transit lines with a receipt for the first time (`LT_RCV`): days = REAL receipt date (first SAP GR posting `gr_first_date`, else MIS 'GR. Date'
+  when PPC GRN > 0; MIS 'Final AtA' is a clamped forecast, never used) - ETD, traced code (`lt_log_update`); one consignment (material + PO + ETD) counts once; a row never changes; the planner may delete a row (outlier). Lead-time std (safety stock) = the same source.
 - **Safety stock / reorder point = `ss_rop`** (user 28-Nov-2026, option A, replaces 'SS = lead time of usage'): service level per ABC x XYZ
   (Settings SAFETY STOCK table), lead-time std from the same history as the lead time (log, else WSA); ONE function for MRP Daily / Weekly rows, ALERT (formulas), Material Status, RM Issues, 2_WSA row 4.
 - **Usage/Day** = average plan per production day over the lead time. Daily targets / OEM columns = Action List only.
@@ -145,6 +145,7 @@ A number not listed = DEFAULT; add it here + `check_rules.py` when touched. Chan
 | `BOARD_MAX_DAYS` | 63 | DEFAULT |
 | `CONSUMABLE_CODES` | 7 codes | USER |
 | `LEAD_TIME_RM` / `LEAD_TIME_CSPM` fallback | 49 / 14 | USER |
+| `LT_LOG_MIN` (lead time log consignments before it is used) | 2 | DEFAULT |
 | `PLAN_AVG_DAYS` | 49 | USER |
 | `CUST_TARGET_DEFAULT` | Pepper 3000, Lucky 7 3000, Crimson 3600, SB 3600, Snowflake 4000 OEM | USER |
 | `ALERT_HORIZON` / `RISK_DAYS` / `RELEASE_WINDOW` / `ETD_SOON` | 112 / 5 / 7 / 7 | USER |

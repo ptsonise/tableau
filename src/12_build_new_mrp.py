@@ -12,17 +12,18 @@ def is_unlimited(b):
 
 
 LT_LOG_FILE='lead_time_history.csv'   # in the output folder; kept between runs (not an output kind: never moved to backup)
-LT_LOG_HDR=['Material','Invoice','PO','Supplier','ETD','Final AtA','Days','Recorded on','Evidence']
+LT_LOG_HDR=['Material','Invoice','PO','Supplier','ETD','Received','Days','Recorded on','Evidence']
 LT_LOG=[]          # the whole log after this run (written by `lt_log_save` only when the run's outputs were committed)
-LT_LOG_MIN=2       # shipments a material needs in the log before the log is its lead time history (else the frozen WSA history)
+LT_LOG_MIN=2       # consignments a material needs in the log before the log is its lead time history (else the frozen WSA history)
 LT_LOG_NOTE=[False]
 def lt_log_update(d0, alias):
     """Transit lead time log (user 3-Dec-2026, WSA frozen step 2, option 'build own log'): MIS 'In Transit' has no history (fully received lines
-       leave the sheet; Final AtA of an open line is a forecast), so every run adds the lines that show a RECEIPT for the first time (`LT_RCV`:
-       PPC GRN > 0 or SAP GR posted, `ppc_it_rows`) with their ETD and Final AtA of that day = the actual arrival; a row once logged never
-       changes (the planner may delete a row to drop an outlier). Material = the traced code (`LT_TRACE`), else MIS Final RM Code, through the
-       run's alias ('-DCR' = base code). Skipped: no ETD / Final AtA, Final AtA after the stock date, 0 / negative days.
-       Returns {code: [days]} of the whole log."""
+       leave the sheet) and its 'Final AtA' is NOT an arrival (= MAX(Revised ETA Port + 5, refresh date), checker 3-Dec-2026). Every run adds the
+       MIS lines that show a receipt for the first time (`LT_RCV`, `ppc_it_rows`) with the REAL receipt date: first SAP GR posting of the
+       invoice + material (`gr_first_date`), else MIS 'GR. Date' when PPC GRN > 0. Days = receipt - ETD. A row once logged never changes (the
+       planner may delete a row to drop an outlier). Material = the traced code (`LT_TRACE`), else MIS Final RM Code, through the run's alias.
+       Skipped: no ETD, receipt after the stock date, 0 / negative days. One CONSIGNMENT = material + PO + ETD (invoices split from one
+       vessel count once, first receipt). Returns {code: [days per consignment]}."""
     p_=os.path.join(OUTDIR,LT_LOG_FILE); old_=[]
     if os.path.exists(p_):
         import csv
@@ -33,21 +34,25 @@ def lt_log_update(d0, alias):
     LT_LOG[:]=old_; n_new=0; d0_=pd.Timestamp(d0).normalize()
     for x in LT_RCV:
         c_=LT_TRACE.get((x['inv'],x['po'],x['desc'])) or x['code']; c_=str(alias.get(c_,c_)).upper()
-        e_,a_=x['etd'],x['ata']
+        e_,a_=x['etd'],x['rcv']
         if not c_ or e_ is None or a_ is None or a_>d0_ or (a_-e_).days<=0: continue
         k_=(c_,x['inv'],x['po'])
         if k_ in have_: continue
         have_.add(k_); n_new+=1
-        LT_LOG.append({'Material':c_,'Invoice':x['inv'],'PO':x['po'],'Supplier':x['sup'],'ETD':f"{e_:%Y-%m-%d}",'Final AtA':f"{a_:%Y-%m-%d}",
+        LT_LOG.append({'Material':c_,'Invoice':x['inv'],'PO':x['po'],'Supplier':x['sup'],'ETD':f"{e_:%Y-%m-%d}",'Received':f"{a_:%Y-%m-%d}",
                        'Days':str((a_-e_).days),'Recorded on':f"{d0_:%Y-%m-%d}",'Evidence':x['ev']})
-    out={}; bad_=0
+    con={}; bad_=0
     for x in LT_LOG:
-        try: out.setdefault(str(x['Material']).strip().upper(),[]).append(int(float(x['Days'])))
-        except (TypeError,ValueError,KeyError): bad_+=1
-    if bad_: print(f"WARNING: {bad_} row(s) of {LT_LOG_FILE} have no number in 'Days' - not used",flush=True)
+        try: d_=int(float(x['Days']))
+        except (TypeError,ValueError,KeyError): bad_+=1; continue
+        k_=(str(x.get('Material') or '').strip().upper(),str(x.get('PO') or '').strip(),str(x.get('ETD') or '').strip())
+        con[k_]=min(con.get(k_,d_),d_)
+    out={}
+    for (c_,po_,e_),d_ in con.items(): out.setdefault(c_,[]).append(d_)
     if not LT_LOG_NOTE[0]:
         LT_LOG_NOTE[0]=True
-        print(f"Lead time log {LT_LOG_FILE}: {len(LT_LOG)} shipments ({n_new} new this run); a material uses it from {LT_LOG_MIN} shipments on, "
+        if bad_: print(f"WARNING: {bad_} row(s) of {LT_LOG_FILE} have no number in 'Days' - not used",flush=True)
+        print(f"Lead time log {LT_LOG_FILE}: {len(LT_LOG)} receipts ({n_new} new this run) = {len(con)} consignments; a material uses it from {LT_LOG_MIN} consignments on, "
               f"else the frozen WSA history: {', '.join(sorted(c_ for c_,v_ in out.items() if len(v_)>=LT_LOG_MIN)) or 'none yet'}",flush=True)
     return out
 def lt_log_save():
@@ -59,7 +64,10 @@ def lt_log_save():
         with open(t_,'w',newline='',encoding='utf-8-sig') as h_:
             w_=csv.DictWriter(h_,fieldnames=LT_LOG_HDR,extrasaction='ignore'); w_.writeheader(); w_.writerows(LT_LOG)
         _mv(t_,p_)
-    except Exception as e_: print(f'WARNING: lead time log {LT_LOG_FILE} not saved ({type(e_).__name__}: {e_}) - close it in Excel; the next run adds these shipments again',flush=True)
+    except Exception as e_:
+        try: os.remove(t_)
+        except OSError: pass
+        print(f'WARNING: lead time log {LT_LOG_FILE} not saved ({type(e_).__name__}: {e_}) - close it in Excel; receipts of lines still on MIS In Transit are added next run, lines that left MIS are lost',flush=True)
 def build_new_mrp(DS, BW, mis_path, out_path, prev_path=None, TD=None, old_mrp=None):
     """1_MRP_<date>.xlsx: ALERT, MRP Daily, MRP by Line, MRP Weekly, Check, No Demand, Settings (see the sheet list printed at the end)
        (+ hidden: Line Run Days, Module Plan, BOM, Stock Count, How it works, Movement Log, MIS Layout).

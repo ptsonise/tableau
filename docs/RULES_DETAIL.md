@@ -178,16 +178,20 @@ the other output, say why and ask. Shared logic (one source, check both when cha
   WSA deliveries > fallback Settings LEAD_TIME_RM 49 / LEAD_TIME_CSPM 14 (`LT_TABLE` writes the table). WSA Plant Days unchanged.
   **Lead time log (user 3-Dec-2026, WSA frozen step 2)**: request 'lead time from MIS In Transit history (ETD -> Final AtA)'. First build (commit eeb007d,
   reverted) took every MIS line with Final AtA <= today: checker finding - 297 of 299 lines still pending, Final AtA = forecast, Final ATA2 = run date, so
-  'days' = run date - ETD of open shipments (SS 312 113k -> 339k). User chose option 'build own log': `ppc_it_rows` records every raw MIS line with a
-  receipt (PPC GRN > 0, or SAP GR posted = `gr_in_stock` qty, before that line can be dropped) in `LT_RCV` (raw Final AtA, ETD, invoice, PO, description);
-  `normalize_in_transit` keeps the traced code per (invoice, PO, description) in `LT_TRACE`; `lt_log_update` (src/12, in `build_new_mrp`) reads
-  OUTDIR/lead_time_history.csv (found but unreadable = `stop_run`), adds new keys (code + invoice + PO; Final AtA <= stock date, days > 0) and returns
-  {code: days}. Order per material: Settings 'Your lead time' > log median (`LT_LOG_MIN` = 2 shipments) > frozen WSA median > fallback; `lt_sd` from
-  the same source (Source column 'MIS log' / 'WSA history'). `lt_log_save` (src/15, after `commit_outputs` True and `STAGE['done']`: not the alignment
-  child, not a failed run) writes it (temp + `_mv`; open in Excel = WARNING, next run adds the rows again). Settings TRANSIT LEAD TIME columns D / E / I =
-  'History ...' / 'Shipments in history' / 'History std'. First run (3-Dec-2026 inputs): 10 shipments (206, 244, 312 x1; 333 x3, 356 x2, RTV 006 x2,
-  all Final AtA 01-Dec); used lead time unchanged (every one has 'Your lead time'); std 333 5.5 -> 4.7, 356 13.5 -> none (2 x 57 d = std 0 -> 25 %),
-  RTV none -> none: safety stock / reorder point of 333 + 356 only (1_MRP + 2_WSA row 4). Second run same day = 0 new rows.
+  'days' = run date - ETD of open shipments (SS 312 113k -> 339k). User chose option 'build own log'. Round 2 checker: MIS 'Final AtA' is itself
+  a clamped forecast (= MAX(Revised ETA Port + 5, refresh date), all 01-Dec) -> NEVER used. Receipt date = first SAP GR posting of the invoice group +
+  material on / before the MB52 date (`gr_first_date`, src/02, same invoice match as `gr_in_stock`, postings kept in `GR_POST`), else MIS 'GR. Date'
+  when PPC GRN > 0 (INPUT_SPEC warn column). `ppc_it_rows` checks EVERY raw MIS line before any line is dropped -> `LT_RCV`; `normalize_in_transit`
+  keeps the traced code per (invoice, PO, description) in `LT_TRACE`; `lt_log_update` (src/12) reads OUTDIR/lead_time_history.csv (found but
+  unreadable = `stop_run`), adds new keys (code + invoice + PO; receipt <= stock date, days > 0; columns Material | Invoice | PO | Supplier | ETD |
+  Received | Days | Recorded on | Evidence) and returns {code: days per CONSIGNMENT} (material + PO + ETD = one consignment, first receipt: two
+  invoices off one vessel count once). Order per material: Settings 'Your lead time' > log median (`LT_LOG_MIN` = 2 consignments, DEFAULT) >
+  frozen WSA median > fallback; `lt_sd` from the same source (Source column 'MIS log' / 'WSA history'). `lt_log_save` (src/15, after `commit_outputs`
+  True and `STAGE['done']`: not the alignment child, not a failed run) writes it (temp + `_mv`; failure = WARNING, temp removed). Settings TRANSIT
+  LEAD TIME columns D / E / I = 'History ...' / 'Shipments in history' / 'History std'. First run (3-Dec-2026 inputs): 10 receipts = 8 consignments
+  (206 68 d, 244 52 d: MIS GR. Date 28-Nov; 356 + 333 FLAT 54 / 58 d = 1 consignment each; 312 + 333 Kibing 68 d; RTV 006 9 / 10 d by air);
+  used lead time unchanged (all have 'Your lead time'); only 333 std 5.5 -> 7 (54 / 68 d) -> its safety stock / reorder point (1_MRP + 2_WSA row 4).
+  RTV history = air shipments (9 d vs WSA 50 d): only the std / history columns; if 'Your lead time' is cleared it becomes 9 d. Second run = 0 new rows.
   Dashboard colours `DAY_BINS(lt)`; Shortage Watch has no Status column (user 14-Nov-2026). Dead code is deleted (user:
   "delete all script that you ignore") - do not keep unused functions / constants.
 - **Daily targets and OEM columns = Action List ONLY.** Every other sheet follows the module plan. Action List shows BOTH scenarios
