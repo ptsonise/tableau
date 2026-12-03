@@ -1,16 +1,23 @@
 PER_HEAD='Stock zero (⚠ = inside lead time)'
 EMAIL_CUST_FILLER={'llc','inc','corp','co','ltd','solar','farm','energy','g12r','clenera','cleanera','sabanci','subanci'}   # words dropped from a customer name in the email (short name)
-def write_daily_email(rows, d0, out_dir, attach=None):
+EMAIL_CSS=('body{margin:0;background:#fff;color:#1F2D3D;font:16px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",Helvetica,Arial,sans-serif;-webkit-text-size-adjust:100%}'
+  '.m{max-width:980px;margin:0 auto;padding:14px}h1{font-size:18px;line-height:1.3;margin:0 0 12px}h2{font-size:17px;margin:20px 0 4px}'
+  'h3{font-size:15px;margin:14px 0 6px;color:#1F3864}p{margin:0 0 8px}ul{margin:0;padding-left:20px}li{margin:0 0 4px}'
+  '.t{border-collapse:collapse;width:100%;margin:4px 0 12px}.t th{background:#1F3864;color:#fff;text-align:left;padding:6px 8px;font-size:14px}'
+  '.t td{border:1px solid #D0D5DD;padding:6px 8px;vertical-align:top;font-size:14px}.t td.r{color:#C0392B;font-weight:bold}'
+  '@media (max-width:640px){.t thead{display:none}.t,.t tbody,.t tr,.t td{display:block;width:auto}'
+  '.t tr{border:1px solid #D0D5DD;border-left:4px solid #C0392B;border-radius:8px;margin:0 0 10px;padding:8px 10px}'
+  '.t td{border:0;padding:2px 0;font-size:15px}.t td:first-child{font-weight:bold;font-size:16px;padding-bottom:4px}'
+  '.t td:not(:first-child)::before{content:attr(data-l)": ";color:#667085;font-weight:normal}}')   # phone: one card per row
+def write_daily_email(rows, d0, out_dir, dms=None):
     """Daily email to top management, written from the ALERT rows (the same rows as the ALERT of 1_MRP / Inbound /
        4_Status) in the layout of the email the user sends (18-Nov-2026 sample): Dear all, intro, Needs attention, lead-in line, '1. Critical' + one line with '1.1 Raw Materials' / '1.2 Packaging' / '1.3 Consumables' tables (stock-out inside
        the transit lead time, with supplier), '2. Upcoming ETD Alert' + one line with '2.x' tables (FUTURE ETDs arriving after the
        stock-out, one line per material), Notes (no signature). Section numbers follow the sections / groups that have rows. No Summary, no Order this week / Overdue /
-       passed-ETD tables; consumables are left out. Two files next to 1_MRP: 6_Email_<date>.eml = an Outlook draft
-       (4_Status attached; To / Cc from Daily_Email_Settings.txt) and 6_Email_<date>.html = the same
-       body. Facts only - no advice text."""
+       passed-ETD tables; consumables are left out. ONE file next to 1_MRP: 6_Email_<date>.html (user 3-Dec-2026 'Email can't read.
+       Give me the html format only so that I can open in iPhone': no .eml / Outlook draft any more) = a phone page (viewport, 16 px text,
+       each table row = a card on a narrow screen, the same table on a wide one). Facts only - no advice text."""
     import html as _h
-    from email.message import EmailMessage
-    from email.utils import formatdate
     if not rows: return None
     E=lambda v: _h.escape(str(v))
     D=lambda d_: f"{pd.Timestamp(d_):%d-%b}"
@@ -94,21 +101,13 @@ def write_daily_email(rows, d0, out_dir, attach=None):
     nxt_=[r for k_ in (1,2,3) for r in bk_[k_]]
     subj=f"Daily Material Status – {pd.Timestamp(d0):%d-%b-%Y} | "+(f"Out of stock today: {_nm([mat(r) for r in bk_[0]])}" if bk_[0]
           else (f"Next stock-out: {mat(nxt_[0])} {D(_fd(nxt_[0]))}" if nxt_ else (f"Next stock-out: {mat(later_[0])} {D(_fd(later_[0]))}" if later_ else 'no stock-out in the plan')))
-    cfg_=_email_settings(out_dir)
-    FF='font-family:Aptos,Calibri,Helvetica,sans-serif;font-size:9pt'
-    P=f'style="margin:0;{FF};color:#000"'
-    TH=f'style="background:#1F3864;color:#fff;padding:5px 8px;text-align:left;{FF};border:1px solid #1F3864"'
-    TD=f'style="padding:5px 8px;border:1px solid #D0D5DD;{FF};color:#1F2D3D;vertical-align:top"'
-    TDR=f'style="padding:5px 8px;border:1px solid #D0D5DD;{FF};vertical-align:top;color:#C0392B;font-weight:bold;white-space:nowrap"'
-    TDN=TD[:-1]+';white-space:nowrap"'                                 # Arrival at plant: one arrival line = one line
-    def table(hd,body,nw=-1):
-        return ('<table style="border-collapse:collapse;margin:6px 0 14px 0">'+'<tr>'+''.join(f'<th {TH}>{E(h_)}</th>' for h_ in hd)+'</tr>'
-                +''.join('<tr>'+''.join(f'<td {TDR if j_==hl else (TDN if j_==nw else TD)}>{E(v_).replace(chr(10),"<br>")}</td>' for j_,v_ in enumerate(vals))+'</tr>' for vals,hl in body)+'</table>')   # hl = the column in red
-    def ul(items): return f'<ul style="margin-top:0;margin-bottom:0">'+''.join(f'<li {P}>{E(a_)}</li>' for a_ in items)+'</ul>'
-    BR=f'<p {P}><br></p>'
+    def table(hd,body):                                      # a card per row on a phone: column 0 = card title, the others 'label: value' (CSS EMAIL_CSS)
+        return ('<table class="t"><thead><tr>'+''.join(f'<th>{E(h_)}</th>' for h_ in hd)+'</tr></thead><tbody>'
+                +''.join('<tr>'+''.join(f'<td data-l="{E(hd[j_])}"'+(' class="r"' if j_==hl else '')+f'>{E(v_).replace(chr(10),"<br>")}</td>' for j_,v_ in enumerate(vals))+'</tr>' for vals,hl in body)
+                +'</tbody></table>')                         # hl = the column in red
+    def ul(items): return '<ul>'+''.join(f'<li>{E(a_)}</li>' for a_ in items)+'</ul>'
     intro=f"Here is today's raw material, packaging and consumables status, based on SAP MB52 + the physical count, the module plan, and PPC In_Transit arrival dates (Final AtA) (base date {pd.Timestamp(d0):%d-%b-%Y})."
-    H=['<div>',f'<p {P}>Dear all,</p>',f'<p {P}>{E(intro)}</p>',BR]
-    T=[subj,'','Dear all,','',intro]
+    H=['<div class="m">',f'<h1>{E(subj)}</h1>','<p>Dear all,</p>',f'<p>{E(intro)}</p>']
     ACT_='Please either reschedule the PO or arrange a special shipment to avoid a production shortage.'
     # ETD Alert rows first (the lead-in line names only the sections that exist). FUTURE ETDs only, and only deliveries that ARRIVE
     # AFTER THE STOCK-OUT (the user's email has no 'ships within 7 days' lines, no Alert / Runs out columns); one line per material,
@@ -129,14 +128,14 @@ def write_daily_email(rows, d0, out_dir, attach=None):
     lead_=('Please find the critical materials and the upcoming ETD alert (the PO remains open) below:' if (crit and futl)
            else ('Please find the critical materials below:' if crit else ('Please find the upcoming ETD alert (the PO remains open) below:' if futl else '')))
     if lead_:
-        H.append(f'<p {P}>{E(lead_)}</p>'); T+=['',lead_]
+        H.append(f'<p>{E(lead_)}</p>')
     # numbered sections (user's email 18-Nov-2026): '1. Critical' + one line, '1.1 Raw Materials' / '1.2 Packaging' / '1.3 Consumables'
     # (only groups with rows, numbered in order), '2. Upcoming ETD Alert' + one line, '2.1 ...'; numbers follow the sections that exist
     sec_=[0]
     def head_(txt_,line_):
-        sec_[0]+=1; H.append(f'<p {P}><b>{sec_[0]}. {E(txt_)}</b></p><p {P}>{E(line_)}</p>'); T.extend(['',f"{sec_[0]}. {txt_}",line_])
+        sec_[0]+=1; H.append(f'<h2>{sec_[0]}. {E(txt_)}</h2><p>{E(line_)}</p>')
     def sub_(k_,gl_):
-        H.append(f'<p {P}><br></p><p {P}><b>{sec_[0]}.{k_} {E(gl_)}</b></p>'); T.extend(['',f"{sec_[0]}.{k_} {gl_}"])
+        H.append(f'<h3>{sec_[0]}.{k_} {E(gl_)}</h3>')
     if crit:
         head_('Critical','Materials will run out of stock within the transit lead time. '+ACT_)
         # the two columns = the ALERT's own text (user, 18-Nov-2026): 'Stock zero from → to (⚠ ...)' = r['per'], 'Arrival at plant
@@ -146,7 +145,6 @@ def write_daily_email(rows, d0, out_dir, attach=None):
             body=[([mat(r),cl_cell(cust_line(r)),cover(r.get('days')),per_short(r.get('per')),note(r)],3) for r in crit if egrp(r['code'])==pk_]
             if not body: continue
             k_+=1; sub_(k_,gl_); H.append(table(hd,body))
-            T+=[f"- {b_[0][0]} | {b_[0][1].replace(chr(10),'; ')} | cover {b_[0][2]} | stock zero {b_[0][3].replace(chr(10),'; ')} | {b_[0][4]}" for b_ in body]
     # no Summary / Order this week / Overdue / passed-ETD tables (user, Nov 2026 - the ETD alert sheet keeps that detail)
     if futl:
         head_('Upcoming ETD Alert','The ETD is late: the delivery arrives after the stock-out. '+ACT_); k_=0
@@ -154,25 +152,15 @@ def write_daily_email(rows, d0, out_dir, attach=None):
             body=[([t_['name'],cl_cell(t_['cl']),f"{t_['n']} / {t_['qty']:,.0f} {t_['uom']}".strip(),D(t_['etd0']),D(t_['pl0'])],-1) for t_ in futl if t_['pk']==pk_]
             if not body: continue
             k_+=1; sub_(k_,gl_); H.append(table(['Material','Customer','Deliveries / quantity','Next ETD','WSA plant date'],body))
-            T+=[f"- {b_[0][0]} ({b_[0][1].replace(chr(10),'; ')}): {b_[0][2]}, next ETD {b_[0][3]}, WSA plant date {b_[0][4]}" for b_ in body]
-    notes=subs+([f"Full details: the attached {os.path.basename(attach)} (BOM Material Dashboard – Weekly = every material in risk order)."] if attach else [])
+    notes=subs+([f"Full details: {os.path.basename(dms)} (BOM Material Dashboard – Weekly = every material in risk order)."] if dms else [])
     if notes:
-        H.append(f'<p {P}><br></p><p {P}><b>Notes</b></p>'+ul(notes))
-        T+=['','Notes']+[f"- {n_}" for n_ in notes]
-    H.append('</div>')                                       # no signature (user, 18-Nov-2026): Outlook adds the planner's own
-    html_='\n'.join(H)
+        H.append('<h2>Notes</h2>'+ul(notes))
+    H.append('</div>')                                       # no signature (user, 18-Nov-2026)
     stem=os.path.join(out_dir,outfile_name("mail"))
     with open(stem+'.html','w',encoding='utf-8') as f_:
-        f_.write(f'<!doctype html><html><head><meta charset="utf-8"><title>{E(subj)}</title></head><body>{html_}</body></html>')
-    msg=EmailMessage(); msg['Subject']=subj; msg['To']=cfg_.get('to') or ''; msg['Date']=formatdate(localtime=True); msg['X-Unsent']='1'   # X-Unsent: Outlook opens it as a draft
-    if cfg_.get('cc'): msg['Cc']=cfg_['cc']
-    msg.set_content('\n'.join(T[2:])); msg.add_alternative(f'<html><body>{html_}</body></html>',subtype='html')
-    if attach and os.path.exists(attach):
-        with open(attach,'rb') as f_: msg.add_attachment(f_.read(),maintype='application',subtype='vnd.openxmlformats-officedocument.spreadsheetml.sheet',filename=os.path.basename(attach))
-    with open(stem+'.eml','wb') as f_: f_.write(bytes(msg))
-    print(f"DAILY EMAIL: {stem}.eml (double-click = Outlook draft, 4_Status attached; "
-          +(f"To / Cc from {EMAIL_CFG}" if cfg_.get('to') else f"add the To line - or fill {EMAIL_CFG} once")
-          +f"; check and send) + .html - subject '{subj}'; {len(crit)} critical; ETD alert (future ETDs arriving after the stock-out) "
+        f_.write('<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">'
+                 f'<meta name="format-detection" content="telephone=no,date=no"><title>{E(subj)}</title><style>{EMAIL_CSS}</style></head><body>'+'\n'.join(H)+'</body></html>')
+    print(f"DAILY EMAIL: {stem}.html (phone page - open it on the iPhone, or share it) - subject '{subj}'; {len(crit)} critical; ETD alert (future ETDs arriving after the stock-out) "
           f"{sum(t_['n'] for t_ in futl)} deliveries on {len(futl)} line(s); consumables included",flush=True)
     return stem
 def in_lead_time(r):
