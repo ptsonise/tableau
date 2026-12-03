@@ -518,10 +518,10 @@ from collections import Counter
 # =================================================================
 # Target days, ALERT 'under N days', safety stock and look-ahead = each material's TRANSIT LEAD TIME (`tgt_days`, user rule Nov 2026);
 # a production line's threshold = the longest lead time of its materials (LINE_LT). Only the fallback lead times below are numbers.
-LEAD_TIME_RM    = 49     # days from order to plant for raw materials when the MIS In Transit has no arrived shipment (ETD -> Final AtA) (used for planned order release)
+LEAD_TIME_RM    = 49     # days from order to plant for raw materials when the WSA file has no ETD history (used for planned order release)
 LEAD_TIME_CSPM  = 14     # days from order to plant for packaging / consumables
 def lt_of(b):
-    """Transit lead time (days) of a material: Settings TRANSIT LEAD TIME 'Your lead time', else median ETD -> Final AtA days of its arrived MIS In Transit shipments, else Settings lead time RM / packaging."""
+    """Transit lead time (days) of a material: Settings TRANSIT LEAD TIME 'Your lead time', else median ETD -> plant days of its WSA deliveries, else Settings lead time RM / packaging."""
     return max(1,int(b.get('lt_used') or (LEAD_TIME_CSPM if b.get('count_stock') else LEAD_TIME_RM) or 1))
 def tgt_days(lt):
     """Days threshold of a material = its transit lead time (user rule, Nov 2026: Settings rows 6-19 'change all values to transit
@@ -549,7 +549,7 @@ def usage_day(P, lt, k0=0):
 # SAFETY STOCK / REORDER POINT (user 28-Nov-2026, option A 'service level', replaces 'safety stock = lead time of usage' everywhere):
 #   SS = z(service level of the ABC x XYZ class) x sqrt(LT x sd_day^2 + Usage/Day^2 x sd_LT^2) ; ROP = Usage/Day x LT + SS
 SS_SL={'AX':98,'AY':97,'AZ':95,'BX':95,'BY':95,'BZ':92,'CX':90,'CY':90,'CZ':90,'PM':90}   # service level % per class - Settings table SAFETY STOCK
-SS_LT_SD_PCT=25                     # lead-time variation (% of lead time) when the MIS In Transit history has < 2 shipments - Settings row
+SS_LT_SD_PCT=25                     # lead-time variation (% of lead time) when the WSA history has < 2 deliveries - Settings row
 INPUT_MAX_AGE_DAYS=2                # input check (validate_inputs): WARNING when an input file was saved more than 2 days ago - Settings row 'Input file max age (days)' / --max-age N
 SS_STATS={}                         # material code -> dict(cv = daily demand variation, sd_lt = lead-time std days, n_lt, cls = 'AX'..'PM')
 def demand_cv(P, lt, k0=0):

@@ -174,11 +174,8 @@ the other output, say why and ask. Shared logic (one source, check both when cha
 - **Every day threshold = the material's TRANSIT LEAD TIME** (`tgt_days(lt)` = `lt_used`): target days `b['td']`, ALERT 'under N days'
   / 'Below lead time from' (class labels UNDER LEAD TIME / UNDER LEAD TIME LATER), reorder = Usage/Day x (lt + lt), look-ahead, daily
   report, heatmap colours, RM Issues gap, line threshold `LINE_LT` (longest lead time of its materials). `lt_used` = Settings
-  'TRANSIT LEAD TIME' table (`LT_OVERRIDE`, column F 'Your lead time', read from the PPC Settings) > median ETD -> arrival days of the
-  ARRIVED MIS In Transit shipments (`mis_lt_history` in src/12, user 3-Dec-2026 'Step 2: lead time from MIS In Transit history (ETD -> Final AtA)',
-  WSA file frozen; was the WSA ETD history): read In Transit rows (traced Final RM Code through the alias, '-DCR' = base code), arrival = the one plant
-  arrival date `_ppc_it_date` (Final ATA2 when Final AtA has a date = 'Arrival at plant'), arrival on / before the stock date; one shipment (code +
-  invoice + ETD + arrival) once; 0 / negative days left out. The std of the same days = safety-stock `lt_sd` > fallback Settings LEAD_TIME_RM 49 / LEAD_TIME_CSPM 14 (`LT_TABLE` writes the table). WSA Plant Days unchanged.
+  'TRANSIT LEAD TIME' table (`LT_OVERRIDE`, column F 'Your lead time', read from MRP.xlsx Settings) > median ETD -> plant days from the
+  WSA deliveries > fallback Settings LEAD_TIME_RM 49 / LEAD_TIME_CSPM 14 (`LT_TABLE` writes the table). WSA Plant Days unchanged.
   Dashboard colours `DAY_BINS(lt)`; Shortage Watch has no Status column (user 14-Nov-2026). Dead code is deleted (user:
   "delete all script that you ignore") - do not keep unused functions / constants.
 - **Daily targets and OEM columns = Action List ONLY.** Every other sheet follows the module plan. Action List shows BOTH scenarios
@@ -513,7 +510,7 @@ After agreeing a change: update the code, this table and `check_rules.py` in the
 | `PRINT_MAX_COVER` DMS BOM Weekly filter | Days of cover (stock only) < 22 | USER 25-Nov | rows hidden by the autofilter, print / PDF shows only these |
 | Safety stock method `ss_rop` | z x SQRT(LT x sd_day^2 + Usage/Day^2 x sd_LT^2); ROP = Usage/Day x LT + SS | USER 28-Nov | option A 'service level', replaces SS = lead time of usage |
 | `SS_SL` service level % per ABC x XYZ | AX 98, AY 97, AZ 95, BX 95, BY 95, BZ 92, CX/CY/CZ 90, PM 90 | DEFAULT 28-Nov | Settings 'SAFETY STOCK' table |
-| `SS_LT_SD_PCT` | 25 % of lead time | DEFAULT 28-Nov | lead-time std when the MIS In Transit ETD -> arrival history has < 2 shipments; Settings ADVANCED row |
+| `SS_LT_SD_PCT` | 25 % of lead time | DEFAULT 28-Nov | lead-time std when the WSA ETD -> plant history has < 2 deliveries; Settings ADVANCED row |
 | `PRINT_MIN_SCALE` A4 print zoom floor | 55 % | DEFAULT 25-Nov | ALERT / Action List / BOM Weekly print (`print_a4`) |
 | `IT_STATUS_ONLY` / `UNLIMITED_CODES` | False / PMPKM338, 523 | USER 21-Nov | |
 | PPC line without ATA | Revised ETA Port + 5 days | USER 21-Nov | since the ETD+ETA+BL#+AtA rule: only when the sheet has NO Final AtA column |
@@ -525,7 +522,7 @@ After agreeing a change: update the code, this table and `check_rules.py` in the
 Request: "Deep dive into advance settings now, i want it back in mrp daily because I want to calc safety stock reorder points" -> option A
 (service level) + 'everywhere'. Before: reorder = Usage/Day x (LT + LT), i.e. safety stock = one lead time of usage, in two copies (07 / 08).
 - `ss_rop(code, need, lt)` in `src/01`: d = Usage/Day of the row (`usage_day`), L = `tgt_days(lt)`; sd_day = `demand_cv` (std / mean of the
-  plan on production days of the same window) x d; sd_LT = population std of the MIS In Transit ETD -> arrival days (`lt_sd`, `mis_lt_history`, 2+ shipments; WSA ETD history until 3-Dec-2026 and std >= 1 day: a 0 std = the planner's fixed planned offset, not real variation), else
+  plan on production days of the same window) x d; sd_LT = population std of the WSA ETD -> plant days (`lt_sd`, 2+ deliveries and std >= 1 day: a 0 std = the planner's fixed planned offset, not real variation), else
   `SS_LT_SD_PCT` % of L; class = ABC (value) + XYZ (weekly CV) from `segment`, PM for packaging; z = NormalDist of `SS_SL[class]`.
   SS = z x SQRT(L x sd_day^2 + d^2 x sd_LT^2) = d x z x SQRT(L x cv^2 + sd_LT^2); ROP = d x L + SS. Inputs per code in `SS_STATS` (`build_new_mrp`).
 - Used by: Material Status 'reorder level' + status (`alert_stock_fields`), ALERT (formulas) column I (`ss_xl` constants, live), RM Issues /
@@ -536,10 +533,7 @@ Request: "Deep dive into advance settings now, i want it back in mrp daily becau
   file, other delivery list) reads it, so 2_WSA row 4 = 1_MRP (output-checker 28-Nov-2026: 312 / 333 / EPE 420 differed). Median lead time NOT shared.
   `check_align.py` compares 2_WSA row 4 with MRP Daily as SS / ROP (independent of the sheet's Usage/Day).
 - Settings: table 'SAFETY STOCK - service level %' (class | X | Y | Z, PM in X; values 50..<100 read), ADVANCED row 'Lead-time variation for
-  safety stock ...', TRANSIT LEAD TIME column I 'MIS history std (days, safety stock)' (information; columns D / E = MIS In Transit history median / shipments since 3-Dec-2026).
-  First effect (3-Dec-2026 inputs): used lead time changed only for RMTAP00000018 (WSA 45 -> no MIS shipment -> fallback 49; every other RM has 'Your lead time');
-  lead-time std changed for 13 RM (e.g. 333 5.5 -> 15.2, 312 5.5 -> 17, 356 13.5 -> 3.8, 244 4.3 -> 12) -> safety stock / reorder point rows (1_MRP MRP Daily / Weekly,
-  ALERT (formulas) column I, 2_WSA row 4) move; nothing else. Settings ADVANCED row label 'when the WSA history has under 2 deliveries' kept (the label is the read key).
+  safety stock ...', TRANSIT LEAD TIME column I 'WSA history std (days, safety stock)' (information).
 
 Old Settings rows (target days A/B/C/packaging/Z, line CRITICAL, daily report, look-ahead, safety, days of cover, weeks) are NOT read;
 user 21-Nov-2026: "delete rows" -> removed from MRP.xlsx Settings (cleaned copy sent); the script does not write them.

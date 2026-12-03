@@ -87,7 +87,7 @@ if __name__=='__main__':
     SETTINGS_SRC[0]=read_settings([USER_MRP,PREV_MRP])
     ETD_FLAGS[2]=(f'SHIPS WITHIN {ETD_SOON} DAYS',)+ETD_FLAGS[2][1:]; ALERT_CLS[3]=(ALERT_CLS[3][0],ALERT_CLS[3][1],ALERT_CLS[3][2],f'falls below its lead time within {HZW()} - expedite / order before the date')   # texts follow the Settings numbers
     print(f'Settings read from {os.path.basename(SETTINGS_SRC[0])}' if SETTINGS_SRC[0] else 'NOTE: no Settings sheet found (PPC workbook, MRP.xlsx or last 1_MRP) - script defaults used',
-          f'- every day threshold = the material transit lead time (Settings TRANSIT LEAD TIME, else MIS In Transit history, else RM {LEAD_TIME_RM} / packaging {LEAD_TIME_CSPM} days)')
+          f'- every day threshold = the material transit lead time (Settings TRANSIT LEAD TIME, else WSA history, else RM {LEAD_TIME_RM} / packaging {LEAD_TIME_CSPM} days)')
     print('Reading the plan (materials and codes)...',flush=True)
     _tpc=('Date','Common Name.Common Name','Standard BOM.Material Code','Standard BOM.UOM')
     try: d=pd.read_excel(SRC,sheet_name='Total_Plan_Req',usecols=lambda c: str(c).strip() in _tpc)

@@ -11,22 +11,6 @@ def is_unlimited(b):
 
 
 
-def mis_lt_history(rows, alias, d0):
-    """Transit lead time history (user 3-Dec-2026, WSA frozen step 2; was the WSA ETD history): MIS 'In Transit' lines that ARRIVED
-       (arrival date on / before the stock date) -> days ETD -> arrival, per material code (Final RM Code through the run's alias, '-DCR'
-       = base code). Rows = the read In Transit sheet (`ppc_it_rows` + `normalize_in_transit`: traced code, 'Final AtA' = the one plant
-       arrival date `_ppc_it_date`, = 'Arrival at plant' everywhere). One shipment (invoice + code + dates) counts once; 0 / negative days
-       = bad data, left out. Settings TRANSIT LEAD TIME 'Your lead time' still wins (`build_new_mrp`)."""
-    out={}; seen=set()
-    for r in list(rows)[1:]:
-        if len(r)<40: continue
-        e_,a_=_date_cell(r[26]),_date_cell(r[35])
-        c_=str(r[39] or '').strip()
-        if e_ is None or a_ is None or not c_ or a_>pd.Timestamp(d0).normalize(): continue
-        n_=(a_-e_).days; c_=str(alias.get(c_,c_)).upper(); k_=(c_,str(r[2] or '').strip(),e_,a_)
-        if n_<=0 or k_ in seen: continue
-        seen.add(k_); out.setdefault(c_,[]).append(n_)
-    return out
 def build_new_mrp(DS, BW, mis_path, out_path, prev_path=None, TD=None, old_mrp=None):
     """1_MRP_<date>.xlsx: ALERT, MRP Daily, MRP by Line, MRP Weekly, Check, No Demand, Settings (see the sheet list printed at the end)
        (+ hidden: Line Run Days, Module Plan, BOM, Stock Count, How it works, Movement Log, MIS Layout).
@@ -131,7 +115,10 @@ def build_new_mrp(DS, BW, mis_path, out_path, prev_path=None, TD=None, old_mrp=N
             grp=it_status_group(r[22]),
             shipped=bool(isinstance(r[27],(dt.datetime,dt.date)) or (isinstance(r[26],(dt.datetime,dt.date)) and pd.Timestamp(r[26]).normalize()<=d0)
                          or (r[23] or r[24]) or it_status_group(r[22]) in ('In transit','At port (POD)','Held (customs / issue)','Partly received - rest pending / in transit','Transloaded at warehouse'))))
-    lead=mis_lt_history(mis['In Transit'].iter_rows(values_only=True),DS.get('alias') or {},d0)   # transit lead time history = MIS In Transit ETD -> Final AtA (user 3-Dec-2026, WSA frozen step 2)
+    lead={}
+    for x in BW.get('deliv',[]):
+        etd=x.get('etd')
+        if hasattr(etd,'year') and hasattr(x['date'],'year'): lead.setdefault(x['name'],[]).append((x['date']-etd).days)
     LT_TABLE[:]=[]; SS_STATS.clear()
     _sdf=os.path.join(os.environ.get('WSA_ROWS_CACHE') or '','lt_sd.json') if os.environ.get('WSA_ROWS_CACHE') else None
     _sd1={}                                # step 2: the lead-time std of step 1 (your own WSA file) -> 2_WSA and 1_MRP use ONE value (checker finding)
@@ -139,12 +126,12 @@ def build_new_mrp(DS, BW, mis_path, out_path, prev_path=None, TD=None, old_mrp=N
         try: _sd1=json.load(open(_sdf))
         except Exception as _e_: _swallow(9301,_e_)
     for b_ in DS['blocks']:                # transit lead time = target days of the material (user rule, Nov 2026: Settings rows 6-19 -> lead time)
-        h_=lead.get(str(b_['mat']).upper()) or []; lt_h=int(statistics.median(h_)) if h_ else None
-        yo_=LT_OVERRIDE.get(str(b_['mat']).upper())          # Settings TRANSIT LEAD TIME 'Your lead time' > MIS In Transit history > fallback
+        h_=lead.get(b_['common']) or []; lt_h=int(statistics.median(h_)) if h_ else None
+        yo_=LT_OVERRIDE.get(str(b_['mat']).upper())          # Settings TRANSIT LEAD TIME 'Your lead time' > WSA ETD history > fallback
         fb_=LEAD_TIME_CSPM if b_.get('count_stock') else LEAD_TIME_RM
         b_['lt_used']=yo_ or lt_h or fb_; b_['td']=tgt_days(b_['lt_used']); b_['lt_hist']=lt_h; b_['lt_sd']=_sd1[str(b_['mat']).upper()] if str(b_['mat']).upper() in _sd1 else ((lambda s_: s_ if s_>=1 else None)(statistics.pstdev(h_)) if len(h_)>=2 else None); b_['lt_n']=len(h_); b_['lt_your']=yo_; LT_BY_CODE[str(b_['mat']).upper()]=b_['lt_used']
         LT_TABLE.append((b_['mat'],(b_.get('desc') if b_.get('count_stock') else b_.get('common')) or b_.get('desc'),'Packaging / CS' if b_.get('count_stock') else 'Raw material',
-                         lt_h,len(h_) or None,yo_,b_['lt_used'],'Your lead time' if yo_ else ('MIS In Transit history' if lt_h else f"Fallback ({'packaging' if b_.get('count_stock') else 'RM'})"),
+                         lt_h,len(h_) or None,yo_,b_['lt_used'],'Your lead time' if yo_ else ('WSA history' if lt_h else f"Fallback ({'packaging' if b_.get('count_stock') else 'RM'})"),
                          round(b_['lt_sd'],1) if b_.get('lt_sd') is not None else None))
     if _sdf and ALIGN_MODE[0]:
         try: json.dump({str(b_['mat']).upper():b_.get('lt_sd') for b_ in DS['blocks']},open(_sdf,'w'))
@@ -220,7 +207,7 @@ def build_new_mrp(DS, BW, mis_path, out_path, prev_path=None, TD=None, old_mrp=N
             same=[s_ for s_ in nxt if s_['date']==nxt[0]['date']]
             nx=dict(date=nxt[0]['date'],qty=sum(s_['qty'] for s_ in same),n=len(same),sup=', '.join(dict.fromkeys(s_['sup'] for s_ in same)))
         nopo=next(((d0+pd.Timedelta(days=k)),O[k]) for k in range(nd) if O[k]>0) if any(O) else None
-        lt=b.get('lt_your') or b.get('lt_hist')           # your Settings lead time, else the MIS In Transit history (None = fallback below)
+        lt=b.get('lt_your') or b.get('lt_hist')           # your Settings lead time, else the WSA ETD history (None = fallback below)
         cust=b.get('cust_plan') or {}
         clines={}                                 # customer -> {line: qty}  (which line makes it for which customer)
         if b.get('cust_line') and UCMAP:          # your customer names: MIS customer + line -> the customer(s) on that line in your Production Plan
@@ -252,7 +239,7 @@ def build_new_mrp(DS, BW, mis_path, out_path, prev_path=None, TD=None, old_mrp=N
             mods_[nm_]=mods_.get(nm_,0.0)+sum(v_)
         mods_txt='\n'.join(f'{m_} {q_/ct:.0%}' for m_,q_ in sorted(mods_.items(),key=lambda kv:-kv[1]) if q_>0) if ct else ''
         dt_=lambda k: (d0+pd.Timedelta(days=k)) if k is not None and k<nd else None
-        LT=lt or (LEAD_TIME_CSPM if b.get('count_stock') else LEAD_TIME_RM)     # lead time: Settings / MIS In Transit history, else fallback
+        LT=lt or (LEAD_TIME_CSPM if b.get('count_stock') else LEAD_TIME_RM)     # lead time: WSA ETD history, else Settings
         status=material_status(cov,TDm,below,LT)                               # the one status rule (top of the script)
         if status=='CRITICAL':
             need=dt_(below3) or d0; etd_=(need-pd.Timedelta(days=lt)) if lt else None
@@ -856,7 +843,7 @@ def build_new_mrp(DS, BW, mis_path, out_path, prev_path=None, TD=None, old_mrp=N
         lines=[('How this MRP works (current logic - details per header on the Definitions sheet)',True),('',False),
             ('Inputs (put them in the folder each day, then run the script)',True),
             ('- MIS RM Dashboard: SAP stock (MB52), JW stock at OEM, in transit (Final Pending Qty, Final AtA, PPC GRN), Standard BOM.',False),
-            ('- PPC PR_PO (SAP): open PO lines not shipped yet (Open PO row, ETD alert). MIS In Transit: arrived lines ETD -> Final AtA = transit lead time history (unless you typed one on Settings TRANSIT LEAD TIME). WSA planning file (frozen): supplier / PO.',False),
+            ('- PPC PR_PO (SAP): open PO lines not shipped yet (Open PO row, ETD alert). WSA planning file (frozen): supplier / PO / ETD history (lead times, unless you typed one on Settings TRANSIT LEAD TIME).',False),
             ('- PPC file sheet MB52 (else your MB52.xlsx): the stock quantities (Unrestricted + Quality Inspection); MIS MB52 only adds plant name, final material code, dashboard key, company and categories.',False),
             ('- Your MRP.xlsx (read only): Settings, Material Group, Batch Master. Module plan, BOM and Stock Count come from the PPC workbook (sheets WSA_Arizona_OEM Prod Plan, BOM, Count) when it is in the folder; MRP.xlsx Production Plan / BOM only without a PPC file.',False),
             ('- RM Issues (sheet 05 of 1_MRP): one issue per raw material at risk (required date, qty, supplier / PO / ETA, delay, MW impact); your Owner / Status / Date Closed / Action are kept run to run.',False),
