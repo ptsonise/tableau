@@ -321,7 +321,7 @@ def read_user_inputs(prev_daily, old_mrp, mis_names, model2bn=None):
             std_=bom_rows_std(rows)                                  # old or new column layout
             if std_ is not None:
                 for d0_ in std_:
-                    d={c:d0_.get(c) for c in BOM_COLS}; d['Material group']=d0_.get('Material group'); d['Line #']=d0_.get('Line #')     # '<standard>_Alt' = CS / PM alternative (cspm_alt_fold)
+                    d={c:d0_.get(c) for c in BOM_COLS}; d['Material group']=d0_.get('Material group'); d['Line #']=d0_.get('Line #'); d['Lines']=d0_.get('Lines')     # '<standard>_Alt' = CS / PM alternative (cspm_alt_fold)
                     if not d['Component']: continue
                     mdl=str(d['Module Model'] or '').strip()
                     if not d['MIS BOM Name']: d['MIS BOM Name']=model2bn.get(mdl) or prev_map.get(mdl) or _guess_mis_bom(mdl,mis_names)

@@ -49,6 +49,7 @@ back through `old_names_copy`. New sheet = add it to the table.
   PPC BOM only for a part MIS does not have (no code of that MIS material group; no group = code not in MIS) and for CS / PM (MIS has none); no MIS BOM = PPC BOM.
   PPC BOM rows per customer: the FG Material's 'Customers' list (`bom_cust_names`), else 'Index' Module Model (PPC file) (`index_models`). One customer = ONE FG Material.
   MIS '-DCR' codes = their base material (planned on the base code).
+  **A PPC BOM row's OWN 'Customers' / 'Line' columns** (user 3-Dec-2026, PMPKM00000527 'Rowdy Creek, Banita / Imperial' under a Lucky 7 / Pepper FG): a row whose list is NARROWER than its FG Material's first row applies to those customers / lines only (`row_scope`, `bom_rows_std` `Lines`; CS / PM `cspm_from_bom_pp` + `bom_usage`, RM `ubom_rate`); a plan line a row excludes = console NOTE.
 - **BOM vs MIS BOM** (user 1-Dec-2026 'always check my BOM and MIS BOM'): `bom_mis_questions` lists per customer + line where the PPC BOM uses another code for a
   MIS part ('PPC BOM differs from MIS BOM - MIS used': Check + 7_Summary + Settings rows). Settings **BOM SWAP** (Customer | Line blank = all | PPC code | MIS code |
   Use): Use = PPC keeps your code instead of MIS (`_ppc_forced`); Use = a code / MIS maps a PPC row that is still used (`swap_codes`), per customer AND line. Plan customer -> MRP customer only via LINKS / Settings MIS LINK.

@@ -571,27 +571,32 @@ def cspm_from_bom_pp(bom, count, pp_rows, dates, sr0, count_hdr=None):
        the Production Plan customer is found in the BOM by customer name; if not, by its Module Model (the BOM of that model).
        Returns (blocks, Check rows for Production Plan customers that have no BOM)."""
     nd=len(dates); iss=[]; bom=cspm_alt_fold(bom)
-    bycm={}                                            # (customer, model) -> {component: qty per module} (rows of one model add up)
+    bycm={}                                            # (customer, model) -> [(component, qty, line keys or None)] (rows of one model add up)
     meta={}
     for d in bom:
         c=str(d.get('Component') or '').strip()
         if c[:2].upper() not in ('CS','PM') or not isinstance(d.get('Quantity'),(int,float)): continue
         cu=_norm(d.get('Customer')); mdl=str(d.get('Module Model') or '').strip()
-        bycm.setdefault((cu,mdl),{}); bycm[(cu,mdl)][c]=bycm[(cu,mdl)].get(c,0.0)+float(d['Quantity'])
+        bycm.setdefault((cu,mdl),[]).append((c,float(d['Quantity']),d.get('Lines')))
         meta.setdefault(c,(d.get('Component desciption'),d.get('UoM')))
     bycust={}; bymodel={}
-    for (cu,mdl),comp in bycm.items():
-        bycust.setdefault(cu,[]).append(comp); bymodel.setdefault(mdl,[]).append(comp)
-    def avg(lst):
-        out={}
-        for comp in lst:
-            for c,q in comp.items(): out[c]=out.get(c,0.0)+q/len(lst)
+    for (cu,mdl),rows_ in bycm.items():
+        bycust.setdefault(cu,[]).append(rows_); bymodel.setdefault(mdl,[]).append(rows_)
+    off_={}; vsum_={x['line']:x['v'] for x in pp_rows or []}
+    def avg(lst,line,cuk=''):
+        out={}; lk=_line_key(line) if line not in (None,'') else None
+        for rows_ in lst:
+            for c,q,ls_ in rows_:
+                if ls_ and lk is not None and lk not in ls_:                    # a BOM row for other lines only (its own 'Line' column)
+                    if sum(vsum_.get(line,[0])): off_.setdefault((cuk,line),set()).add(c)
+                    continue
+                out[c]=out.get(c,0.0)+q/len(lst)
         return out
     plan={}; cust={}; cl={}; how={}; pls={}
     for x in pp_rows or []:
         key=_norm(x['cust']); mdl=str(x.get('model') or '').strip(); cu=(LINKS.get(x['cust']) or {}).get('mis') or x['cust']   # MIS name shown
-        if key in bycust: comp=avg(bycust[key]); how[cu]='customer'
-        elif mdl and mdl in bymodel: comp=avg(bymodel[mdl]); how[cu]=f'model {mdl[:14]}'
+        if key in bycust: comp=avg(bycust[key],x['line'],x['cust']); how[cu]='customer'
+        elif mdl and mdl in bymodel: comp=avg(bymodel[mdl],x['line'],x['cust']); how[cu]=f'model {mdl[:14]}'
         else:
             if sum(x['v']) and cu not in how:
                 how[cu]=None
@@ -605,6 +610,9 @@ def cspm_from_bom_pp(bom, count, pp_rows, dates, sr0, count_hdr=None):
             for k in range(nd):
                 v=q*x['v'][k]; p_[k]+=v; a_[k]+=v; l_[k]+=v
             pls.setdefault(c,[]).append(dict(cu=cu,ln=x['line'],bn=None,rate=q,mods=list(x['v']),src=f"your BOM (packaging, by {how.get(cu) or 'customer'})"))
+    for (cuk,ln_),cs_ in sorted(off_.items()):
+        m_=f"NOTE: PPC BOM 'Line' column: {cuk} has modules on {ln_} but {len(cs_)} BOM row(s) name other lines only ({', '.join(sorted(cs_)[:4])}{' ...' if len(cs_)>4 else ''}) - not used on {ln_} (add the line to the BOM row if it is used there)"
+        if m_ not in BOM_CUST_NOTE: BOM_CUST_NOTE.add(m_); print(m_,flush=True)
     qi=count_qty_idx(count_hdr)
     stock=cspm_alt_stock({str(r[0]).strip():(float(r[qi]) if len(r)>qi and isinstance(r[qi],(int,float)) else 0.0) for r in count if r and r[0]})
     hl=[str(h).strip().lower() if h is not None else '' for h in (count_hdr or [])]
