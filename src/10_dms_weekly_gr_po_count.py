@@ -826,9 +826,9 @@ PRPO_LINES={}     # MRP code -> [dict(date, qty, kind 'PO'/'PR', po, sup)] open 
 GR_REF={}         # MRP code -> [(Posting Date, Qty in unit of entry)] from PPC sheet 'GR' - REFERENCE ONLY (user 20-Nov-2026), in no calculation
 GR_SUP={}         # MRP code -> [(GR date, qty in the MRP unit, supplier name)] - the same lines as GR_LINES with their supplier
 GR_NODATE={}      # MRP code -> PPC GRN qty with no GR. Date (cannot be placed in a month)
-GR_SAP={}         # MRP code -> [(Posting Date, qty in YOUR BOM unit, supplier, invoice key)] from PPC sheet 'GR' (count roll-forward, user 1-Dec-2026)
+GR_SAP={}         # MRP code -> [(Posting Date, qty in YOUR BOM unit, supplier, share not in MIS yet or None, PO, unit)] from PPC sheet 'GR' (count roll-forward, user 1-Dec-2026)
 GR_UNIT_SKIP=set()  # (code, GR unit, count unit) SAP GR left out of a roll-forward: unit differs, no conversion (NOTE)
-GR_MIS_INV=set()  # (invoice key, MRP code) + ('PO', PO, MRP code, qty) with MIS In Transit 'PPC GRN' > 0 = receipt already counted from MIS (SAP GR of it not added again)
+GR_MIS_INV=set()  # ('PO', PO, MRP code, qty) with MIS In Transit 'PPC GRN' > 0 = receipt already counted from MIS (SAP GR with no invoice match not added again; invoice match = `gr_unseen_part`)
 COUNT_HIST={}     # MRP code -> {count date: stock} (PPC Count date columns; every count row of the material counted on / before that date)
 COUNT_HIST_BOM={} # the same in the BOM unit (Physical Count Qty_BOM / Physical Count Qty, e.g. cartons x 50 pcs) - what CS / PM materials use
 def _any_date(v):
@@ -855,7 +855,6 @@ def read_gr_lines(mis_path, alias=None, fac=None):
         q=r[iG]; c=str(r[iF] or '').strip()
         if not c or not isinstance(q,(int,float)) or isinstance(q,bool) or q<=0: continue
         if c in alias: q=q*fac.get(c,1.0); c=alias[c]
-        if len(r)>iV and _inv_key(r[iV]): GR_MIS_INV.add((_inv_key(r[iV]),c))
         if len(r)>iP and r[iP] not in (None,''): GR_MIS_INV.add(('PO',re.sub(r'\.0$','',str(r[iP]).strip()),c,round(float(q),3)))   # invoice written differently ('81118798-1/-2' vs '81118798-1/81118798-2')
         d=_any_date(r[iD])
         if d is None: GR_NODATE[c]=GR_NODATE.get(c,0.0)+float(q); continue
@@ -913,6 +912,13 @@ def read_pr_po(mis_path, alias, fac):
         if x.get('po') in (None,'') or not c_: continue
         q=float(x['qty_mrp'] if x.get('qty_mrp') is not None else x.get('qty') or 0.0)
         k_=(po_(x.get('po')),str(c_).strip()); it_[k_]=it_.get(k_,0.0)+q
+    for (p_,c0_,sp_),q in GR_OFF_PO.items():                           # SAP GR taken off in transit (`gr_in_stock`): still pending on a PO sheet pulled before it
+        if p_ in (None,'') or not c0_: continue                          # = counts as on its way here, so it is not shown again as open PO (user 3-Dec-2026 checker: 356 / 333 +21,780 'No date')
+        q=to_bom(c0_,q,None,sp_,'MIS In Transit',log=False)
+        if q is None: continue
+        c_=c0_
+        if c0_ in alias: q=q*fac.get(c0_,1.0); c_=alias[c0_]
+        k_=(po_(p_),c_); it_[k_]=it_.get(k_,0.0)+q
     fin=_mb52_final(mis_path); lines={}; po_date={}                    # PO number -> latest PR delivery date of that PO (PO sheet 'Delivery Date' is empty in PPC)
     po_open={}; po_mat={}                                              # PO sheet: (PO, item) -> 'Still to be delivered (qty)' (already net of SAP GR); raw material -> its PO items
     if porows:
@@ -1024,7 +1030,7 @@ def read_ppc_gr(mis_path, alias, fac, po_sup=None):
     n=0
     for r in rows[1:]:
         if not r or len(r)<=max(iM,iD,iQ): continue
-        c=str(r[iM] or '').strip(); q=r[iQ]
+        c=str(r[iM] or '').strip(); q=r[iQ]; c0_=c
         if isinstance(q,str):
             try: q=float(q.replace(',',''))
             except ValueError: q=None
@@ -1036,7 +1042,7 @@ def read_ppc_gr(mis_path, alias, fac, po_sup=None):
         if q is None: continue                                            # no conversion known: Check 'UNIT ?', left out
         if c in alias: q=q*fac.get(c,1.0); c=alias[c]
         d=_any_date(r[iD]); n+=1
-        if d is not None: GR_REF.setdefault(c,[]).append((d,q)); GR_SAP.setdefault(c,[]).append((d,q,sp_,_inv_key(gv_(r,iV)),po_,(bom_unit(c) or gv_(r,iU) or '')))
+        if d is not None: GR_REF.setdefault(c,[]).append((d,q)); GR_SAP.setdefault(c,[]).append((d,q,sp_,gr_unseen_part(gv_(r,iV),c0_,d),po_,(bom_unit(c) or gv_(r,iU) or '')))   # share MIS does not show yet (`_gr_unseen`)
     print(f"SAP GR read from {os.path.basename(PPC_SRC[0])} sheet '{n_}': {n} lines (counted materials: GR after the count date is in the roll-forward)",flush=True)
     return True
 def _gr_ref_codes(codes):
@@ -1168,13 +1174,16 @@ def apply_count_by_supplier(blocks, alias=None):
 def sap_gr_since_count(codes, date, d0, unit=None):
     """{supplier: qty} SAP GR (PPC GR sheet, your BOM unit) of the codes posted after the count date up to the base date (user 1-Dec-2026:
        RTV counted 24-Nov showed 0 KG - 208 DR received 28 / 30-Nov in SAP, MIS PPC GRN still 0). An invoice + material that MIS In Transit
-       already shows received ('PPC GRN' > 0, `GR_MIS_INV`: same invoice, or same PO + quantity) is not added again. The same receipt leaves in transit (`gr_in_stock`)."""
+       already shows received is not added again: same invoice = only the part above its 'PPC GRN' (`gr_unseen_part`, oldest postings = MIS), no invoice match = same PO + quantity (`GR_MIS_INV`). The same receipt leaves in transit (`gr_in_stock`)."""
     a_=pd.Timestamp(date).normalize(); out={}
     for c_ in codes:
-        for d_,q_,sp_,iv_,po_,u_ in GR_SAP.get(c_,[]):
+        for d_,q_,sp_,un_,po_,u_ in GR_SAP.get(c_,[]):
             if unit and u_ and _usyn(u_)!=_usyn(unit):                  # not in your BOM + other unit than the count (PAC vs EA): no conversion, left out
                 GR_UNIT_SKIP.add((c_,u_,unit)); continue
-            if a_<d_<=d0 and not (iv_ and (iv_,c_) in GR_MIS_INV) and ('PO',po_,c_,round(q_,3)) not in GR_MIS_INV: out[sp_]=out.get(sp_,0.0)+q_
+            if not a_<d_<=d0: continue
+            if un_ is not None: q_=q_*un_                                   # same invoice on MIS: only the part MIS does not show yet (`gr_unseen_part`, user 3-Dec-2026)
+            elif ('PO',po_,c_,round(q_,3)) in GR_MIS_INV: continue          # no invoice match: same PO + quantity received in MIS = already counted
+            if abs(q_)>1e-9: out[sp_]=out.get(sp_,0.0)+q_
     return out
 def estimate_counted_stock(blocks, mis_path, d0):
     """A physical count from an earlier day is rolled forward to today:

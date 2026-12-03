@@ -418,6 +418,7 @@ def rm_plan_from_mis(DS, mis_path, modplan, lineplan=None):
     for cu_k,L_ in LINKS.items():
         if _norm(cu_k) in UBOM_RM: ucu.setdefault(_norm(L_.get('mis') or cu_k),_norm(cu_k)); ucu.setdefault(_norm(cu_k),_norm(cu_k))
     for k_ in UBOM_RM: ucu.setdefault(k_,k_)
+    bom_unplanned_warn(modplan,ucu,alias)
     out=[]
     for b0 in DS['blocks']:
         b=copy.copy(b0); c=b['mat']
@@ -466,6 +467,23 @@ def rm_plan_from_mis(DS, mis_path, modplan, lineplan=None):
         b['plan_basis']=' | '.join(p_ for p_ in parts if p_)
         out.append(b)
     return out
+
+def bom_unplanned_warn(modplan, ucu, alias):
+    """Rule 8 (never drop BOM demand silently): a PPC BOM code that is no planned material ('-DCR' suffix, `BOM_UNPLANNED`) = WARNING only when a plan
+       customer would take that part from YOUR BOM (`mis_first_rate` rule: no MIS BOM, or the MIS BOM has no code / group of its base material).
+       A customer whose MIS BOM has the part = planned on the MIS code, no warning (user 3-Dec-2026: 10 PGR '-DCR' codes were a false alarm)."""
+    for c_,ds_ in BOM_UNPLANNED.items():
+        base_=c_[:-4] if c_.upper().endswith('-DCR') else c_; m_=alias.get(base_,base_); g_=MGRP.get(c_) or MGRP.get(base_) or MGRP.get(m_) or ''
+        who_=[]
+        for bn_,cs_ in modplan.items():
+            mb_=MIS_BOM.get(str(bn_ or '').strip())
+            for cu_ in cs_:
+                cu_n=ucu.get(_norm(cu_))
+                if not cu_n or c_ not in (UBOM_RM.get(cu_n) or {}) or not any(cs_[cu_]): continue
+                if mb_ and (m_ in mb_['codes'] or base_ in mb_['codes'] or (g_ and g_ in mb_['groups'])): continue   # MIS BOM has this part: planned on the MIS code
+                if cu_ not in who_: who_.append(cu_)
+        if who_: _swap_note(f"WARNING: PPC BOM code {c_} ({ds_}) is not a material code the script plans (e.g. '-DCR' suffix) - its demand is NOT counted for "
+                            +', '.join(who_)+" (no MIS BOM part for it). Use the base code in the PPC BOM.")
 
 def bom_rate_checks(mis_path, bom, DS_rm, TD=None):
     TD=TD or LEAD_TIME_RM

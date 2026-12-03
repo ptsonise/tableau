@@ -214,6 +214,7 @@ def pp_rows_std(ws):
         if not r: continue
         yield tuple((r[j] if j is not None and j<len(r) else None) for j in idx)
 
+BOM_UNPLANNED={}   # PPC BOM code -> description: RM code with a suffix ('-DCR') that is no planned material (rule 8, `bom_unplanned_warn`)
 def build_daily_stock(mis_path, start=None, ndays=None):
     """Same logic as the MIS 'Daily Dashboard', computed from the MIS sheets' saved values:
        Plan      = SUMIFS('Total Plan Req'!O, K=material, V=plant, A=date)
@@ -277,9 +278,10 @@ def build_daily_stock(mis_path, start=None, ndays=None):
         x_=extra_.setdefault(c_,dict(desc=ds_,bn={},name=nm_)); k_=str(bn_ or '').strip(); x_['bn'][k_]=x_['bn'].get(k_,0.0)+q_
     # raw materials of YOUR BOM (MRP.xlsx) that the MIS list does not have (e.g. labels): planned too
     ubm_=load_user_bom_rm(SETTINGS_SRC[0]) if SETTINGS_SRC and SETTINGS_SRC[0] else {}
+    BOM_UNPLANNED.clear()
     for c_,mt_ in (ubm_.items() if UBOM_DEMAND else []):     # (only when your BOM drives demand)
         if not CODE.match(c_) and re.match(r'^RM[A-Z]{3,5}\d+-[A-Z]+$',c_.upper()) and c_ not in known_ and (BOM_ALIAS[0] or {}).get(c_) not in known_:   # rule 8: never drop BOM demand silently
-            print(f"WARNING: PPC BOM code {c_} ({str(mt_.get('desc') or '')[:40]}) is not a material code the script plans (e.g. '-DCR' suffix) - its demand is NOT counted. Use the base code in the PPC BOM.",flush=True)
+            BOM_UNPLANNED[c_]=str(mt_.get('desc') or '')[:40]      # warned in `rm_plan_from_mis` only when a customer would use it (MIS BOM first)
         if not CODE.match(c_) or c_ in known_ or c_ in extra_: continue
         nm_=str((cn_.get(c_) or [None]*4)[3] or '').strip()
         if nm_ and nm_.lower() in dash_names_: continue           # alternate code of a listed material
