@@ -271,9 +271,12 @@ BOARD_MAX_DAYS=63       # Shortage_Board: day strip up to the longest transit le
 def next_arrival_text(r, d0=None):
     """'next:' line of the 5_Web Summary AND the 4_Status BOM Weekly detail row = the 'Arrival at plant (Final AtA)' text, nothing else (user
        28-Nov-2026: "make the next line match the Arrival at plant column"): `ata_show` (days of cover, next ATA_SHOW dates + '+N more', PO / PR ETA
-       when nothing is in transit), its lines joined with ' | ' exactly as the sheet column shows them. Nothing on the way -> 'next: none'."""
+       when nothing is in transit), its lines joined with ' | ' exactly as the sheet column shows them. Nothing on the way -> 'next: none'.
+       A material with a Settings SUBSTITUTE (and the substitute) = 'next (EPE 420 own):' so the arrivals are not read as the substitute's."""
     t=ata_show(r.get('ata'),[r.get('code')],r.get('need'),r.get('uom') or '')
-    return 'next: '+(' | '.join(x.strip() for x in str(t).split('\n') if x.strip()) if t else 'none')
+    c_=str(r.get('code') or '').strip(); sb_=bool(c_) and (c_ in SUBG or any(c_==x_[0] for v_ in SUBG.values() for x_ in v_))
+    lab='next ('+str(r.get('name') or c_).split('\n')[0].strip()+' own): ' if sb_ else 'next: '       # a material with a Settings substitute (or a substitute) names whose arrivals these are (user 3-Dec-2026: EPE 420 own / EPE 480 own)
+    return lab+(' | '.join(x.strip() for x in str(t).split('\n') if x.strip()) if t else 'none')
 def write_material_daily_update(rows, d0, out_dir):
     """5_Web_<date>.html (user, 22-Nov-2026: "new dashboard inspired by OneFootball match page", then 4 screenshots of the app): FOURTH web
        page, one material = one 'match'. Match list (cards) -> tap = match screen like the app: dark scoreboard header (Days of cover (stock only) vs Inv. Days

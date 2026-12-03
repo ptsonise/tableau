@@ -102,7 +102,7 @@ def subst_subs(r):
         rs=next((a for a in ALERT_ROWS if str(a.get('code') or '').strip()==c and not a.get('where') and not a.get('sup_row')),None)
         if rs is None: continue
         nm=str(rs['name']).split('\n')[0].strip()
-        nx_=next_arrival_text(rs,d0).replace('next:',f'next ({nm} own):',1)
+        nx_=next_arrival_text(rs,d0)                               # the substitute's own label ('next (EPE 480 own):') comes from `next_arrival_text`
         out.append(dict(ev=rs,up=rs.get('up'),ub=(usage_by_customer(rs) if rs.get('up') else None),need=rs.get('need') or None,uom=str(rs.get('uom') or ''),lt=rs.get('lt'),
                         sap=rs.get('sap'),cnt=rs.get('cnt'),nxd=(rs['nx'][0] if rs.get('nx') else None),ovd=(rs.get('ovd') or 0) if isinstance(rs.get('ovd'),(int,float)) else 0,
                         sup=f'Substitute {nm} {c}',custs=f"its OWN stock, plan and arrivals (covers {m} when {m} runs out)",nc=False,sub=c,
