@@ -10,8 +10,7 @@ WHAT IT DOES
                                 MRP Weekly, In Transit Status, Substitute Advice, Check, Settings, ...)
     - 3_Inbound_<today>.xlsx     (deliveries, to-chase, changes, ETD alert; no ALERT sheets - the ALERT is on 1_MRP)
     - 4_Status_<today>.xlsx  (BOM Material Dashboard - Weekly, Material Status = every material, moved from 1_MRP 30-Nov-2026; RM Issues = 1_MRP since 1-Dec-2026)
-    - 6_Email_<today>.eml / .html   (the daily email to top management: double-click the .eml = an Outlook draft with the
-                                         4_Status file attached; add the To line, check and Send)
+    - 6_Email_<today>.html   (the daily email to top management as ONE phone page - open it on the iPhone / share it)
 
 HOW TO RUN
   Put these three files in the same folder (MRP.xlsx is no longer needed since 1-Dec-2026: its sheets are in the PPC file):
@@ -153,7 +152,7 @@ def old_names_copy(path):
         return _OLDCOPY[ck]
     except Exception as e_: print(f'NOTE: sheet names of {os.path.basename(path)} not restored ({type(e_).__name__}: {e_})'); return path
 def finalize_sheet_names(*files):
-    """Last step of a run, once the files are final (before the email attaches 4_Status): name the sheets (numbered except PLAIN_SHEETS) + Calibri 9. files = (key, path)."""
+    """Last step of a run, once the files are final (before the email names 4_Status): name the sheets (numbered except PLAIN_SHEETS) + Calibri 9. files = (key, path)."""
     for key,p_ in files:
         if not os.path.exists(p_): continue
         try:
@@ -305,7 +304,7 @@ def _stage_drop():
         except OSError as e_: _swallow(0,e_)
     shutil.rmtree(st_,ignore_errors=True)
 def verify_output(p):
-    """None when the file reads back, else why not: .xlsx = every zip part (CRC) + opens with its sheets; .eml = parses with a Subject;
+    """None when the file reads back, else why not: .xlsx = every zip part (CRC) + opens with its sheets;
        .html = complete page; .txt = UTF-8 text."""
     try:
         if os.path.getsize(p)==0: return 'empty file'
@@ -319,10 +318,6 @@ def verify_output(p):
             try: n_=len(w_.sheetnames)
             finally: w_.close()
             return None if n_ else 'no sheet'
-        if x_.endswith('.eml'):
-            import email
-            with open(p,'rb') as h_: m_=email.message_from_bytes(h_.read())
-            return None if m_['Subject'] else 'no Subject line'
         with open(p,encoding='utf-8') as h_: t_=h_.read()
         return 'page not complete (no </html>)' if x_.endswith('.html') and '</html>' not in t_[-200:].lower() else None
     except Exception as e_: return f'{type(e_).__name__}: {e_}'

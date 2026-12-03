@@ -629,10 +629,10 @@ if __name__=='__main__':
             print(f"NEW MRP saved: {outn} - {rn['crit']} critical, {rn['risk']} at risk, {rn['watch']} watch, {rn['ok']} OK, {rn['nodem']} no demand; "
                   f"Check: {rn['check'].get('High',0)} high issues; CS / PM: {rn['cs']} components from {rn['bom_rows']} BOM rows"
                   +(f" (BOM taken from {os.path.basename(PPC_SRC[0]) if PPC_SRC[0] else os.path.basename(rn['bom_src'])})" if rn['bom_src'] else ' - no BOM yet: fill the BOM sheet'))
-            finalize_sheet_names(('inb',OUT),('mrp',outn),('dms',os.path.join(os.path.dirname(os.path.abspath(outn)),outfile_name('dms','xlsx'))))    # the three files are final: numbered sheets (before the email attaches 4_Status)
+            finalize_sheet_names(('inb',OUT),('mrp',outn),('dms',os.path.join(os.path.dirname(os.path.abspath(outn)),outfile_name('dms','xlsx'))))    # the three files are final: numbered sheets (before the email names 4_Status)
             try:                                                     # the daily email to top management (user, Nov 2026)
                 dir_=os.path.dirname(os.path.abspath(outn)); dms_=os.path.join(dir_,outfile_name('dms','xlsx'))
-                write_daily_email(ALERT_ROWS,ALERT_D0[0],dir_,attach=dms_ if os.path.exists(dms_) else None)
+                write_daily_email(ALERT_ROWS,ALERT_D0[0],dir_,dms=dms_ if os.path.exists(dms_) else None)
             except Exception as ex_: import traceback; traceback.print_exc(); print(f'NOTE: daily email not written ({type(ex_).__name__}: {ex_})')
             _wsh=[]                                                  # the WSA daily web page (user, 21-Nov-2026 'Do all': the two web pages line up)
             try:                                                     # - only when this run reads a 2_WSA file (step 2)

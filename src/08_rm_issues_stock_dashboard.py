@@ -925,20 +925,6 @@ def it_sup_text(codes, sheet=None):
     agg={}
     for n,q in by.items(): agg[_sup_short(n)]=agg.get(_sup_short(n),0.0)+q
     return '; '.join(f"{n} {q:,.0f}" for n,q in sorted(agg.items(),key=lambda t:-t[1]) if q>0.5) or 'none'
-EMAIL_CFG='Daily_Email_Settings.txt'
-def _email_settings(out_dir):
-    """To / Cc of the daily email from the text file Daily_Email_Settings.txt (next to the outputs, the inputs or the
-       script; lines 'To: a@x; b@y', 'Cc: ...'; Name / Title lines of older files are ignored - no signature). The addresses are the planner's own data, so they are in
-       that file and not in the script. No file yet -> an empty one is written once for the planner to fill."""
-    cfg={}; out_dir=globals().get('OUTDIR') or out_dir          # the real output folder, not the staging folder (this file is the planner's, it stays)
-    dirs=list(dict.fromkeys([out_dir]+list(globals().get('_PPC_DIRS') or [])+[os.getcwd(),os.path.dirname(os.path.abspath(__file__))]))
-    f_=next((os.path.join(d_,EMAIL_CFG) for d_ in dirs if d_ and os.path.isfile(os.path.join(d_,EMAIL_CFG))),None)
-    if f_ is None:
-        try:
-            with open(os.path.join(out_dir,EMAIL_CFG),'w',encoding='utf-8') as h_:
-                h_.write('# Daily email settings - fill once; the script reads this file on every run.\n# Several addresses: separate with ;\nTo: \nCc: \n')
-        except OSError: pass
-        return cfg
     try:
         raw_=open(f_,'rb').read()
         try: txt_=raw_.decode('utf-8-sig')
