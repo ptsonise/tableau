@@ -113,8 +113,8 @@ def write_daily_email(rows, d0, out_dir, dms=None):
     # AFTER THE STOCK-OUT (the user's email has no 'ships within 7 days' lines, no Alert / Runs out columns); one line per material,
     # the same rows / rule as the 'ETD alert' sheet, which keeps every alert
     fut_={}
-    for e_ in ETD_LATE:
-        if e_['passed']: continue
+    for e_ in ETD_LATE:                                      # = PPC PR_PO open PO lines not shipped yet (`build_etd_late`, user 3-Dec-2026)
+        if e_['passed'] or e_.get('dead'): continue
         code_,name_,cls_,first_,uom_=_etd_alert(e_); fl_=_etd_flag(e_,first_)
         if fl_!=0: continue
         k_=(code_,e_['sheet'] if code_=='RMGLS00000333' else '')
@@ -151,7 +151,7 @@ def write_daily_email(rows, d0, out_dir, dms=None):
         for pk_,gl_ in GRP_:
             body=[([t_['name'],cl_cell(t_['cl']),f"{t_['n']} / {t_['qty']:,.0f} {t_['uom']}".strip(),D(t_['etd0']),D(t_['pl0'])],-1) for t_ in futl if t_['pk']==pk_]
             if not body: continue
-            k_+=1; sub_(k_,gl_); H.append(table(['Material','Customer','Deliveries / quantity','Next ETD','WSA plant date'],body))
+            k_+=1; sub_(k_,gl_); H.append(table(['Material','Customer','Deliveries / quantity','Next ETD','PO delivery date'],body))
     notes=subs+([f"Full details: {os.path.basename(dms)} (BOM Material Dashboard – Weekly = every material in risk order)."] if dms else [])
     if notes:
         H.append('<h2>Notes</h2>'+ul(notes))
@@ -223,11 +223,10 @@ def bom_use_of(code, where=None):
 
 WEEK_VIEW_WEEKS=16    # 'Weeks' tab = week-by-week calendar, 16 weeks from this week (user 23-Nov-2026)
 CAL_DAYS=28    # Calendar tab = the next 4 weeks from TODAY (user 23-Nov-2026)
-WSA_DLV={}     # open WSA deliveries per ALERT row (key = 'where' or code), filled in step 2 from the 2_WSA sheets (`wsa_open_deliveries`)
 DET_DAYS=112   # chart length of the detail panel (days from the base date) = ALERT_HORIZON
 def det_data(r, d0):
     """Detail panel of Material_Shortage / Shortage_Board = the 2_WSA detail (user 22-Nov-2026 "have detail like wsa has"): projected stock chart,
-       PPC arrivals table, open WSA deliveries table. From the ALERT row itself (`S` = stock + PPC in transit - plan, `Tp` arrivals); presentation only."""
+       PPC arrivals table, open PO table (PPC PR_PO = the ETD alert rows). From the ALERT row itself (`S` = stock + PPC in transit - plan, `Tp` arrivals); presentation only."""
     S=list(r.get('S') or [])[:DET_DAYS]; T=list(r.get('Tp') or [])[:DET_DAYS]; P=list(r.get('P') or [])[:DET_DAYS]
     n=len(S); cum=0.0; d=[]; F_,Sf_=floor_path(S,r.get('stock'))
     for k in range(n):
@@ -235,9 +234,11 @@ def det_data(r, d0):
         d.append([f"{(pd.Timestamp(d0)+pd.Timedelta(days=k)):%Y-%m-%d}",round(max(0.0,S[k]-cum),1),(round(float(P[k]),1) if k<len(P) else 0),round(t_,1),round(F_[k],1)])
     z=next((k for k in range(n) if Sf_[k]<0),None)
     arr=[[f"{pd.Timestamp(x[0]):%d-%b-%y}",x[3]] for x in d if x[3]]
-    key=str(r.get('where') or r.get('code') or '').strip(); dl=WSA_DLV.get(key) or WSA_DLV.get(str(r.get('code') or '').strip().upper()) or ([],0)
-    vs_=usage_vendors(r.get('code'),r.get('where')); dlv_=[x_ for x_ in dl[0] if vend_ok(vs_,x_[3])]   # shippers the card's customers may not use are out (Settings ALLOWED VENDORS)
-    return dict(d=d,z=z,arr=arr[:12],na=len(arr),dlv=dlv_,nd=(dl[1]-(len(dl[0])-len(dlv_))))
+    import html as _h; e=_h.escape
+    c_=str(r.get('code') or '').strip().upper(); vs_=usage_vendors(r.get('code'),r.get('where'))   # suppliers the card's customers may not use are out (Settings ALLOWED VENDORS)
+    dl=sorted([e_ for e_ in ETD_LATE if c_ in [str(x_).upper() for x_ in e_['codes']] and not e_.get('dead') and vend_ok(vs_,e_['shipper'])],key=lambda e_:e_['plant'])
+    dlv_=[[f"{e_['plant']:%d-%b-%y}",e_['qty'],e(str(e_['po'] or '')),e(str(e_['shipper'] or '')),f"{e_['etd']:%d-%b-%y}",e(e_['status'])] for e_ in dl]   # = the ETD alert rows (PPC PR_PO)
+    return dict(d=d,z=z,arr=arr[:12],na=len(arr),dlv=dlv_[:12],nd=len(dlv_))
 DET_CSS=""".dch{background:var(--card);border:1px solid var(--line);border-radius:6px;padding:5px;margin-top:6px;grid-column:1/-1}.dch svg{width:100%;height:150px;display:block}
 .dch .lg{color:var(--mu);font-size:12px;display:flex;gap:10px;flex-wrap:wrap;padding:0 2px 3px}.dch .lg i{display:inline-block;width:14px;height:3px;vertical-align:3px;margin-right:5px;border-radius:2px}
 .dtb{background:var(--card);border:1px solid var(--line);border-radius:6px;padding:5px 7px;margin-top:6px;overflow-x:auto;grid-column:1/-1}.dtb h4{margin:0 0 3px;font-size:13px;color:var(--mu);font-weight:600}
@@ -258,7 +259,7 @@ function detChart(r){const d=r.d,W=900,H=200,P=52,n=d.length;if(!n)return"";let 
  g+=`<path d="${ln(1)}" fill="none" stroke="#8b93a3" stroke-width="1.5"/><path d="${ln(4)}" fill="none" stroke="#2b7a3e" stroke-width="2"/>`;
  return `<div class="dch"><div class="lg"><span><i style="background:#2b7a3e"></i>Stock + PPC arrivals</span><span><i style="background:#8b93a3"></i>Stock only (no arrivals)</span><span><i style="background:#7dc242"></i>PPC arrival</span><span><i style="background:#ef4444"></i>Stock-zero day</span></div><svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none">${g}</svg></div>`}
 function detTbl(t,h,rows,rc){return rows.length?`<div class="dtb"><h4>${t}</h4><table><tr>${h.map((x,i)=>`<th${rc.includes(i)?' class="r"':""}>${x}</th>`).join("")}</tr>${rows.map(r=>`<tr>${r.map((x,i)=>`<td${rc.includes(i)?' class="r"':""}>${rc.includes(i)?_fn(x):(x||"")}</td>`).join("")}</tr>`).join("")}</table></div>`:""}
-const detBlock=r=>(r.ch?detChart(r.ch):"")+(r.ch?detTbl(`PPC In_Transit arrivals (${r.ch.na})`,["Plant date","Qty"],r.ch.arr,[1])+detTbl(`Open WSA deliveries - Scheduled Delivery, not cancelled (${r.ch.nd})`,["Plant date","Qty","PO","Shipper","ETD","BL#","Vessel ETA","Status"],r.ch.dlv,[1]):"");
+const detBlock=r=>(r.ch?detChart(r.ch):"")+(r.ch?detTbl(`PPC In_Transit arrivals (${r.ch.na})`,["Plant date","Qty"],r.ch.arr,[1])+detTbl(`Open PO - not shipped yet, PPC PR_PO (${r.ch.nd})`,["Delivery date","Qty","PO","Supplier","ETD","Status"],r.ch.dlv,[1]):"");
 """
 def det_inject(page):
     return page.replace('</style>',DET_CSS+'</style>',1).replace('<script>','<script>'+DET_JS,1)
@@ -591,74 +592,6 @@ $('#q').addEventListener('input',e=>{Q=e.target.value.trim().toLowerCase();F=='c
           +(f"; substitute shown on every tab for {', '.join(x_['c'] for x_ in data if x_['sx'] or x_['gv'])}" if any(x_['sx'] or x_['gv'] for x_ in data) else '')+')',flush=True)
     return stem
 
-def wsa_open_deliveries(path, d0):
-    """Open WSA deliveries per planning sheet of a 2_WSA file, for the Details of 5_Web (table 'Open WSA deliveries'; the
-       other web pages are deleted, user 23-Nov-2026). [] for a file without aligned sheets. One dict per planning sheet: n = sheet name,
-       codes = codes of row 5, dlv = open deliveries (Scheduled Delivery, not cancelled) from the base date, nd = their number. Reads the cached
-       values the script wrote into 2_WSA (columns found BY HEADER) - presentation only, no calculation."""
-    import html as _h
-    d0=pd.Timestamp(d0).normalize(); e=_h.escape
-    def num(v):
-        try: return None if v is None or isinstance(v,(str,bool)) else float(v)
-        except Exception: return None
-    with warnings.catch_warnings():
-        warnings.simplefilter('ignore')
-        wb=load_workbook(path,data_only=True,read_only=True)
-    sheets=[]
-    try:
-        for ws in wb.worksheets:
-            if getattr(ws,'sheet_state','visible')!='visible': continue
-            top=[list(r) for r in ws.iter_rows(min_row=1,max_row=WSA_HDR,values_only=True)]
-            if len(top)<WSA_HDR or not str(top[WSA_HDR-1][0] or '').startswith('Required Plant Date'): continue
-            hd=[str(x or '').strip() for x in top[WSA_HDR-1]]
-            def col(*keys):
-                for k_ in keys:
-                    for i_,h_ in enumerate(hd):
-                        if h_.lower().startswith(k_.lower()): return i_
-                return None
-            iC,iE,iV=col('Balance'),col('Demand'),col('Plant + Port Days (PPC')
-            iX,iPO,iSh,iETD,iBL,iVE,iSt,iRm=col('Scheduled Delivery'),col('PO'),col('Shipper'),col('ETD'),col('BL#'),col('Vessel ETA'),col('Status'),col('Remarks')
-            if None in (iC,iE,iV): continue
-            g=lambda r_,i_: (r_[i_] if i_ is not None and i_<len(r_) else None)
-            dlv=[]; seen=False
-            for r_ in ws.iter_rows(min_row=WSA_HDR+1,values_only=True):
-                dd=_any_date(r_[0]) if r_ and r_[0] is not None else None
-                if dd is None: continue
-                dd=pd.Timestamp(dd).normalize()
-                if dd<d0: continue
-                seen=True
-                x_=num(g(r_,iX)); st_=str(g(r_,iSt) or '')
-                if x_ and 'canc' not in (st_+' '+str(g(r_,iRm) or '')).lower():
-                    etd_=_any_date(g(r_,iETD)) if g(r_,iETD) is not None else None
-                    dlv.append([f"{dd:%d-%b-%y}",x_,e(str(g(r_,iPO) or '')),e(str(g(r_,iSh) or '')),
-                                (f"{pd.Timestamp(etd_):%d-%b-%y}" if etd_ is not None else e(str(g(r_,iETD) or ''))),e(str(g(r_,iBL) or '')),e(str(g(r_,iVE) or '')),e(st_)])
-            if not seen: continue
-            sheets.append(dict(n=e(ws.title),dlv=dlv[:12],nd=len(dlv),codes=re.findall(r'[A-Z]{2,}[A-Z0-9]*\d{5,}',str(top[4][2] or '').upper())))
-    finally:
-        try: wb.close()
-        except Exception as _e_: _swallow(0,_e_)
-    return sheets
-def wsa_alert_match(sheets, rows):
-    """WSA planning sheet -> its ALERT row (the dashboard rows, `_heat_expand`): the row of that sheet (`where`, back glass 333 on 2
-       sheets), else the first code of the sheet's row 5 (or its MRP / alias code) with an ALERT row. Sets s['_a'] (None = no ALERT row: no demand / not in the MRP)."""
-    by_w={str(r.get('where')):r for r in rows if r.get('where')}
-    by_c={}
-    for r in rows:
-        if not r.get('where'): by_c.setdefault(str(r.get('code') or '').strip().upper(),r)
-    for s_ in sheets:
-        cand=list(s_['codes'])                               # + the MRP code of a code typed on the sheet (busbar 032 -> 047, PACK_FACTORS / Settings
-        for c_ in s_['codes']:                               # SUBSTITUTES) and the other roll length of a tape (BOM alias, either direction: 018 <-> 025)
-            pf_=PACK_FACTORS.get(c_)
-            if pf_: cand.append(str(pf_[0]).strip().upper())
-            for a_,m_ in (BOM_ALIAS[0] or {}).items():
-                a_=str(a_).strip().upper(); m_=str(m_).strip().upper()
-                if a_==c_: cand.append(m_)
-                if m_==c_: cand.append(a_)
-        s_['_a']=by_w.get(_h_unesc(s_['n'])) or next((by_c[c_] for c_ in cand if c_ in by_c),None)
-    return sheets
-def _h_unesc(t):
-    import html as _h
-    return _h.unescape(str(t or ''))
 def _add_it_sup_col(w, hr, at, rows_, code_col, text_col, dark=False, head=IT_SUP_HEAD, fn=None, oneline=False, width=None):
     """Insert the 'In transit supplier name (qty)' column before column `at` (header row hr, data rows rows_); freeze pane and
        autofilter follow. Codes: the code cell (several joined by ' / ' or ', '); the WSA sheet: '(WSA sheet: X)' or a

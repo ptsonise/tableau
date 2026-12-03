@@ -438,11 +438,6 @@ def build_daily_stock(mis_path, start=None, ndays=None):
     f=pd.DataFrame({'m':bycol(itq,39).astype(str).str.strip().map(lambda x: alias.get(x,x)),'s':bycol(itq,1).map(lambda x:' '.join(str(x).split()) if x is not None and x==x else '(no supplier)'),'d':day(bycol(itq,35)),'q':num(bycol(itq,34))})
     f.loc[f['d']<start,'d']=start; f=f[f['d'].isin(idx)&(f['q']>0)]
     trans_sup={}
-    po_sup={}
-    for po_,sn_ in zip(bycol(it,6),bycol(it,1)):
-        if po_ is None or not isinstance(sn_,str) or not sn_.strip(): continue
-        k_=str(po_).strip(); k_=k_[:-2] if k_.endswith('.0') else k_
-        po_sup.setdefault(k_,' '.join(sn_.split()))
     for (m_,s_,d_),q_ in f.groupby(['m','s','d'])['q'].sum().items(): trans_sup.setdefault(m_,{}).setdefault(s_,[0.0]*ndays)[idx[d_]]+=q_
     # Adhoc rows (dated on or before today) for a material whose alternate codes hold stock are MIS stock conversions
     # (e.g. Cell Fixation 100 m rolls -> 50 m rolls, old busbar codes) = stock you have now -> opening Stock. Other Adhoc rows stay as Adhoc.
@@ -547,7 +542,7 @@ def build_daily_stock(mis_path, start=None, ndays=None):
     bad_=[b['mat'] for b in blocks if abs(tot_.get(b['mat'],0.0)-b['stock'])>max(0.01,1e-6*abs(b['stock']))]
     if bad_: print('NOTE: Stock Data lines do not add up to the stock for: '+', '.join(bad_))
     return dict(plant=plant,modtypes=modtypes,blocks=blocks,dates=dates,src=os.path.basename(mis_path),start=start,alias=alias,alias_factor=alias_factor,
-                by_code=dict(transit=trans,adhoc=adh),mk_stock=mk_stock,trans_sup=trans_sup,po_sup=po_sup,
+                by_code=dict(transit=trans,adhoc=adh),mk_stock=mk_stock,trans_sup=trans_sup,
                 stock_raw=raw_stock,desc_all=desc_of,cn_all=cn_,uom_all=uom_all_,stock_lines=stock_lines)
 
 SC_COL='C'      # column of the stock quantity on 'Stock Count' used in formulas (set per workbook: 'Today Qty_BOM' when present)
@@ -701,7 +696,7 @@ def make_daily_stock_xlsx(DS, path, title='MRP Daily', table='MRPDaily', weekly_
        Columns: A Key, B Sr No., C Short Name, D Common Name, E Material, F Material Description, G Customer, H Supplier, I Headers, J Stock Data, K.. days/weeks.
        Plan is split by customer: the material's Plan row (All customers) is followed by one Plan row per customer.
        Materials with supplier detail (b['sup'], glass) get, after their normal block, one 3-row block per supplier:
-       Stock (on hand, in Stock Data only), Intransit, Open PO (no vessel yet). Plan stays on the material block only."""
+       Stock (on hand, in Stock Data only), Intransit, Open PO (PPC PR_PO, not shipped yet). Plan stays on the material block only."""
     from openpyxl.styles import Border, Side
     from openpyxl.styles.colors import Color
     from openpyxl.worksheet.table import Table, TableStyleInfo
@@ -724,7 +719,7 @@ def make_daily_stock_xlsx(DS, path, title='MRP Daily', table='MRPDaily', weekly_
     plan_src=("Plan = module plan (PPC WSA_Arizona_OEM Prod Plan, every line incl. OEM; without a PPC file the Production Plan of MRP.xlsx) x usage per module (MIS Standard BOM first, PPC BOM for parts MIS does not have). ")
     if weekly_of: plan_src=(f"Weekly view of '{weekly_of}' (live formulas). Plan / Intransit / Open PO / Adhoc = week totals; Stock and Inv. Days = end of week. "+plan_src)
     c=ws.cell(1,4,f"Updated {dt.date.today():%d-%b-%Y} from {DS['src']}. Line rows (Customer + Production Line): column I = where that line is supplied from, red cells = days that line is not covered. "+plan_src+f"Stock (RM) = MB52 {DS['plant']} + {DS['plant']} Warehouse + MIS code conversions (+ JW stock at the OEM), replaced by the PPC Count (rolled forward to today) when counted; CS / PM = PPC Count. "
-              "Stock row = projected stock including in transit and adhoc. Open PO (no vessel yet, WSA) is NOT in the Stock row; "
+              "Stock row = projected stock including in transit and adhoc. Open PO (PPC PR_PO, not shipped yet, on its delivery date) is NOT in the Stock row; "
               f"'Inv. Days (stock + in transit + Open PO)' adds it. Safety stock = Usage/Day x z(service level of the ABC x XYZ class, Settings SAFETY STOCK) x SQRT(lead time x usage variation^2 + lead-time std^2); Reorder point = Usage/Day x lead time + safety stock; amber = projected balance under the reorder point. "
               f"Inv. Days = projected stock / Usage/Day (average plan per production day over the material's transit lead time, from that day); colours: 0 red, half the target yellow, target green. "
               "Glass: supplier rows show each supplier's stock (PPC Count by supplier when counted, else MB52 batches / MIS RM Status by Make; JW at the OEM is in the total, not in a supplier row), in transit and Open PO.")
@@ -830,7 +825,7 @@ def make_daily_stock_xlsx(DS, path, title='MRP Daily', table='MRPDaily', weekly_
             if src_=='-': lab_='from: none - no stock / arrival of a vendor this customer may use'   # Settings ALLOWED VENDORS: never show another vendor's name on this line (user 2-Dec-2026, RTV PGR = DOW only, showed Huitian)
             else: lab_=f'from: {src_}' if (src_ and src_!='own stock') else supname
             ident(rr,b,lab_,'Gross requirement',cu,ln)
-        for rr,hd in zip((rs_,rt,ro,ri,rj),('Projected available balance','In transit (PPC) - by arrival date','Firm receipt (Open PO, no vessel)')+inv_lab):
+        for rr,hd in zip((rs_,rt,ro,ri,rj),('Projected available balance','In transit (PPC) - by arrival date','Firm receipt (Open PO, PPC PR_PO)')+inv_lab):
             if rr is not None: ident(rr,b,supname,hd)
         ident(rPR,b,supname,'Planned order receipt')
         ident(rSS,b,supname,f"Safety stock ({SS_STATS.get(str(b['mat']).upper(),{}).get('cls') or 'CZ'} {q_['z']:.2f} z)"); ident(rRP,b,supname,'Reorder point')
@@ -926,7 +921,7 @@ def make_daily_stock_xlsx(DS, path, title='MRP Daily', table='MRPDaily', weekly_
             if has_plan:     # customers mapped to this supplier on the 'Customer Supplier' sheet: own plan, projected stock and cover
                 sP,s1,s2,s3,sI=r,r+1,r+2,r+3,r+4
                 ident(sP,b,sp['name'],sp.get('plan_label','Plan (mapped customers)'),sp.get('cust_text') or None,'All lines' if b.get('cust_line') else None)
-                for rr,hd in zip((s1,s2,s3,sI),('Stock','In transit (PPC) - by arrival date','Firm receipt (Open PO, no vessel)','Inv. Days')): ident(rr,b,sp['name'],hd)
+                for rr,hd in zip((s1,s2,s3,sI),('Stock','In transit (PPC) - by arrival date','Firm receipt (Open PO, PPC PR_PO)','Inv. Days')): ident(rr,b,sp['name'],hd)
                 style((sP,s1,s2,s3,sI),lambda rr,j: bold if rr==sI and j>=10 else ital)
                 Pq=sp['plan']; Ss=[]; cur=sp['stock']
                 for k in range(nd): cur=cur-Pq[k]+sp['transit'][k]; Ss.append(cur)
@@ -954,7 +949,7 @@ def make_daily_stock_xlsx(DS, path, title='MRP Daily', table='MRPDaily', weekly_
                     C(sP,SD,sum(Pq)); C(s2,SD,sum(sp['transit'])); C(s3,SD,sum(sp['openpo']))
                 r+=5; continue
             s1,s2,s3=r,r+1,r+2
-            for rr,hd in zip((s1,s2,s3),('Stock','In transit (PPC) - by arrival date','Firm receipt (Open PO, no vessel)')): ident(rr,b,sp['name'],hd)
+            for rr,hd in zip((s1,s2,s3),('Stock','In transit (PPC) - by arrival date','Firm receipt (Open PO, PPC PR_PO)')): ident(rr,b,sp['name'],hd)
             if weekly_of:
                 for rr in (s1,s2,s3): ws.cell(rr,SD,f'={Dq}{SDL}{rr}')
                 for w,(d,a,z) in enumerate(per):
@@ -1195,15 +1190,10 @@ def graft_sheet(pkg_path, src_xlsx, sheet_name, cache=None, hidden=False, tab_co
     try: _mv(tmp,pkg_path)
     except PermissionError: os.remove(tmp); die(f'Could not save {pkg_path} - is it open in Excel? Close it and run again.')
 
-def attach_wsa(DS, BW, extra=()):
-    """Adds WSA Open PO by day and the glass supplier detail to the MIS-based blocks. Returns (n_open, n_glass)."""
-    d0=DS['dates'][0]; nd=len(DS['dates']); od=BW.get('open_daily',{}); n_open=0
-    for b in DS['blocks']:
-        v=[0.0]*nd
-        for d_,q_ in od.get(b['common'],{}).items():
-            k=max(0,(d_-d0).days)              # plant date already past -> shown on the first day (overdue)
-            if k<nd: v[k]+=q_
-        b['openpo']=v; n_open+=any(v)
+def attach_wsa(DS, extra=()):
+    """Adds the glass supplier detail to the MIS-based blocks (Open PO by day = PPC PR_PO, `attach_prpo`, user 3-Dec-2026). Returns n_glass."""
+    d0=DS['dates'][0]; nd=len(DS['dates'])
+    for b in DS['blocks']: b['openpo']=[0.0]*nd
     def _sup_key(name,makes,have=()):  # map a full supplier name to its Make (e.g. 'FLAT (VIETNAM) CO., LIMITED' -> FLAT)
         u=name.upper()
         for mk_ in sorted(makes,key=len,reverse=True):
@@ -1241,17 +1231,10 @@ def attach_wsa(DS, BW, extra=()):
         for sn,v in DS['trans_sup'].get(b['mat'],{}).items():
             t_=S(_sup_key(sn,makes,sup))['transit']
             for k in range(nd): t_[k]+=v[k]
-        for sn,dd_ in BW.get('open_sup',{}).get(b['common'],{}).items():
-            po_,_,shp_=sn.partition('|')
-            nm_=DS['po_sup'].get(po_) or DS['po_sup'].get(shp_) or shp_
-            o_=S(_sup_key(nm_,makes,sup))['openpo']
-            for d_,q_ in dd_.items():
-                k=max(0,(d_-d0).days)
-                if k<nd: o_[k]+=q_
-        rows_=[x for x in sup.values() if abs(x['stock'])>0.5 or any(x['transit']) or any(x['openpo'])]
-        rows_.sort(key=lambda x:(x['name']=='Unassigned',-(x['stock']+sum(x['transit'])+sum(x['openpo']))))
+        rows_=[x for x in sup.values() if abs(x['stock'])>0.5 or any(x['transit'])]
+        rows_.sort(key=lambda x:(x['name']=='Unassigned',-(x['stock']+sum(x['transit']))))
         if rows_: b['sup']=rows_; n_gl+=1
         b['sup_sap']={k_:float(v_) for k_,v_ in makes.items()}          # SAP stock (MB52) by supplier, before any count (Stock Check supplier rows)
-    return n_open,n_gl
+    return n_gl
 
 

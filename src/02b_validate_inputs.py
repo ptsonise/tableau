@@ -33,9 +33,9 @@ INPUT_SPEC=[
       key=('Plant',),num=('Unrestricted','Quality Inspection'),dup=('Plant','Material','Batch','Storage Location')),
  dict(file='MB52',sheet=(0,),use='calc',need=True,row='Material',
       cols=('Plant','Material','Unrestricted','Base Unit of Measure'),key=('Plant',),num=('Unrestricted',)),
- dict(file='PPC',sheet=('PR_PO','PR'),use='info',need=False,row='Material',
+ dict(file='PPC',sheet=('PR_PO','PR'),use='calc',need=False,row='Material',          # calc since 3-Dec-2026: open PO = PR_PO (WSA frozen), cover 3 + ETD alert
       cols=('Material','Delivery Date','Quantity requested','Quantity ordered'),num=('Quantity requested','Quantity ordered'),date=('Delivery Date',)),
- dict(file='PPC',sheet=('PO',),use='info',need=False,row='Material',
+ dict(file='PPC',sheet=('PO',),use='calc',need=False,row='Material',
       cols=('Purchasing Document','Item','Material','Still to be delivered (qty)'),num=('Still to be delivered (qty)',)),
  dict(file='PPC',sheet=('GR',),use='calc',need=False,row='Material',          # calc since 29-Nov-2026 ('5 A', `gr_in_stock`): wrong date / qty = ERROR
       cols=('Material','Posting Date','Qty in unit of entry|Quantity','|'.join(GR_INV_HEADS)),num=('Qty in unit of entry|Quantity',),date=('Posting Date',)),
@@ -101,9 +101,9 @@ def validate_inputs():
         try: books[k]=load_workbook(f,read_only=True,data_only=True)
         except Exception as e_: add('ERROR',f,None,f'cannot be opened ({type(e_).__name__}: {str(e_)[:120]}) - close it in Excel / save it again'); continue
         d_=file_data_date(f); age=(today-d_).days if d_ is not None else None
-        if k!='MRP' and age is not None and age>lim:   # Settings workbook (master data): no age limit
+        if k not in ('MRP','WSA') and age is not None and age>lim:   # Settings workbook (master data) + the WSA file (frozen, user 3-Dec-2026: no longer updated): no age limit
             add('WARNING',f,None,f'saved {d_:%d-%b-%Y} = {age} days old (limit {lim} days, {lim_src}) - is this the latest file?')
-        ok.append(f"  {k:<5}{os.path.basename(f)}  (saved {d_:%d-%b-%Y}, {age} day(s) old)" if d_ is not None else f'  {k:<5}{os.path.basename(f)}')
+        ok.append(f"  {k:<5}{os.path.basename(f)}  (saved {d_:%d-%b-%Y}, {age} day(s) old"+(', frozen - no age check' if k=='WSA' else '')+")" if d_ is not None else f'  {k:<5}{os.path.basename(f)}')
     for sp in INPUT_SPEC:
         wb=books.get(sp['file'])
         if wb is None: continue

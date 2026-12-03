@@ -177,18 +177,18 @@ def build_checks(DS, BW, mis_path, mrp_path=None, LIMIT_DAYS=30):
         add('Master data','PPC In_Transit code not on Daily Dashboard','High' if c.lower().startswith('no material') else 'Medium',c,c,'',None,'Pending qty',q,
             'Quantity cannot be counted in Daily Stock' + (" - MIS lookup failed (RM code missing)" if c.lower().startswith('no material') else ''),
             'Fix the RM code in MIS' if c.lower().startswith('no material') else 'Add the code to the dashboard, or map it to the right material')
-    # ---------- OPEN PO ----------
-    mis_po={}
-    for m in M:
-        if m['po']: mis_po.setdefault(str(m['po']).strip().removesuffix('.0'),set()).add(m['fam'])
-    for d in BW.get('deliv',[]):
-        if d['stage']!='Open PO' or not d['first']: continue
-        po=str(d['po'] or '').strip().removesuffix('.0')
-        if pd.Timestamp(d['date']).normalize()<today:
-            add('Open PO','Open PO past its plant date','High',d['name'],n2c.get(d['name'],''),'',None,'Qty',d['qty'],f"Plant date {pd.Timestamp(d['date']):%d-%b}, still no vessel; PO {po or '-'}",'Get a new date from the supplier')
-        elif po and po in mis_po and fam(d['name']) in mis_po[po]:
-            add('Open PO','WSA Open PO already shipping in MIS?','Low',d['name'],n2c.get(d['name'],''),'',None,'Qty',d['qty'],
-                f"PO {po} has shipments in PPC In_Transit; this WSA line (plant date {pd.Timestamp(d['date']):%d-%b}) has no vessel yet",'Check whether this line is already booked (avoid double counting)')
+    # ---------- OPEN PO (PPC PR_PO, user 3-Dec-2026: the WSA file is frozen; `build_etd_late` = the ETD alert rows) ----------
+    for r_ in ETD_LATE:
+        if r_['plant']<today:
+            add('Open PO','Open PO past its delivery date','High',r_['label'],r_['codes'][0],'',None,'Qty',r_['qty'],
+                f"PR_PO delivery date {r_['plant']:%d-%b}, not received and not on MIS In Transit; PO {r_['po'] or '-'} {r_['shipper'] or ''}".strip(),'Get a new date from the supplier / update the PO delivery date in SAP')
+    nod_={}
+    for c_,n_,q_,u_,po_,sp_ in ETD_NODATE:                  # one row per material (PPC 'PO' sheet has no delivery date column; no PR line on that PO)
+        t_=nod_.setdefault(c_,[n_,0.0,[]]); t_[1]+=q_
+        if po_ and po_ not in t_[2]: t_[2].append(po_)
+    for c_,(n_,q_,pos_) in nod_.items():
+        add('Open PO','Open PO with no delivery date','Low',n_,c_,'',None,'Qty',q_,
+            f"PO {', '.join(pos_[:6])+(f' +{len(pos_)-6} more' if len(pos_)>6 else '') or '-'}: no delivery date (PPC PO sheet has none, no PR line on the PO) - left out of the Open PO row, cover 3 and the ETD alert",'Add the delivery date to the SAP PO export (or the PR line)')
     return I
 
 # ===================== MIS layout: columns read by POSITION (checked every run, shown on Check) =====================

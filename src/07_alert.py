@@ -874,11 +874,37 @@ def write_alert_formulas(wb, rows, d0):
     try: wb.calculation.fullCalcOnLoad=True                      # Excel calculates every formula when the file opens
     except Exception as _e_: _swallow(4540,_e_); pass
     return fx
-ETD_LATE=[]        # WSA delivery rows not on PPC In_Transit, ETD passed or to come (built with the Inbound file; Inbound + 1_MRP + daily email)
+ETD_LATE=[]        # open PO lines not shipped yet (PPC PR_PO, `build_etd_late`), ETD passed or to come (Inbound + 1_MRP + daily email + 5_Web + Check)
 ETD_SHEET='ETD alert'
-ETD_SOON=7         # 'Ships within 7 days': ETD this close and still not on PPC In_Transit
+ETD_SOON=7         # 'Ships within 7 days': ETD this close and still not on MIS In Transit
+ETD_NODATE=[]      # open PO lines (PPC PR_PO) with no delivery date: (code, name, qty, uom, PO, supplier) - Check rows, in no ETD / cover
+def build_etd_late(DS):
+    """ETD alert rows from PPC PR_PO (user 3-Dec-2026: the WSA file is frozen): every open PO line not shipped yet (`prpo_open_po`: net of SAP GR
+       and MIS In Transit) of a material in the MRP. PR_PO 'Delivery Date' = plant arrival date; ETD = delivery date - the material's transit lead
+       time (`LT_BY_CODE`, the same lead time as every day threshold); ETD passed = base date + lead time if it ships today. Dead supplier = shown, not counted."""
+    ETD_LATE.clear(); ETD_NODATE.clear(); base_=pd.Timestamp(base_d0()).normalize(); seen=set()
+    for b in DS['blocks']:
+        m_=str(b['mat']).strip()
+        if m_ in seen: continue
+        seen.add(m_); nm_=(b.get('desc') if b.get('count_stock') else b.get('common')) or b.get('desc') or m_; u_=bom_unit(m_) or b.get('uom') or ''
+        tr_=int(LT_BY_CODE.get(m_.upper()) or lt_of(b) or 0)
+        for z in prpo_open_po([m_]):
+            if z['date'] is None: ETD_NODATE.append((m_,nm_,z['qty'],u_,z['po'],z['sup'])); continue
+            pd_=pd.Timestamp(z['date']).normalize(); etd_=pd_-pd.Timedelta(days=tr_); passed=etd_<base_
+            eta_=(base_+pd.Timedelta(days=tr_)) if passed else pd_
+            ETD_LATE.append(dict(sheet='',label=nm_,codes=[m_],uom=u_,po=z['po'] or '-',shipper=z['sup'] or '',qty=z['qty'],etd=etd_,late=(base_-etd_).days,passed=passed,
+                                 plant=pd_,transit=tr_,eta_now=eta_,delay=(eta_-pd_).days,dead=z['dead'],base=base_,
+                                 status=('ETD passed, not on MIS In Transit' if passed else 'Not shipped yet')+(' · supplier no customer may use - not counted' if z['dead'] else '')))
+    np_=sum(1 for r_ in ETD_LATE if r_['passed']); old_=max((r_['late'] for r_ in ETD_LATE if r_['passed']),default=None)
+    print(f"ETD alert (PPC PR_PO open PO lines not shipped yet): {len(ETD_LATE)} line(s) - ETD passed {np_}"+(f" (oldest {old_} days ago)" if old_ is not None else '')
+          +f", ETD to come {len(ETD_LATE)-np_} ({sum(1 for r_ in ETD_LATE if not r_['passed'] and -r_['late']<=ETD_SOON)} within {ETD_SOON} days); no delivery date: {len(ETD_NODATE)} line(s) (Check)",flush=True)
+    if ETD_NODATE:                                       # row not read (no date) = WARNING (rule 9), one line; detail = Check 'Open PO with no delivery date'
+        m_=sorted({c_ for c_,*_ in ETD_NODATE})
+        print(f"WARNING: {len(ETD_NODATE)} open PO line(s) of PPC PR_PO have no delivery date (PO sheet has none, no PR line on the PO) - left out of the Open PO row, cover 3 and the ETD alert: "
+              +', '.join(m_[:8])+(f' +{len(m_)-8} more' if len(m_)>8 else '')+" (1_MRP Check)",flush=True)
+    return len(ETD_LATE)
 def _etd_arow(r):
-    """The ALERT row of a WSA delivery row's material (333: the row of that WSA sheet); None when not on the ALERT."""
+    """The ALERT row of an open PO line's material (333: the row of that WSA sheet); None when not on the ALERT."""
     mrp_m={str(x_['b']['mat']).strip() for x_ in (AL_ORDER_ or []) if not x_.get('sup_row')}
     for c_ in ([c_ for c_ in r['codes'] if c_ in mrp_m] or list(r['codes'])):
         al=[a_ for a_ in ALERT_ROWS if a_['code']==c_]
@@ -904,11 +930,10 @@ def _etd_flag(r, first):
     if r['passed']: return 1
     return 2 if -r['late']<=ETD_SOON else 3
 def write_etd_late_sheet(wb, rows, where):
-    """Sheet 'ETD alert' (Inbound and 1_MRP, the same rows): your WSA delivery rows (not cancelled) with an ETD whose BL# is not on
-       PPC In_Transit, ETD passed AND to come. Alert: ARRIVES AFTER STOCK-OUT (expected arrival after the material's first stock-zero
-       day), ETD PASSED, SHIPS WITHIN ETD_SOON DAYS, ON PLAN. ETD vs today: 'Late N d' / 'In N d'. Expected arrival = WSA plant date; ETD
-       passed = base date + planned transit (WSA plant date - ETD) if it ships today; delay = that - WSA plant date. With the material's
-       ALERT class and first stock-zero day. Not in any projection (the outputs use PPC In_Transit) - information to chase."""
+    """Sheet 'ETD alert' (Inbound and 1_MRP, the same rows): open PO lines not shipped yet (PPC PR_PO, `build_etd_late`), ETD passed AND to come.
+       Alert: ARRIVES AFTER STOCK-OUT (expected arrival after the material's first stock-zero day), ETD PASSED, SHIPS WITHIN ETD_SOON DAYS, ON PLAN.
+       ETD = PR_PO delivery date - transit lead time; ETD passed = base date + lead time if it ships today; delay = that - delivery date.
+       With the material's ALERT class and first stock-zero day. Information to chase (the open PO is in cover 3 only: '+ Open PO')."""
     from openpyxl.styles import Border, Side
     for n_ in (ETD_SHEET,'ETD late'):
         if n_ in wb.sheetnames: del wb[n_]
@@ -920,15 +945,15 @@ def write_etd_late_sheet(wb, rows, where):
     info=[t_+(_etd_flag(t_[0],t_[4]),) for t_ in info]
     info.sort(key=lambda t_:(t_[6],-t_[0]['late'] if t_[0]['passed'] else 0,t_[0]['etd'],t_[0]['label']))
     cnt=Counter(t_[6] for t_ in info)
-    ws['A1']='ETD alert - WSA deliveries not in transit yet'; ws['A1'].font=F(size=20,bold=True,color='1F3864')
-    ws['A2']=(f"Your WSA delivery rows (not cancelled) with an ETD whose BL# is not on PPC In_Transit (base date {base_:%d-%b-%Y}). " if base_ is not None else "Your WSA delivery rows (not cancelled) with an ETD whose BL# is not on PPC In_Transit. ")+\
+    ws['A1']='ETD alert - open POs not shipped yet (PPC PR_PO)'; ws['A1'].font=F(size=20,bold=True,color='1F3864')
+    ws['A2']=(f"Open PO lines of PPC PR_PO (SAP) not received and not on MIS In Transit (base date {base_:%d-%b-%Y}). " if base_ is not None else "Open PO lines of PPC PR_PO (SAP) not received and not on MIS In Transit. ")+\
              (f"Alert: ARRIVES AFTER STOCK-OUT = expected arrival after the material's first stock-zero day; ETD PASSED; SHIPS WITHIN {ETD_SOON} DAYS; ON PLAN. "
-              "Expected arrival = your WSA plant date; ETD passed = base date + planned transit (plant date - ETD) if it ships today. "
-              "Not in the projections (they use PPC In_Transit). "+where)
+              "Delivery date = PR_PO 'Delivery Date' (plant arrival); ETD = delivery date - transit lead time; ETD passed = base date + lead time if it ships today. "
+              "Open PO is in 'Inv. Days (stock + in transit + Open PO)' only. "+where)
     ws['A2'].font=F(size=9,color='5D6D7E')
     ws['A3']='   '.join(f"{lab_}: {cnt.get(k_,0)}" for k_,(lab_,_,_) in enumerate(ETD_FLAGS)); ws['A3'].font=F(size=10,bold=True,color='1F2D3D')
-    H=['Sr.','Alert','ETD vs today','Status','Planning sheet','Code','Item name','ALERT','First stock-zero day','PO','Shipper','Quantity','UOM','ETD',
-       'WSA plant date','Planned transit (days)','Expected arrival','Delay vs WSA plant date (days)','BL#','Remarks (as written)']
+    H=['Sr.','Alert','ETD vs today','Status','Supplier','Code','Item name','ALERT','First stock-zero day','PO','Quantity','UOM','ETD (delivery date - lead time)',
+       'Delivery date (PR_PO)','Transit lead time (days)','Expected arrival','Delay vs delivery date (days)']
     for j_,h_ in enumerate(H,1):
         c=ws.cell(4,j_,h_); c.font=F(size=10,bold=True,color='1F2D3D'); c.fill=PatternFill('solid',fgColor='F4F6F8')
         c.alignment=Alignment(horizontal='center',vertical='center',wrap_text=True); c.border=Border(bottom=Side(style='medium',color='8A949E'))
@@ -937,23 +962,23 @@ def write_etd_late_sheet(wb, rows, where):
     for i_,(r,code,name,cls,first,uom_,fl) in enumerate(info):
         rr=5+i_
         when=(f"Late {r['late']} d" if r['passed'] else ('Today' if r['late']==0 else f"In {-r['late']} d"))
-        v=[i_+1,ETD_FLAGS[fl][0],when,r['status'],r['sheet'],code,name,(ALERT_SHORT[cls] if cls is not None and cls<len(ALERT_SHORT) else '-'),
-           (first.to_pydatetime() if first is not None else 'none'),r['po'] or '-',r['shipper'] or '-',r['qty'],uom_ or '',r['etd'].to_pydatetime(),
-           r['plant'].to_pydatetime(),r['transit'],r['eta_now'].to_pydatetime(),r['delay'],r['bl'] or '-',r['remarks'] or None]
+        v=[i_+1,ETD_FLAGS[fl][0],when,r['status'],r['shipper'] or '-',code,name,(ALERT_SHORT[cls] if cls is not None and cls<len(ALERT_SHORT) else '-'),
+           (first.to_pydatetime() if first is not None else 'none'),r['po'] or '-',r['qty'],uom_ or '',r['etd'].to_pydatetime(),
+           r['plant'].to_pydatetime(),r['transit'],r['eta_now'].to_pydatetime(),r['delay']]
         for j_,x_ in enumerate(v,1):
-            c=ws.cell(rr,j_,x_); c.font=F(size=10); c.border=BD; c.alignment=Alignment(vertical='center',horizontal=('left' if j_ in (4,5,7,11,19,20) else 'center'))
+            c=ws.cell(rr,j_,x_); c.font=F(size=10); c.border=BD; c.alignment=Alignment(vertical='center',horizontal=('left' if j_ in (4,5,7) else 'center'))
             if hasattr(x_,'year'): c.number_format='dd-mmm-yy'
-            if j_==12: c.number_format='#,##0'
+            if j_==11: c.number_format='#,##0'
         c=ws.cell(rr,2); c.fill=PatternFill('solid',fgColor=ETD_FLAGS[fl][1]); c.font=F(size=9,bold=True,color=ETD_FLAGS[fl][2])
         if r['passed']: ws.cell(rr,3).font=F(size=11,bold=True,color=('C0392B' if r['late']>=14 else 'B9770E'))
         if cls is not None:
             bg,fg=CH.get(cls,('8A949E','FFFFFF')); c=ws.cell(rr,8); c.fill=PatternFill('solid',fgColor=bg); c.font=F(size=9,bold=True,color=fg)
-        if fl==0: ws.cell(rr,17).font=F(size=10,bold=True,color='C0392B')     # arrives after the stock-out
-        if r['status'].startswith('BL#'): ws.cell(rr,4).font=F(size=10,color='9A7D0A')
+        if fl==0: ws.cell(rr,16).font=F(size=10,bold=True,color='C0392B')     # arrives after the stock-out
+        if r.get('dead'): ws.cell(rr,4).font=F(size=10,color='9A7D0A')
         ws.row_dimensions[rr].height=18
-    if not rows: ws.cell(5,1,'Every WSA delivery row with an ETD is on PPC In_Transit (or cancelled).').font=F(size=10)
-    for j_,w_ in enumerate([5,24,11,30,30,15,26,14,12,13,24,11,6,10,11,9,11,11,18,30],1): ws.column_dimensions[L(j_)].width=w_
-    ws.freeze_panes='D5'; ws.auto_filter.ref=f"A4:T{4+max(1,len(rows))}"
+    if not rows: ws.cell(5,1,'No open PO line waiting to ship (PPC PR_PO).').font=F(size=10)
+    for j_,w_ in enumerate([5,24,11,30,30,15,26,14,12,13,11,6,12,12,10,11,11],1): ws.column_dimensions[L(j_)].width=w_
+    ws.freeze_panes='D5'; ws.auto_filter.ref=f"A4:Q{4+max(1,len(rows))}"
     return len(rows)
 def add_alert_inbound(path, rows, d0):
     """Inbound file: the ETD alert sheet. NO ALERT sheets in the Inbound file (user 21-Nov-2026: "Daily inbound, delete all sheet alert"); the ALERT is on 1_MRP."""

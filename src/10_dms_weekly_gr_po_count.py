@@ -873,7 +873,8 @@ def read_pr_po(mis_path, alias, fac):
          PO part = 'Quantity ordered' minus what SAP already received on that PO + material (PPC GR sheet, oldest delivery date first)
                    minus what PPC In_Transit still shows pending on that PO + material (that one is under 'Arrival at plant');
          PR part = 'Quantity requested' - 'Quantity ordered' (no PO yet), same 'Delivery Date'.
-       Quantities in the MRP unit (alternate-code factor like the GR sheet). Information only - in no calculation."""
+       Quantities in the MRP unit (alternate-code factor like the GR sheet). PO lines = the ONLY Open PO source (user 3-Dec-2026, `prpo_open_po`):
+       MRP Daily 'Open PO' row, cover 3 ('+ Open PO'), ETD alert, Check, 5_Web; PR lines = information only."""
     PRPO_LINES.clear()
     if not PPC_SRC[0]: return False
     nh=lambda v: re.sub(r'[^a-z]','',str(v or '').lower())
@@ -884,11 +885,11 @@ def read_pr_po(mis_path, alias, fac):
         npo_=next((n for n in w.sheetnames if nh(n)=='po'),None)      # PPC of 25-Nov-2026: separate 'PO' sheet (open PO lines, no delivery date) + 'PR' sheet (Delivery Date + Purchase order)
         porows=list(w[npo_].iter_rows(values_only=True)) if npo_ and n_!=npo_ else []
         g_=next((n for n in w.sheetnames if n.strip().lower()=='gr'),None); grr=list(w[g_].iter_rows(values_only=True)) if g_ else []
-    except Exception as _e_: _swallow(0,_e_); return False
+    except Exception as _e_: stop_run('reading the open PO lines (PPC PR_PO = Open PO, ETD alert)',_e_,file=PPC_SRC[0],sheet='PR_PO')   # found, not readable = stop (rule 8)
     if not rows: return False
     hl=[nh(x) for x in rows[0]]
     need=('material','quantityrequested','quantityordered','purchaseorder','deliverydate')
-    if not set(need)<=set(hl): print(f"NOTE: PPC sheet '{n_}' has no column(s) {', '.join(k for k in need if k not in hl)} - ETA columns left out",flush=True); return False
+    if not set(need)<=set(hl): stop_run('reading the open PO lines (PPC PR_PO = Open PO, ETD alert)',ValueError(f"no column(s) {', '.join(k for k in need if k not in hl)}"),file=PPC_SRC[0],sheet=n_)
     ix=lambda k: hl.index(k) if k in hl else None
     iM,iR,iO,iP,iD,iX,iS=ix('material'),ix('quantityrequested'),ix('quantityordered'),ix('purchaseorder'),ix('deliverydate'),ix('deletionindicator'),ix('nameofsupplier')
     iI=ix('purchaseorderitem')
@@ -965,7 +966,7 @@ def read_pr_po(mis_path, alias, fac):
             k_=(ki_[0],raw); pool=it_.get((ki_[0],c),0.0)-used.get(('i',k_),0.0)
             take=min(max(pool/f_ if f_ else 0.0,0.0),left); used[('i',k_)]=used.get(('i',k_),0.0)+take*f_; left-=take
             if left>1e-9: PRPO_LINES.setdefault(c,[]).append(dict(date=po_date.get(ki_[0]),qty=left*f_,kind='PO',po=ki_[0],sup=''))   # no PR line for this item: date of the PO's other items (latest), else no date
-    print(f"PR_PO (open PR / PO lines, information only, in no calculation) read from {os.path.basename(PPC_SRC[0])} sheet '{n_}': {len(rows)-1} lines -> {n} open lines, {len(PRPO_LINES)} materials",flush=True)
+    print(f"PR_PO (open PO lines = Open PO row / cover 3 / ETD alert; PR lines information only) read from {os.path.basename(PPC_SRC[0])} sheet '{n_}': {len(rows)-1} lines -> {n} open lines, {len(PRPO_LINES)} materials",flush=True)
     return True
 def _eta_cols_days(w, hr, rows_, code_col):
     """'ETA - PO' / 'ETA - PR' columns of the BOM Weekly: quantity -> quantity AND days of cover of that quantity (`eta_days`, user 25-Nov-2026 / 29-Nov-2026)."""
@@ -1006,6 +1007,45 @@ def pr_po_text(codes, sheet=None, own=False, kind=None, dated_only=False, sup=No
     if len(fut)>ATA_SHOW: rest=fut[ATA_SHOW:]; ln.append(f"+{len(rest)} more: {sum(q for _,q in rest):,.0f} ({rest[0][0][0]:%d-%b}"+('' if rest[0][0][0]==rest[-1][0][0] else f" → {rest[-1][0][0]:%d-%b}")+')')
     if undated>1e-9: ln.append(f"No date: {undated:,.0f}")
     return '  |  '.join(ln)
+def prpo_open_po(codes, sup=None):
+    """Open PO lines NOT SHIPPED YET of a row's codes = PPC sheet PR_PO (SAP), kind 'PO' (`read_pr_po`: net of SAP GR and of MIS In Transit);
+       ONE source for every 'Open PO' (user 3-Dec-2026: the WSA file is frozen - open POs come from PR_PO, not from the WSA delivery rows).
+       PR_PO 'Delivery Date' = plant arrival date. dead = a supplier no customer of the material may use (`vp_dead`: show it, don't count it)."""
+    out=[]; seen=set()
+    for c_ in _gr_ref_codes(codes):
+        if c_ in seen: continue
+        seen.add(c_); _,_,is_dead=vp_dead(c_)
+        for z in PRPO_LINES.get(c_,[]):
+            if z['kind']!='PO' or (sup and not _vend_hit(sup,z['sup'])): continue
+            out.append(dict(z,code=c_,dead=bool(is_dead and z['sup'] and is_dead(z['sup']))))
+    return out
+def prpo_by_day(codes, d0, nd, drop_dead=False):
+    """Open PO quantity per day from d0 (`prpo_open_po`, on its delivery date; a passed date = day 0, like an overdue line) - the
+       'Open PO' row of MRP Daily and cover 3 ('Inv. Days (stock + in transit + Open PO)'). No delivery date = left out (Check row)."""
+    v=[0.0]*nd; d0=pd.Timestamp(d0).normalize()
+    for z in prpo_open_po(codes):
+        if z['date'] is None or (drop_dead and z['dead']): continue
+        k=max(0,(pd.Timestamp(z['date']).normalize()-d0).days)
+        if k<nd: v[k]+=z['qty']
+    return v
+def attach_prpo(DS):
+    """Open PO by day (PPC PR_PO, `prpo_by_day`) on every block (RM and CS / PM) + on its supplier rows (glass / mapped materials).
+       Dead-supplier lines are taken off the material row in build_new_mrp once the vendor pools are known. Returns the number of materials with an open PO."""
+    d0=DS['dates'][0]; nd=len(DS['dates']); n=0
+    for b in DS['blocks']:
+        b['openpo']=prpo_by_day([b['mat']],d0,nd); n+=any(b['openpo'])
+        if b.get('sup') is None: continue
+        for sp in b['sup']: sp['openpo']=[0.0]*nd
+        for z in prpo_open_po([b['mat']]):
+            if z['date'] is None: continue
+            k=max(0,(pd.Timestamp(z['date']).normalize()-pd.Timestamp(d0).normalize()).days)
+            if k>=nd: continue
+            nm_=z['sup'] or 'Unassigned'
+            r_=next((sp for sp in b['sup'] if _vend_hit(sp['name'],nm_)),None)
+            if r_ is None: r_=dict(name=nm_,stock=0.0,transit=[0.0]*nd,openpo=[0.0]*nd); b['sup'].append(r_)
+            r_['openpo'][k]+=z['qty']
+        b['sup'].sort(key=lambda x:(x['name']=='Unassigned',-(x['stock']+sum(x['transit'])+sum(x['openpo']))))   # the same order rule as attach_wsa / apply_count_by_supplier
+    return n
 def read_ppc_gr(mis_path, alias, fac, po_sup=None):
     """PPC sheet 'GR' (SAP material documents) -> GR_REF + GR_SAP: quantity on 'Posting Date' in YOUR BOM unit (`to_bom`: 'Unit of Entry',
        supplier = MIS In Transit supplier of the PO, else the SAP batch), columns + sign by `gr_cols` (old + new layout).
