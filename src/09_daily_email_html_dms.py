@@ -1,4 +1,4 @@
-PER_HEAD='Stock zero from → to (⚠ = starts inside the transit lead time)'
+PER_HEAD='Stock zero (⚠ = inside lead time)'
 EMAIL_CUST_FILLER={'llc','inc','corp','co','ltd','solar','farm','energy','g12r','clenera','cleanera','sabanci','subanci'}   # words dropped from a customer name in the email (short name)
 def write_daily_email(rows, d0, out_dir, attach=None):
     """Daily email to top management, written from the ALERT rows (the same rows as the ALERT of 1_MRP / Inbound /
@@ -14,10 +14,10 @@ def write_daily_email(rows, d0, out_dir, attach=None):
     if not rows: return None
     E=lambda v: _h.escape(str(v))
     D=lambda d_: f"{pd.Timestamp(d_):%d-%b}"
-    def cover(v):
+    def cover(v):                                            # user 3-Dec-2026 'cover column too long': '27 d' (was '27 days')
         if v is None: return '-'
-        if v<0.05: return '0 days'
-        return (f"{v:.1f} days" if v<1 else (f"{v:,.0f} day" if round(v)==1 else f"{v:,.0f} days"))
+        if v<0.05: return '0 d'
+        return f"{v:.1f} d" if v<1 else f"{v:,.0f} d"
     def dn(code,name):                                       # user, 19-Nov-2026: the email shows the Component Description from the PPC BOM instead of the material name (no BOM description = the name)
         return BOM_DESC.get(str(code or '').strip().upper()) or str(name)
     def mat(r): return dn(r.get('code'),r['name'])+(f" ({str(r['where']).replace('Glass G12R Topcon ','')})" if r.get('where') else '')
