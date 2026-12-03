@@ -91,6 +91,24 @@ def vp_subs(r):
                         first=(d0+pd.Timedelta(days=wins[0][0]) if (wins and not nc and d0 is not None) else None),ata=ata,
                         nxl='next: '+(' | '.join(x_.strip() for x_ in str(ata).split('\n') if x_.strip()) if ata else 'none')))
     return out
+def subst_subs(r):
+    """Settings SUBSTITUTES sub-rows of 4_Status (user 3-Dec-2026 'for case like epe420, i want sub row to know the situation of epe480 the substituted materials'): under a main
+       material (EPE 420) one sub-row per substitute (EPE 480) with the substitute's OWN ALERT numbers (its stock, in transit, Usage/Day, cover, stock-zero, arrivals = `ata_show`
+       of ITS row; the substitute stays a separate material, `sub_cover` text unchanged). Same dict shape as `vp_subs` so every 4_Status column fills the same way; 'sub' = the
+       substitute's code. Customer + Line = the main material's (the customers this substitute can cover). Presentation only, no number is calculated here."""
+    m=str(r.get('code') or '').strip(); d0=ALERT_D0[0]; out=[]
+    if r.get('where') or d0 is None: return out
+    for c,f,fr,to in SUBG.get(m,[]):
+        rs=next((a for a in ALERT_ROWS if str(a.get('code') or '').strip()==c and not a.get('where') and not a.get('sup_row')),None)
+        if rs is None: continue
+        nm=str(rs['name']).split('\n')[0].strip()
+        nx_=next_arrival_text(rs,d0).replace('next:',f'next ({nm} own):',1)
+        out.append(dict(ev=rs,up=rs.get('up'),ub=(usage_by_customer(rs) if rs.get('up') else None),need=rs.get('need') or None,uom=str(rs.get('uom') or ''),lt=rs.get('lt'),
+                        sap=rs.get('sap'),cnt=rs.get('cnt'),nxd=(rs['nx'][0] if rs.get('nx') else None),ovd=(rs.get('ovd') or 0) if isinstance(rs.get('ovd'),(int,float)) else 0,
+                        sup=f'Substitute {nm} {c}',custs=f"its OWN stock, plan and arrivals (covers {m} when {m} runs out)",nc=False,sub=c,
+                        cl=plan_cust_lines(r.get('plan_l')),st=float(stock_show(rs) or 0.0),it=float(rs.get('it') or 0.0),per=rs.get('per') or '',first=rs.get('first'),
+                        ata=ata_show(rs.get('ata'),[c],rs.get('need'),rs.get('uom') or ''),nxl=nx_))
+    return out
 def sup_ata(x, ships, d0):
     """'Arrival at plant (Final AtA)' of an Action List row (material or supplier row) - ONE rule for the Action List and the supplier sub-rows.
        A supplier no customer with demand may use (312 FLAT): its arrivals are NOT days of cover (show it, don't count it, user 28-Nov-2026)

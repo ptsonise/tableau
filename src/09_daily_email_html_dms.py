@@ -708,7 +708,7 @@ def sub_rows_of(w, hr, jc, jn):
         code=par.split()[0].upper() if par else par
         if code not in ar_: ar_[code]=[a_ for a_ in ALERT_ROWS if str(a_.get('code') or '').strip().upper()==code and not a_.get('where')]
         for a_ in ar_[code]:
-            sb=next((x_ for x_ in vp_subs(a_) if ' '.join(vp_sub_name(x_).split())==' '.join(nm.split())),None)
+            sb=next((x_ for x_ in vp_subs(a_)+subst_subs(a_) if ' '.join(vp_sub_name(x_).split())==' '.join(nm.split())),None)
             if sb is not None: out[r_]=(par,a_,sb); break
     return out
 def _ms_cust_line_cols(w, hr=2):
@@ -740,10 +740,11 @@ def _ms_sub_codes(w, hr=2):
     hd={str(w.cell(hr,j).value or '').strip():j for j in range(1,w.max_column+1)}
     jn,jc=hd.get('Item name'),hd.get('Item code')
     if not jn or not jc: return 0
-    par=None; n=0
+    par=None; n=0; sub=sub_rows_of(w,hr,jc,jn)                    # a substitute sub-row shows the SUBSTITUTE's code (EPE 480), a supplier sub-row its material's
     for r_ in range(hr+1,w.max_row+1):
         if str(w.cell(r_,jn).value or '').lstrip().startswith('\u21b3'):
-            if par and not w.cell(r_,jc).value: w.cell(r_,jc).value=par; n+=1
+            c_=(sub[r_][2].get('sub') if r_ in sub else None) or par
+            if c_ and not w.cell(r_,jc).value: w.cell(r_,jc).value=c_; n+=1
         elif w.cell(r_,jc).value: par=w.cell(r_,jc).value
     return n
 def _ms_count_date(w, hr=2):
@@ -763,7 +764,7 @@ def _ms_count_date(w, hr=2):
             if d_ is not None: w.cell(r_,j).number_format='dd-mmm-yy'
     jn=hd.get('Item name') or 3
     for r_,(par,a_,sb) in sub_rows_of(w,hr,jc,jn).items():          # supplier sub-row: the count date of its material when this supplier was counted
-        q_=w.cell(r_,jp).value; d_=count_date(par) if isinstance(q_,(int,float)) and not isinstance(q_,bool) else None
+        q_=w.cell(r_,jp).value; d_=count_date(sb.get('sub') or par) if isinstance(q_,(int,float)) and not isinstance(q_,bool) else None
         w.cell(r_,j).value=d_.to_pydatetime() if d_ is not None else '-'
         if d_ is not None: w.cell(r_,j).number_format='dd-mmm-yy'
     for m_ in list(w.merged_cells.ranges):                         # the band over 'Physical count' covers the new column too
@@ -815,7 +816,7 @@ def _ms_eta_cols(w, hr=2):
     for r_,(par,a_,sb) in sub_rows_of(w,hr,jc,hd.get('Item name') or 3).items():       # supplier sub-row: its OWN open PO / PR lines (supplier name) as quantity AND its days of cover
         for kd_,h_ in (('PO',PO_HEAD),('PR',PR_HEAD)):
             c_=w.cell(r_,hd[h_]); c_._style=_cp(w.cell(r_,hd[h_]-1)._style); c_.number_format='General'
-            t_=pr_po_text([k_ for k_ in re.split(r'\s*(?:/|,|\+|\n)\s*',par.upper()) if k_],kind=kd_,sup=sb['sup'])
+            t_=pr_po_text([sb['sub']],kind=kd_) if sb.get('sub') else pr_po_text([k_ for k_ in re.split(r'\s*(?:/|,|\+|\n)\s*',par.upper()) if k_],kind=kd_,sup=sb['sup'])      # a substitute sub-row: ITS code's PO / PR lines
             c_.value=eta_days(t_,sb['need'],sb['uom']) if t_ not in ('-',None,'') else '-'
     return len(rows_)
 UP_HEADS=('Usage/Day window (transit lead time)','Production days in window (plan > 0)','Module plan in window (modules)','Module plan per day (modules ÷ production days)',

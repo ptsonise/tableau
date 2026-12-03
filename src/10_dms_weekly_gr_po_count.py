@@ -314,7 +314,7 @@ def _dms_two_rows(w, ck, d0, hr=2):
         ar=next((x for x in cand if id(x) not in used and norm(x.get('per'))==pt and (not isinstance(days[r_],(int,float)) or x.get('days') is None or abs(float(x['days'])-days[r_])<0.06)),None) \
            or next((x for x in cand if id(x) not in used),None) or (cand[0] if cand else None)
         if ar is not None: used.add(id(ar))
-        AR_[r_]=ar; SUB_[r_]=vp_subs(ar) if ar is not None else []    # Settings ALLOWED VENDORS: one sub-row per supplier under the detail row (user 28-Nov-2026)
+        AR_[r_]=ar; SUB_[r_]=(vp_subs(ar)+subst_subs(ar)) if ar is not None else []    # Settings ALLOWED VENDORS: one sub-row per supplier under the detail row (user 28-Nov-2026)
     cum=[0]
     for r_ in mat: cum.append(cum[-1]+1+len(SUB_[r_]))
     f=lambda r_: r_+cum[bisect.bisect_left(mat,r_)]                  # a material row keeps its place, its detail row + supplier sub-rows follow; rows below move down

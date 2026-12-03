@@ -633,7 +633,7 @@ def add_stock_mgmt_dashboard(path, AL_ORDER, mlog, ships, d0, mis_path):
         if x['k'] is not None: ws.cell(r,16).font=F(size=10,bold=True,color='C0392B')
         if isinstance(vals[14],(int,float)): ws.cell(r,15).font=F(size=10,bold=True,color='B9770E')
         ws.row_dimensions[r].height=19; r+=1
-        for s in (vp_subs(x['ar']) if x.get('ar') else []):          # Settings ALLOWED VENDORS: one sub-row per supplier (= ALERT / Action List supplier rows), no code / Sr.
+        for s in ((vp_subs(x['ar'])+subst_subs(x['ar'])) if x.get('ar') else []):          # + the Settings SUBSTITUTES sub-rows (user 3-Dec-2026); Settings ALLOWED VENDORS: one sub-row per supplier (= ALERT / Action List supplier rows), no code / Sr.
             uoms.append(x.get('uom'))
             e_=s.get('ev') or {}; rk_=CLS_.get(e_.get('cls'),'No demand') if (e_ and not s['nc']) else 'No demand'      # own risk class (user 2-Dec-2026: calculation per supplier)
             sv={3:vp_sub_name(s),5:x['cat'],6:round(s['st']),7:(round(s['sap']) if s.get('sap') is not None else '-'),8:(round(s['cnt']) if s.get('cnt') is not None else ('no counting' if (s.get('sap') is not None or s['st']) else '-')),9:round(s['it']),10:(s['nxd'].to_pydatetime() if s.get('nxd') is not None else 'none'),11:(round(s['ovd']) if s.get('ovd') else '-'),
