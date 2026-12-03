@@ -207,8 +207,8 @@ def make_settings_sheet(path, src=None):
         ws.cell(r,3,'Modules per day').border=bd; r+=1
     r+=1
     r=title(r,'TRANSIT LEAD TIME (days, per material)','Every day threshold of a material = its transit lead time (Usage/Day window, ALERT under / below lead time, safety stock, look-ahead). '
-            'Type a number in column F "Your lead time" to set it; blank = history: the lead time log lead_time_history.csv in the output folder (MIS In Transit shipments with a receipt: ETD -> Final AtA; used from 2 shipments on - delete a row there to drop an outlier), else your frozen WSA ETD -> plant history, else the fallback above. Copy this sheet into your MRP.xlsx to keep your numbers.')
-    r=table(r,['Code','Material','Type','History (median ETD -> arrival days; Source column)','Shipments in history','Your lead time (days)','Used this run','Source','History std (days, safety stock)'],
+            'Type a number in column F "Your lead time" to set it; blank = history: the lead time log lead_time_history.csv in the output folder (MIS In Transit shipments with a receipt: ETD -> first SAP GR posting, else MIS GR. Date; counted per consignment = vessel, air = house BL; used from 2 consignments on - delete a row there to drop an outlier), else your frozen WSA ETD -> plant history, else the fallback above. Copy this sheet into your MRP.xlsx to keep your numbers.')
+    r=table(r,['Code','Material','Type','History (median ETD -> arrival days; Source column)','Shipments in history (consignments)','Your lead time (days)','Used this run','Source','History std (days, safety stock)'],
             [list(x) for x in sorted(LT_TABLE,key=lambda x:(x[2]!='Raw material',str(x[1] or ''),str(x[0])))]
             +[[k,'(not in the MRP this run)',None,None,None,v,None,'Your lead time - material not in this run'] for k,v in sorted(LT_OVERRIDE.items()) if k not in {str(x[0]).upper() for x in LT_TABLE}],[5],0)+1
     r=title(r,'SAFETY STOCK - service level % per class (ABC by value x XYZ by demand variation)',

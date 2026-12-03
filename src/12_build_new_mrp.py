@@ -12,7 +12,7 @@ def is_unlimited(b):
 
 
 LT_LOG_FILE='lead_time_history.csv'   # in the output folder; kept between runs (not an output kind: never moved to backup)
-LT_LOG_HDR=['Material','Invoice','PO','Supplier','ETD','Received','Days','Recorded on','Evidence']
+LT_LOG_HDR=['Material','Invoice','PO','Supplier','Shipment','ETD','Received','Days','Recorded on','Evidence']
 LT_LOG=[]          # the whole log after this run (written by `lt_log_save` only when the run's outputs were committed)
 LT_LOG_MIN=2       # consignments a material needs in the log before the log is its lead time history (else the frozen WSA history)
 LT_LOG_NOTE=[False]
@@ -22,8 +22,9 @@ def lt_log_update(d0, alias):
        MIS lines that show a receipt for the first time (`LT_RCV`, `ppc_it_rows`) with the REAL receipt date: first SAP GR posting of the
        invoice + material (`gr_first_date`), else MIS 'GR. Date' when PPC GRN > 0. Days = receipt - ETD. A row once logged never changes (the
        planner may delete a row to drop an outlier). Material = the traced code (`LT_TRACE`), else MIS Final RM Code, through the run's alias.
-       Skipped: no ETD, receipt after the stock date, 0 / negative days. One CONSIGNMENT = material + PO + ETD (invoices split from one
-       vessel count once, first receipt). Returns {code: [days per consignment]}."""
+       Skipped: no ETD, receipt after the stock date, 0 / negative days. One CONSIGNMENT = material + 'Shipment' (vessel / voyage; air = house BL;
+       none = PO + ETD): invoices of one shipment count once, first receipt (checker 3-Dec-2026: RTV air HBL PVG009098 = 4 invoices, own MBL each;
+       FLAT 81118798 / 801 = one vessel MSC AMEERA III, own HBL each). Returns {code: [days per consignment]}."""
     p_=os.path.join(OUTDIR,LT_LOG_FILE); old_=[]
     if os.path.exists(p_):
         import csv
@@ -39,16 +40,17 @@ def lt_log_update(d0, alias):
         k_=(c_,x['inv'],x['po'])
         if k_ in have_: continue
         have_.add(k_); n_new+=1
-        LT_LOG.append({'Material':c_,'Invoice':x['inv'],'PO':x['po'],'Supplier':x['sup'],'ETD':f"{e_:%Y-%m-%d}",'Received':f"{a_:%Y-%m-%d}",
+        LT_LOG.append({'Material':c_,'Invoice':x['inv'],'PO':x['po'],'Supplier':x['sup'],'Shipment':x.get('ship',''),'ETD':f"{e_:%Y-%m-%d}",'Received':f"{a_:%Y-%m-%d}",
                        'Days':str((a_-e_).days),'Recorded on':f"{d0_:%Y-%m-%d}",'Evidence':x['ev']})
     con={}; bad_=0
     for x in LT_LOG:
         try: d_=int(float(x['Days']))
         except (TypeError,ValueError,KeyError): bad_+=1; continue
-        k_=(str(x.get('Material') or '').strip().upper(),str(x.get('PO') or '').strip(),str(x.get('ETD') or '').strip())
+        b_=str(x.get('Shipment') or '').strip()
+        k_=(str(x.get('Material') or '').strip().upper(),'S',b_) if b_ else (str(x.get('Material') or '').strip().upper(),str(x.get('PO') or '').strip(),str(x.get('ETD') or '').strip())
         con[k_]=min(con.get(k_,d_),d_)
     out={}
-    for (c_,po_,e_),d_ in con.items(): out.setdefault(c_,[]).append(d_)
+    for k_,d_ in con.items(): out.setdefault(k_[0],[]).append(d_)
     if not LT_LOG_NOTE[0]:
         LT_LOG_NOTE[0]=True
         if bad_: print(f"WARNING: {bad_} row(s) of {LT_LOG_FILE} have no number in 'Days' - not used",flush=True)
@@ -190,7 +192,7 @@ def build_new_mrp(DS, BW, mis_path, out_path, prev_path=None, TD=None, old_mrp=N
         fb_=LEAD_TIME_CSPM if b_.get('count_stock') else LEAD_TIME_RM
         b_['lt_used']=yo_ or lt_h or fb_; b_['td']=tgt_days(b_['lt_used']); b_['lt_hist']=lt_h; b_['lt_sd']=_sd1[str(b_['mat']).upper()] if str(b_['mat']).upper() in _sd1 else ((lambda s_: s_ if s_>=1 else None)(statistics.pstdev(h_)) if len(h_)>=2 else None); b_['lt_n']=len(h_); b_['lt_your']=yo_; LT_BY_CODE[str(b_['mat']).upper()]=b_['lt_used']
         LT_TABLE.append((b_['mat'],(b_.get('desc') if b_.get('count_stock') else b_.get('common')) or b_.get('desc'),'Packaging / CS' if b_.get('count_stock') else 'Raw material',
-                         lt_h,len(h_) or None,yo_,b_['lt_used'],'Your lead time' if yo_ else (src_h if lt_h else f"Fallback ({'packaging' if b_.get('count_stock') else 'RM'})"),
+                         lt_h,len(h_) or None,yo_,b_['lt_used'],('Your lead time'+(' (history: MIS log)' if lt_h and src_h=='MIS log' else '')) if yo_ else (src_h if lt_h else f"Fallback ({'packaging' if b_.get('count_stock') else 'RM'})"),
                          round(b_['lt_sd'],1) if b_.get('lt_sd') is not None else None))
     if _sdf and ALIGN_MODE[0]:
         try: json.dump({str(b_['mat']).upper():b_.get('lt_sd') for b_ in DS['blocks']},open(_sdf,'w'))

@@ -184,14 +184,16 @@ the other output, say why and ask. Shared logic (one source, check both when cha
   when PPC GRN > 0 (INPUT_SPEC warn column). `ppc_it_rows` checks EVERY raw MIS line before any line is dropped -> `LT_RCV`; `normalize_in_transit`
   keeps the traced code per (invoice, PO, description) in `LT_TRACE`; `lt_log_update` (src/12) reads OUTDIR/lead_time_history.csv (found but
   unreadable = `stop_run`), adds new keys (code + invoice + PO; receipt <= stock date, days > 0; columns Material | Invoice | PO | Supplier | ETD |
-  Received | Days | Recorded on | Evidence) and returns {code: days per CONSIGNMENT} (material + PO + ETD = one consignment, first receipt: two
-  invoices off one vessel count once). Order per material: Settings 'Your lead time' > log median (`LT_LOG_MIN` = 2 consignments, DEFAULT) >
+  Received | Days | Recorded on | Evidence) and returns {code: days per CONSIGNMENT} (material + 'Shipment' = one consignment: vessel / voyage, air = house BL, none = PO + ETD; first receipt:
+  invoices of one shipment count once; round-3 checker: RTV air HBL PVG009098 = 4 invoices with own MBL + ETD 22 / 23-Nov; FLAT 81118798 / 801 = one vessel, own HBL). Order per material: Settings 'Your lead time' > log median (`LT_LOG_MIN` = 2 consignments, DEFAULT) >
   frozen WSA median > fallback; `lt_sd` from the same source (Source column 'MIS log' / 'WSA history'). `lt_log_save` (src/15, after `commit_outputs`
   True and `STAGE['done']`: not the alignment child, not a failed run) writes it (temp + `_mv`; failure = WARNING, temp removed). Settings TRANSIT
-  LEAD TIME columns D / E / I = 'History ...' / 'Shipments in history' / 'History std'. First run (3-Dec-2026 inputs): 10 receipts = 8 consignments
-  (206 68 d, 244 52 d: MIS GR. Date 28-Nov; 356 + 333 FLAT 54 / 58 d = 1 consignment each; 312 + 333 Kibing 68 d; RTV 006 9 / 10 d by air);
-  used lead time unchanged (all have 'Your lead time'); only 333 std 5.5 -> 7 (54 / 68 d) -> its safety stock / reorder point (1_MRP + 2_WSA row 4).
-  RTV history = air shipments (9 d vs WSA 50 d): only the std / history columns; if 'Your lead time' is cleared it becomes 9 d. Second run = 0 new rows.
+  LEAD TIME columns D / E / I = 'History ...' / 'Shipments in history' / 'History std'. First run (3-Dec-2026 inputs): 10 receipts = 7 consignments
+  (206 68 d, 244 52 d: MIS GR. Date 28-Nov; 356 + 333 FLAT one vessel 54 / 58 d -> 54; 312 + 333 Kibing 68 d; RTV 006 air one HBL 9 / 10 d -> 9);
+  only 333 has 2 consignments (54 / 68): std 5.5 -> 7 -> its safety stock / reorder point (1_MRP + 2_WSA row 4); used lead time unchanged ('Your lead
+  time'; Source shows '(history: MIS log)'). Open (round-3 checker): Kibing 68 d includes ~36 d in the LA warehouse; invoice spelling gap
+  'Y26-YZVN-WAAREE.US-1001' (MIS) vs 'Y26-YZVN.US-1001' (SAP GR) = no receipt logged AND (pre-existing) 60,900 SET of 244 counted twice
+  (count roll-forward + in transit). Second run = 0 new rows.
   Dashboard colours `DAY_BINS(lt)`; Shortage Watch has no Status column (user 14-Nov-2026). Dead code is deleted (user:
   "delete all script that you ignore") - do not keep unused functions / constants.
 - **Daily targets and OEM columns = Action List ONLY.** Every other sheet follows the module plan. Action List shows BOTH scenarios

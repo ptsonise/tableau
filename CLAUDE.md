@@ -83,11 +83,11 @@ back through `old_names_copy`. New sheet = add it to the table. 2_WSA keeps the 
 - **Front / back glass = two materials** (own WSA sheets).
 - **Unit = your BOM unit everywhere** (PPC BOM UoM; `to_bom` = ONE conversion where a quantity enters: PPC Count 'Quantity' by supplier,
   EA=NOS=PC, LITER=L; unknown supplier = main + Check; no conversion = 'UNIT ?' on Check, left out). Not in your BOM = SAP unit.
-- **Every day threshold = the material's transit lead time** (Settings TRANSIT LEAD TIME > median of the **lead time log** (2+ shipments) > median frozen WSA > fallback 49 RM / 14 CS-PM).
+- **Every day threshold = the material's transit lead time** (Settings TRANSIT LEAD TIME > median of the **lead time log** (2+ consignments) > median frozen WSA > fallback 49 RM / 14 CS-PM).
   **Lead time log** (user 3-Dec-2026, WSA frozen step 2; MIS In Transit has NO history - received lines leave it, Final AtA of an open line is a forecast):
   `lead_time_history.csv` in the output folder, kept between runs (not an output: never moved to backup; written after a GOOD commit only, `lt_log_save`).
   Each run adds MIS In Transit lines with a receipt for the first time (`LT_RCV`): days = REAL receipt date (first SAP GR posting `gr_first_date`, else MIS 'GR. Date'
-  when PPC GRN > 0; MIS 'Final AtA' is a clamped forecast, never used) - ETD, traced code (`lt_log_update`); one consignment (material + PO + ETD) counts once; a row never changes; the planner may delete a row (outlier). Lead-time std (safety stock) = the same source.
+  when PPC GRN > 0; MIS 'Final AtA' is a clamped forecast, never used) - ETD, traced code (`lt_log_update`); one consignment (material + vessel; air = house BL; else PO + ETD) counts once; a row never changes; the planner may delete a row (outlier). Lead-time std (safety stock) = the same source.
 - **Safety stock / reorder point = `ss_rop`** (user 28-Nov-2026, option A, replaces 'SS = lead time of usage'): service level per ABC x XYZ
   (Settings SAFETY STOCK table), lead-time std from the same history as the lead time (log, else WSA); ONE function for MRP Daily / Weekly rows, ALERT (formulas), Material Status, RM Issues, 2_WSA row 4.
 - **Usage/Day** = average plan per production day over the lead time. Daily targets / OEM columns = Action List only.

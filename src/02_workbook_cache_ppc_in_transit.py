@@ -523,7 +523,7 @@ def ppc_it_rows(mis_rows):
     iDs,iInv=ix('description'),ix('invoice number'); nod_=[]; iFC,iRC=ix('final rm code'),ix('rm code'); gr_used_={}; GR_OFF_PO.clear()
     iPO_,iSu_=ix('po'),ix('supplier name')
     iETD,iEB,iHB,iMB=ix('etd'),ix('eta as per booking'),ix('hblno.','hbl no.','hbl'),ix('mbl'); has_=_ppc_it_has(iETD,iE,iEB,iHB,iMB,iA)
-    LT_RCV.clear(); iGD=ix('gr. date','gr date')
+    LT_RCV.clear(); iGD=ix('gr. date','gr date'); iVs_=ix('vessel / voy','vessel')
     for r in raw[hi+1:]:
         r=list(r)+[None]*max(0,len(hdr)-len(r))
         g_=lambda i_: r[i_] if i_ is not None else None
@@ -532,7 +532,7 @@ def ppc_it_rows(mis_rows):
         if rd_ is not None:
             LT_RCV.append(dict(inv=str(g_(iInv) or '').strip(),po=str(g_(iPO_) or '').strip(),desc=' '.join(str(g_(iDs) or '').split()),
                                code=str(g_(iFC) or g_(iRC) or '').strip().upper(),sup=' '.join(str(g_(iSu_) or '').split()),
-                               etd=_date_cell(g_(iETD)),rcv=pd.Timestamp(rd_).normalize(),ev=ev_))
+                               etd=_date_cell(g_(iETD)),rcv=pd.Timestamp(rd_).normalize(),ev=ev_,ship=('VESSEL '+' '.join(str(g_(iVs_)).upper().split())) if iVs_ is not None and str(g_(iVs_) or '').strip() else (('HBL '+' '.join(sorted(_bl_set(g_(iHB))))) if _bl_set(g_(iHB)) else '')))
         d_=_ppc_it_date(g_(iA2),g_(iA),g_(iE),iA2 is not None,iA is not None)    # = read_ppc_in_transit (WSA column T)
         mi_=_ppc_it_missing(g_(iETD),g_(iE),g_(iEB),g_(iHB),g_(iMB),g_(iA),has_)   # raw cells, before Final AtA is overwritten below
         if iA is not None: r[iA]=d_.to_pydatetime() if d_ is not None else None
