@@ -661,7 +661,7 @@ def build_new_mrp(DS, mis_path, out_path, prev_path=None, TD=None, old_mrp=None)
                 if not q_: continue
                 if row_ is not None: own_[row_][k_]+=q_
                 elif not vs_: free_[k_]+=q_
-            ln_=dict(cu=pl_['cu'],src=pl_['src'],rate=float(pl_['rate']),f=1.0,mods=[float(m_ or 0.0) for m_ in pl_['mods'][:nd]])
+            ln_=dict(cu=pl_['cu'],ln=pl_.get('ln'),src=pl_['src'],rate=float(pl_['rate']),f=1.0,mods=[float(m_ or 0.0) for m_ in pl_['mods'][:nd]])
             if row_ is not None: own_l_[row_].append(ln_)
             elif not vs_: free_l_.append(ln_)
         ucu_=[vends_of(l_.split(':')[0].strip(),b['mat']) for l_ in str(x.get('usage_src') or '').split('\n') if l_.strip() and not l_.strip().startswith('+')]

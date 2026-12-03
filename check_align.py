@@ -46,7 +46,7 @@ def by_code(rows, key):
     out = collections.defaultdict(list)
     for r in rows:
         c = str(r.get(key) or '').strip()
-        if CODE.match(c): out[c].append(r)
+        if CODE.match(c) and not str(r.get('Item name') or '').lstrip().startswith('\u21b3'): out[c].append(r)      # a supplier sub-row shows its material's code (user 3-Dec-2026) - it is not a second material row
     return out
 
 def num(v):

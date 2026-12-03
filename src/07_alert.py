@@ -82,7 +82,7 @@ def vp_subs(r):
             ub=usage_by_customer(dict(up=px['up'],P=px.get('plan_sub') or [],plan_l=pl_,uom=r.get('uom')))
         pb_=px.get('b') or {}; sp_=[float(q_) for k_,q_ in (pb_.get('sup_sap') or {}).items() if _vend_hit(px['sup_row'],k_)]     # SAP stock (MB52) / physical count of THIS supplier (batch Make; count by supplier)
         cp_=[float(q_) for k_,q_ in (pb_.get('sup_cnt') or {}).items() if _vend_hit(px['sup_row'],k_)]
-        out.append(dict(ev=ev,up=px.get('up') if need else None,ub=ub,need=need,uom=str(r.get('uom') or ''),lt=lt_,sap=(sum(sp_) if sp_ else None),cnt=(sum(cp_) if cp_ else None),
+        out.append(dict(ev=ev,up=px.get('up') if need else None,ub=ub,cl=plan_cust_lines(px.get('plan_l_sub') if need else None),need=need,uom=str(r.get('uom') or ''),lt=lt_,sap=(sum(sp_) if sp_ else None),cnt=(sum(cp_) if cp_ else None),
                         nxd=min((s_['raw'] for s_ in own_sh if s_['raw']>=d0),default=None) if d0 is not None else None,
                         ovd=sum(s_['qty'] for s_ in own_sh if d0 is not None and s_['raw']<d0),
                         sup=str(px['sup_row']),custs=('no customer may use this vendor' if nc else str(px.get('custs') or '')),nc=nc,

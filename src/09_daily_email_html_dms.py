@@ -1,5 +1,20 @@
 PER_HEAD='Stock zero (⚠ = inside lead time)'
 EMAIL_CUST_FILLER={'llc','inc','corp','co','ltd','solar','farm','energy','g12r','clenera','cleanera','sabanci','subanci'}   # words dropped from a customer name in the email (short name)
+def cust_short(nm_):
+    """Short customer name (user 3-Dec-2026 'find short name for customer'): drop company filler words ('Pepper Solar Farm LLC' = Pepper, 'Sabanci-Lucky 7 Solar' = Lucky 7,
+       'Clenera Crimson' = Crimson, 'SB Energy G12R' = SB, 'Banita (Encap)' = Banita); nothing left = the full name. Presentation only, no calculation."""
+    w_=[x_ for x_ in re.split(r'[\s\-_/]+',re.sub(r'\([^)]*\)','',str(nm_))) if x_ and x_.lower().strip('.,') not in EMAIL_CUST_FILLER]
+    return ' '.join(w_) or str(nm_)
+def plan_cust_lines(pls):
+    """Customer + Line columns of 4_Status (user 3-Dec-2026 'column customer and line right after item name'): customers (short names) and production lines of the module
+       plan lines (`plan_l` of an ALERT row, `plan_l_sub` of a supplier sub-row = `vp_subs` 'cl') that have module plan demand for the material = the customers of the picker
+       (`cust_filter_cols`). Returns (customers text, lines text); '-' = no plan demand (e.g. a supplier no customer may use). Presentation only, no number is calculated."""
+    m_={}
+    for l_ in pls or []:
+        v_=l_.get('mods'); cu_=str(l_.get('cu') or '')
+        if not (any(v_) if isinstance(v_,(list,tuple)) else bool(v_)) or not cu_ or cu_.startswith('('): continue
+        m_.setdefault(cu_,set()).update([str(l_['ln'])] if l_.get('ln') else [])
+    return (', '.join(dict.fromkeys(sorted(cust_short(c_) for c_ in m_))) or '-'),(', '.join(sorted({x_ for v_ in m_.values() for x_ in v_})) or '-')
 EMAIL_CSS=('body{margin:0;background:#fff;color:#1F2D3D;font:16px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",Helvetica,Arial,sans-serif;-webkit-text-size-adjust:100%}'
   '.m{max-width:980px;margin:0 auto;padding:14px}h1{font-size:18px;line-height:1.3;margin:0 0 12px}h2{font-size:17px;margin:20px 0 4px}'
   'h3{font-size:15px;margin:14px 0 6px;color:#1F3864}p{margin:0 0 8px}ul{margin:0;padding-left:20px}li{margin:0 0 4px}'
@@ -71,11 +86,6 @@ def write_daily_email(rows, d0, out_dir, dms=None):
         # user 3-Dec-2026 'first 2 periods plus +N more' (was 3): the ALERT's own period lines (r['per'], one per line), email shows the first 2
         l_=[x_ for x_ in str(v_ or '-').split('\n') if x_.strip()] or ['-']
         return '\n'.join(l_[:2]+([f"+{len(l_)-2} more"] if len(l_)>2 else []))
-    def cust_short(nm_):
-        # user 3-Dec-2026 'find short name for customer': drop company filler words ('Pepper Solar Farm LLC' = Pepper, 'Sabanci-Lucky 7 Solar' = Lucky 7,
-        # 'Clenera Crimson' = Crimson, 'SB Energy G12R' = SB, 'Banita (Encap)' = Banita); nothing left = the full name. Presentation only (email), no calculation.
-        w_=[x_ for x_ in re.split(r'[\s\-_/]+',re.sub(r'\([^)]*\)','',str(nm_))) if x_ and x_.lower().strip('.,') not in EMAIL_CUST_FILLER]
-        return ' '.join(w_) or str(nm_)
     def cl_cell(m_):
         # ONE column 'Customer' (user 3-Dec-2026: production line removed from the email tables): short names, comma separated
         return ', '.join(dict.fromkeys(sorted(cust_short(c_) for c_ in m_))) or '-'
@@ -701,6 +711,41 @@ def sub_rows_of(w, hr, jc, jn):
             sb=next((x_ for x_ in vp_subs(a_) if ' '.join(vp_sub_name(x_).split())==' '.join(nm.split())),None)
             if sb is not None: out[r_]=(par,a_,sb); break
     return out
+def _ms_cust_line_cols(w, hr=2):
+    """4_Status 02 Direct Materials (03 copies the header, `_indirect_sheet`): 'Customer' + 'Line' right after 'Item name' (user 3-Dec-2026), `plan_cust_lines` of the material's ALERT
+       rows (supplier sub-row: its own customers, `vp_subs` 'cl'). Inserted after the merged name cell (Item name + the blank column next to it). Presentation only."""
+    from copy import copy as _cp
+    hd={str(w.cell(hr,j).value or '').strip():j for j in range(1,w.max_column+1)}
+    jn,jc=hd.get('Item name'),hd.get('Item code')
+    if not jn or not jc: return
+    at=jn+(2 if not str(w.cell(hr,jn+1).value or '').strip() else 1)      # the blank header next to 'Item name' is its merged cell
+    _ins_cols(w,at,2)
+    sub=sub_rows_of(w,hr,jc,jn)
+    for k_,(h_,wd_) in enumerate((('Customer',30),('Line',16))):
+        j=at+k_; w.column_dimensions[L(j)].width=wd_
+        for r_ in range(1,w.max_row+1): w.cell(r_,j)._style=_cp(w.cell(r_,at+2)._style)
+        w.cell(hr,j).value=h_
+    for r_ in range(hr+1,w.max_row+1):
+        cd_=str(w.cell(r_,jc).value or '').strip().upper()
+        if r_ in sub: v_=sub[r_][2].get('cl') or ('-','-')
+        elif cd_: v_=plan_cust_lines([l_ for x_ in ALERT_ROWS if str(x_.get('code') or '').strip().upper()==cd_ and not x_.get('sup_row') for l_ in (x_.get('plan_l') or [])])
+        else: continue
+        w.cell(r_,at).value,w.cell(r_,at+1).value=v_
+    for m_ in list(w.merged_cells.ranges):                         # a band that ended right before the new columns covers them too
+        if m_.min_row<hr and m_.max_col==at-1:
+            r1,c1,r2=m_.min_row,m_.min_col,m_.max_row; w.unmerge_cells(str(m_)); w.merge_cells(start_row=r1,start_column=c1,end_row=r2,end_column=at+1)
+def _ms_sub_codes(w, hr=2):
+    """4_Status 02 / 03: a supplier sub-row shows its material's item code (user 3-Dec-2026 'dont leave blank ... B26 i want item code here'). LAST step of the sheet: every earlier
+       step finds a sub-row by 'no item code' (`sub_rows_of`, the picker groups). Sub-rows are recognised by their name ('↳ ...')."""
+    hd={str(w.cell(hr,j).value or '').strip():j for j in range(1,w.max_column+1)}
+    jn,jc=hd.get('Item name'),hd.get('Item code')
+    if not jn or not jc: return 0
+    par=None; n=0
+    for r_ in range(hr+1,w.max_row+1):
+        if str(w.cell(r_,jn).value or '').lstrip().startswith('\u21b3'):
+            if par and not w.cell(r_,jc).value: w.cell(r_,jc).value=par; n+=1
+        elif w.cell(r_,jc).value: par=w.cell(r_,jc).value
+    return n
 def _ms_count_date(w, hr=2):
     """4_Status Material Status: column 'Count date' right after 'Physical count' (user 30-Nov-2026), inside the 'STORE · stock' band.
        Value = `count_date` of the row's Item code, only next to a counted quantity ('-' otherwise; supplier sub-rows blank)."""
@@ -962,7 +1007,7 @@ def _indirect_sheet(wb, ms_, pc, sap, item_of, d0, ships):
     INK='1F2D3D'; F=lambda **k: Font(name='Calibri',**k)
     for i_,y in enumerate(rows,1):
         r_=2+i_; x=y['x']; c=x['code']; cdt=count_date(c) if y['cq'] is not None else None
-        v={'Sr.':i_,'Item code':c,'Item name':x['desc'],'Category':y['cat'],'Item Category':item_of.get(c,'-') or '-','UOM':x['uom'] or '-',
+        v={'Sr.':i_,'Item code':c,'Item name':x['desc'],'Customer':'-','Line':'-','Category':y['cat'],'Item Category':item_of.get(c,'-') or '-','UOM':x['uom'] or '-',
            'Estimated stock today':round(y['st']),'SAP stock (MB52)':(round(y['sv']) if y['sv'] is not None else '-'),
            'Physical count':(round(y['cq']) if y['cq'] is not None else 'no counting'),'Count date':(cdt.to_pydatetime() if cdt is not None else '-'),
            'In transit':round(y['it']),'Next arrival':(y['nxt'].to_pydatetime() if y['nxt'] is not None else 'none'),'Overdue in transit':(round(y['ovd']) if y['ovd'] else '-'),
@@ -1287,6 +1332,7 @@ def make_daily_material_status(out_path, src_wb, AL_ORDER, bom, cnt_hdr, cnt_row
         if n_ in wb.sheetnames: del wb[n_]
     ms_=wb.create_sheet('Material Status')                         # user 30-Nov-2026: "Move Material Status sheet from 1_MRP to 4_Status" - the finished 1_MRP sheet, as it was
     _copy_sheet_to(src_wb['Material Status'],ms_)
+    _ms_cust_line_cols(ms_)                                        # 'Customer' + 'Line' right after Item name (user 3-Dec-2026); 03 copies the header
     _ms_count_date(ms_)                                            # 'Count date' after 'Physical count' (user 30-Nov-2026, `count_date` = BOM Weekly)
     _ms_dashboard_cols(ms_,item_of)                                # 'Item Category' + 'Estimated stock today' = sheet 01 (user 1-Dec-2026)
     _ms_eta_cols(ms_)                                              # 'ETA - PO' + 'ETA - PR' = sheet 01 (user 1-Dec-2026); before the Usage/Day group
@@ -1315,6 +1361,8 @@ def make_daily_material_status(out_path, src_wb, AL_ORDER, bom, cnt_hdr, cnt_row
                 if str(wi_.cell(r_,jci_).value or '').strip(): gi_.append([r_,r_,[],wi_.cell(r_,jcc_).value])
                 elif gi_ and any(wi_.cell(r_,c_).value not in (None,'') for c_ in range(1,jcc_+1)): gi_[-1][1]=r_
             if gi_: cust_filter_cols(wi_,2,[tuple(g_) for g_ in gi_],jcc_,wi_.max_column+1,max(g_[1] for g_ in gi_))
+    for w_ in (ms_,wi_):                                           # user 3-Dec-2026: no blank item code on a supplier sub-row (after the picker groups, which find sub-rows by 'no code')
+        if w_ is not None: _ms_sub_codes(w_)
     for w_ in wb.worksheets:                                       # user, 18-Nov-2026: "hide all sheets except BOM Material Dashboard - Weekly" (+ Material Status 30-Nov-2026; RM Issues -> 1_MRP 1-Dec-2026; Indirect Materials 1-Dec-2026)
         if w_.title not in (HEAT_NAME,'Material Status','Indirect Materials'): w_.sheet_state='hidden'
     vis=[i_ for i_,w_ in enumerate(wb.worksheets) if w_.sheet_state=='visible']
