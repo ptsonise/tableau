@@ -64,9 +64,9 @@ def write_daily_email(rows, d0, out_dir, attach=None):
         for l_ in use_: m_.setdefault(str(l_['cu']),[]).append(str(l_['ln']))
         return m_
     def per_short(v_):
-        # user 3-Dec-2026 'first 3 periods plus +N more': the ALERT's own period lines (r['per'], one per line), email shows the first 3
+        # user 3-Dec-2026 'first 2 periods plus +N more' (was 3): the ALERT's own period lines (r['per'], one per line), email shows the first 2
         l_=[x_ for x_ in str(v_ or '-').split('\n') if x_.strip()] or ['-']
-        return '\n'.join(l_[:3]+([f"+{len(l_)-3} more"] if len(l_)>3 else []))
+        return '\n'.join(l_[:2]+([f"+{len(l_)-2} more"] if len(l_)>2 else []))
     def cust_short(nm_):
         # user 3-Dec-2026 'find short name for customer': drop company filler words ('Pepper Solar Farm LLC' = Pepper, 'Sabanci-Lucky 7 Solar' = Lucky 7,
         # 'Clenera Crimson' = Crimson, 'SB Energy G12R' = SB, 'Banita (Encap)' = Banita); nothing left = the full name. Presentation only (email), no calculation.
