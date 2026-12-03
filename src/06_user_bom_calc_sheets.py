@@ -620,7 +620,7 @@ def make_plan_compare_xlsx(pp_rows, mis_by, dates, path):
     ws.freeze_panes='E6'; ws.sheet_view.zoomScale=90; wb.save(path)
     return dc,dl
 
-def make_no_demand_xlsx(DS, mis_path, bom, modplan, BW, path):
+def make_no_demand_xlsx(DS, mis_path, bom, modplan, path):
     """Materials with stock (or supply coming) but NO demand in the horizon:
        A) MRP materials whose plan is 0;  B) other RM codes with stock in MB52 (plant + warehouse) or JW that are neither in the MIS plan
        (Total Plan Req, horizon) nor in your BOM for a model that is planned, nor an alternate code of a planned material."""
@@ -800,7 +800,6 @@ def al_group(h):
     if 'module plan' in h: return 'mp'
     if 'OEM' in h and ('arget' in h or 'lan' in h):
         return ('tg_' if 'arget' in h else 'pl_')+('wo' if 'without OEM' in h else 'w')
-    if 'WSA RM Planning' in h: return 'wsa'
     if h in ('Status','Exception message','Action','Owner','Due','Status update','Comment'): return 'work'
     return 'base'
 def al_hdr_light(h): return ('day by day' in h) or ('stock only' in h)
@@ -812,7 +811,7 @@ def al_hdr_color(h):
         tgt=g.startswith('tg_')
         if al_hdr_light(h): return 'D9C3E9' if tgt else 'FFE699'
         return '7030A0' if tgt else 'BF8F00'
-    return {'wsa':'833C0B','work':'595959','mp':'BF8F00'}.get(g,'1F3864')
+    return {'work':'595959','mp':'BF8F00'}.get(g,'1F3864')
 
 
 

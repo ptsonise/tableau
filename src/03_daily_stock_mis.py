@@ -573,7 +573,7 @@ def set_print(ws, title):
 PRINT_MAX_COVER=22  # DMS BOM Weekly prints / shows only 'Days of cover (stock only)' below 22 days (USER 25-Nov-2026)
 PRINT_MIN_SCALE=55   # A4 print: smallest zoom (%) used to fit a column group on the page width (DEFAULT, 25-Nov-2026)
 PRINT_AL_GROUPS=('Component','Lines (share of plan volume)','Short from → to (with in transit)','Material lead time (days)',
-                 'Production Daily Target_without OEM','Usage/Day (module plan)','In transit (total qty, WSA RM Planning)')
+                 'Production Daily Target_without OEM','Usage/Day (module plan)')
 def print_a4(ws, hr, groups, tcols, title):
     """A4 landscape print of a wide sheet (user 25-Nov-2026 "print A4 landscape each sheet BOM material dashboard, ALERT and Action List"):
        the columns are cut into pages only BETWEEN column groups (band row), the code / name columns and the header rows repeat on every

@@ -28,8 +28,6 @@ CONSTANTS = {
     'ETD_SOON':           (7,   'USER', "ETD alert 'ships within 7 days'"),
     'ATA_SHOW':           (4,   'USER', 'arrival dates shown before one total'),
     'MOVE_DAYS':          (14,  'USER', 'Movement Log days'),
-    'SHORT_LEAD':         (20,  'USER', 'Inbound short lead flag (ETD -> plant days)'),
-    'LONG_LEAD':          (75,  'USER', 'Inbound long lead flag'),
     'SHORT_HORIZON':      (60,  'USER', 'shortage measured over 60 days'),
     'DASH_STEP2':         (14,  'USER', '1_MRP dark colours step 2'),
     'DASH_BLUE1':         (14,  'USER', '1_MRP dark colours blue 1'),
@@ -56,7 +54,6 @@ SNIPPETS = [
     ("PPC_IT_NEED=('ETD','ETA','BL#','AtA')",           'USER', 'PPC In_Transit line counts only with ETD + ETA + BL# (HBL / MBL) + Final AtA (21-Nov-2026)'),
     ("below<=(lead or LEAD_TIME_RM)+14",               'USER', 'status WATCH: below-target day within lead time + 14'),
     ("sc[best]-sc[fc]<2.0",                             'USER', 'shipment tracing: Final RM Code replaced only when another code is 2+ points better'),
-    ("abs(dd_)>=3)",                                    'USER', 'Inbound AQ: PPC date 3+ days off the WSA date'),
     ("if empty>(500 if raw else 2000): break",          'USER', 'PPC In_Transit reading stops after 500 empty rows'),
     ("v>=21?'W':v>=7?'D':'L'",                          'USER',    "web colours red <7 (incl. <1) / light red 7-21 / grey 21+ (5_Web, 21-22-Nov-2026)"),
 ]

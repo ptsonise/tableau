@@ -30,30 +30,6 @@ def _it_bl_index():
             ix.setdefault(b,[]).append((k,c,q))
             if len(b)>=8: tail.setdefault(b[-8:],[]).append((k,c,q,b))
     return ix,tail
-def _mis_bl_dates(mis_path):
-    """PPC In_Transit: BL number (HBLNo. / MBL) -> the plant arrival dates (Final AtA) of its pending lines.
-       User rule, Nov 2026: 'MIS is always the most updated' - a WSA delivery row with another date is to be moved to the MIS date."""
-    ix={}; tail={}
-    try: rows=list(wb_ro(mis_path)['In Transit'].iter_rows(values_only=True)) if mis_path else []
-    except Exception: rows=[]
-    if len(rows)<2: return ix,tail
-    I_=IT_CANON.index; iA,iHB,iMB=I_('Final AtA'),I_('HBLNo.'),I_('MBL')
-    for r in rows[1:]:
-        d=_date_cell(r[iA]) if iA<len(r) else None
-        if d is None: continue
-        d=pd.Timestamp(d).normalize()
-        for b in _bl_set(r[iHB] if iHB<len(r) else None)|_bl_set(r[iMB] if iMB<len(r) else None):
-            ix.setdefault(b,[]).append(d)
-            if len(b)>=8: tail.setdefault(b[-8:],[]).append((b,d))
-    return ix,tail
-def _mis_date_of(bl_cell, idx):
-    """The PPC arrival date of a WSA row: the earliest Final AtA of the MIS lines with one of its BL numbers (suffix match like the
-       PPC In_Transit match: MBL 'CMDUCHN4068035' = 'CHN4068035'); None when MIS has none of them."""
-    ix,tail=idx; ds=[]
-    for b in _bl_set(bl_cell):
-        ds+=ix.get(b,[])
-        if len(b)>=8: ds+=[d for b2,d in tail.get(b[-8:],[]) if b2!=b and (b2.endswith(b) or b.endswith(b2))]
-    return min(ds) if ds else None
 def _glass_shares(bl_cell, sides, ix, tail, A):
     """Front / back share of one planner row from the In_Transit lines of its BL numbers (None: no line of these glasses)."""
     per={}; seen=set()
@@ -524,31 +500,9 @@ def _shared_txt(S_, jb, blocks):
     oth='; '.join(f"'{_out_sheet_name(blocks[j])}' {fmt(S_['by_v'][j])}" for j in S_['sheets'] if j!=jb)
     return f"stock by supplier (Settings ALLOWED VENDORS, as 1_MRP): here {fmt(S_['by_v'][jb])} for {who or 'no customer'}; other sheet: {oth}"
 
-WSA_OLD_DIR='old WSA files'
-def _wsa_tidy(stem, ran_on):
-    """Your WSA file is never changed (user, Nov 2026, answer '1'); the WSA daily is '2_WSA_<date>.xlsx' next to it (older 2_WSA files
-       go to the backup folder with the rest of the previous set - commit_outputs). Old '<your file> (aligned <date>).xlsx' files of
-       earlier versions are only named in a NOTE (never read when your own file is there). The 'old WSA files' folder of earlier versions
-       is removed - only the names the script made there (stem = your file's name)."""
-    d_=os.path.dirname(os.path.abspath(ran_on))
-    for n_ in sorted(os.listdir(d_)):
-        p_=os.path.join(d_,n_)
-        if n_.lower().endswith('.xlsx') and _ALIGN_SFX.search(os.path.splitext(n_)[0]) and _ALIGN_SFX.sub('',os.path.splitext(n_)[0])==stem and p_!=os.path.abspath(ran_on):
-            print(f"NOTE: {n_} = an older WSA output (not read, not changed) - the WSA daily is now 2_WSA_<date>.xlsx; delete it when you no longer need it")
-        elif n_==f'{stem}.xlsx.tmp.keep':                             # safety copy of an earlier version's in-place write
-            try: os.remove(p_)
-            except OSError as e_: _swallow(0,e_)
-    od=os.path.join(d_,WSA_OLD_DIR)
-    if os.path.isdir(od):
-        mine_=re.compile(re.escape(stem)+r'( \(aligned \d{4}-\d{2}-\d{2}\))?( \(before \d{4}-\d{2}-\d{2} \d{6}\))?\.xlsx',re.I)
-        for n_ in os.listdir(od):
-            if mine_.fullmatch(n_) and ('(before ' in n_ or '(aligned ' in n_):
-                try: os.remove(os.path.join(od,n_))
-                except OSError as e_: _swallow(0,e_)
-        try: os.rmdir(od)
-        except OSError: print(f"NOTE: folder '{WSA_OLD_DIR}' kept - it holds files the script did not make")
-def align_wsa(src, AD, today=None, name_from=None):
-    """Write the rebuilt WSA file as '2_WSA_<date>.xlsx' next to your WSA file (yours is only read). Returns (path, report rows)."""
+def align_wsa(src, AD, dest, today=None):
+    """Write the rebuilt WSA file into the temporary folder `dest` under your WSA file's name (yours is only read): the input of step 2
+       (3_Inbound, 1_MRP, 4_Status ...). Internal only - no 2_WSA output since 3-Dec-2026 (user 'retire the 2_WSA output'). Returns (path, report rows)."""
     ALIGN_STAT['ppc_sheets']=[0,0]
     import zipfile, posixpath
     from collections import defaultdict
@@ -564,9 +518,7 @@ def align_wsa(src, AD, today=None, name_from=None):
     d0=pd.Timestamp(today or base_d0()).normalize(); keep_from=d0.replace(day=1)
     dix={d:i for i,d in enumerate(AD['dates'])}; nd=len(AD['dates'])
     serial=lambda d: (pd.Timestamp(d).normalize()-pd.Timestamp('1899-12-30')).days
-    nf_=name_from or src; stem=_ALIGN_SFX.sub('',os.path.splitext(os.path.basename(nf_))[0])
-    own_stem=stem; stem=outfile_name('wsa')               # user, Nov 2026 (answer '1'): YOUR WSA FILE IS NEVER CHANGED -
-    out=os.path.join(out_dir(),f'{stem}.xlsx')                                # the WSA daily is a new file each day (was: saved over your file, option 2):
+    out=os.path.join(dest,os.path.basename(src))                               # internal step-2 input (not an output, not kept)
     wv=load_workbook(src,data_only=True,read_only=True); wf=load_workbook(src,read_only=True)
     blocks,GS=_glass_split(_wsa_read(wv,wf),AD)
     look,lookcu=_wsa_lookup(src)
@@ -1185,17 +1137,10 @@ def align_wsa(src, AD, today=None, name_from=None):
         try: os.remove(tmp)
         except OSError: pass
         raise RuntimeError(f'the aligned file did not pass its own check ({type(ex_).__name__}: {ex_}) - nothing was replaced')
-    try:
-        _mv(tmp,out)                                           # into the staging folder (safe save: commit_outputs moves it in at the end)
-    except Exception as ex_:                                          # every way failed: your file stays as it is, the run goes on
-        try: os.remove(tmp)
-        except OSError: pass
-        raise RuntimeError(f"could not save {os.path.basename(out)} ({type(ex_).__name__}: {ex_}) - is it open in Excel? Close it and run again; "
-                           "your WSA file was NOT changed") from ex_
-    _wsa_tidy(own_stem,nf_)                            # leftovers of older versions next to your WSA file (older 2_WSA files: commit_outputs -> backup)
+    _mv(tmp,out)                                                      # temporary folder of this run (step-2 input, deleted at the end)
     # ---------- console ----------
     oct_open=[r for r in arch_add if r[-1]=='Not delivered' and pd.Timestamp(r[1])>=keep_from-pd.Timedelta(days=31)]
-    print(f"WSA aligned: {os.path.basename(out)} - {len(plan_sheets)} planning sheets in one layout (header row {WSA_HDR}, columns A to {LC}), rows {keep_from:%d-%b-%y} to {end_d:%d-%b-%y}")
+    print(f"WSA aligned (internal, step-2 input - not saved): {len(plan_sheets)} planning sheets in one layout (header row {WSA_HDR}, columns A to {LC}), rows {keep_from:%d-%b-%y} to {end_d:%d-%b-%y}")
     print(f"  Customer columns (same on every sheet): {', '.join(s_ for s_ in slots if s_)}")
     if PPC.get('src'):
         rows_=PPC.get('rows') or []; late_=sum(1 for x in rows_ if x['late']); notm_=sorted({x['mat'] for x in rows_ if not x['in_mrp']})
