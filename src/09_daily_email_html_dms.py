@@ -62,6 +62,10 @@ def write_daily_email(rows, d0, out_dir, attach=None):
         m_={}
         for l_ in use_: m_.setdefault(str(l_['cu']),[]).append(str(l_['ln']))
         return m_
+    def per_short(v_):
+        # user 3-Dec-2026 'first 3 periods plus +N more': the ALERT's own period lines (r['per'], one per line), email shows the first 3
+        l_=[x_ for x_ in str(v_ or '-').split('\n') if x_.strip()] or ['-']
+        return '\n'.join(l_[:3]+([f"+{len(l_)-3} more"] if len(l_)>3 else []))
     def cl_cell(m_):
         # ONE column 'Customer: line' (user 3-Dec-2026): one text line per group of customers that use the same lines, 'customer, customer: line, line'
         g_={}
@@ -138,7 +142,7 @@ def write_daily_email(rows, d0, out_dir, attach=None):
         # (Final AtA)' = `ata_show` (ONE rule for every output, user 26-Nov-2026: same as 4_Status and 1_MRP)
         hd=['Material','Customer: line','Cover',PER_HEAD,'Situation']; k_=0
         for pk_,gl_ in GRP_:
-            body=[([mat(r),cl_cell(cust_line(r)),cover(r.get('days')),str(r.get('per') or '-'),note(r)],3) for r in crit if egrp(r['code'])==pk_]
+            body=[([mat(r),cl_cell(cust_line(r)),cover(r.get('days')),per_short(r.get('per')),note(r)],3) for r in crit if egrp(r['code'])==pk_]
             if not body: continue
             k_+=1; sub_(k_,gl_); H.append(table(hd,body))
             T+=[f"- {b_[0][0]} | {b_[0][1].replace(chr(10),'; ')} | cover {b_[0][2]} | stock zero {b_[0][3].replace(chr(10),'; ')} | {b_[0][4]}" for b_ in body]
