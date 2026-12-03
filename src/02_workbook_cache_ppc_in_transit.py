@@ -306,10 +306,23 @@ def _ppc_nodate_txt(desc, inv, q, miss=None):
 GR_DOUBLE=[None]   # (user 29-Nov-2026 '5 A') PPC In_Transit quantities left out because SAP GR is already in the MB52 stock: list of texts
 _GR_IDX=[None]
 GR_INV_HEADS=('Invoice Number','Invoice No','Invoice No.','Invoice','Reference','Ref. Doc. No.','Reference Document')   # = INPUT_SPEC GR row (one list)
+def _inv_ids(v):
+    """Invoice numbers in one cell, each without spaces / hyphens / dots, upper case (user 3-Dec-2026: SAP GR 'HTWRE20261113-20' = MIS
+       'HT-WRE-20261113-20'; '81118801-1/-2' = '81118801-1/81118801-2'). Split on / , ; & +; a short part '-2' / '2' after a part with a hyphen
+       takes that part's prefix ('81118801-1/-2' -> 81118801-1, 81118801-2). Excel number 81117083.0 = 81117083."""
+    s_=str(v if v is not None else '').strip()
+    if re.fullmatch(r'\d+\.0',s_): s_=s_[:-2]
+    out=[]; p0=None
+    for p_ in (x.strip() for x in re.split(r'[/,;&+]',s_)):
+        if not p_: continue
+        if p0 and '-' in p0 and re.fullmatch(r'-?\d{1,3}',p_): p_=p0[:p0.rfind('-')]+'-'+p_.lstrip('-')
+        elif p0 is None: p0=p_
+        k_=re.sub(r'[^0-9A-Z]','',p_.upper())
+        if k_ and k_ not in out: out.append(k_)
+    return out
 def _inv_key(v):
-    """Invoice number for matching: no spaces, upper case, no trailing '.0' (81117083.0 = 81117083)."""
-    s_=re.sub(r'\s+','',str(v if v is not None else '')).upper()
-    return s_[:-2] if s_.endswith('.0') and s_[:-2].isdigit() else s_
+    """Invoice key for matching = the sorted invoice numbers of the cell (`_inv_ids`) joined by '/'; two keys match when they share one number."""
+    return '/'.join(sorted(_inv_ids(v)))
 GR_REV_MVT={'102','122','162'}   # SAP movement types that take a receipt back (reversal / return to vendor) = minus (DEFAULT)
 def gr_cols(hl):
     """PPC GR sheet columns, ONE rule for every GR reader (old + new layout, user 30-Nov-2026): (material, posting date, quantity,
@@ -350,9 +363,8 @@ def _gr_double_index():
             for r in rows[1:]:
                 if not r or len(r)<=max(inv_col,iM,iD,iQ): continue
                 k_=(_inv_key(r[inv_col]),str(r[iM] or '').strip().upper()); q_=_num_cell(r[iQ]); d_=_any_date(r[iD])
-                if not k_[0] or not k_[1] or not q_ or d_ is None or d_>mb_: continue     # posted after the MB52 date = not in the stock yet
-                q_=sg_(r,q_)
-                idx[k_]=idx.get(k_,0.0)+q_; idd.setdefault(k_,[]).append((d_,q_))
+                if not k_[0] or not k_[1] or not q_ or d_ is None: continue
+                q_=sg_(r,q_); idd.setdefault(k_,[]).append((d_,q_))           # every posting (the MIS PPC GRN is matched on all of them, `_gr_unseen`)
         try:
             cr=list(_count_main_table(w).iter_rows(values_only=True)) if (w and 'Count' in w.sheetnames) else []
             h1=next((i for i,r in enumerate(cr) if r and str(r[0] or '').strip()=='Material'),None)
@@ -365,7 +377,69 @@ def _gr_double_index():
                         c_=str(r[0]).strip().upper(); d_=_any_date(r[icd]) if icd is not None and icd<len(r) else None   # counted material -> its latest count date
                         cnt[c_]=max(cnt.get(c_) or d_,d_) if d_ is not None else cnt.get(c_)
         except Exception as ex_: stop_run('reading the PPC Count for the double-count check',ex_,file=PPC_SRC[0],sheet='Count')
-    _GR_IDX[0]=(idx,cnt,mb_,idd); return _GR_IDX[0]
+    root,uns,mroot=_gr_unseen(idd)
+    for k_,ps_ in uns.items():                         # net SAP GR on / before the MB52 date that MIS does not show yet (posted after the MB52 date = not in the stock yet)
+        t_=sum(u_ for d_,q_,u_ in ps_ if d_<=mb_)
+        if abs(t_)>1e-9: idx[k_]=t_
+    _GR_IDX[0]=(idx,cnt,mb_,uns,root,mroot); return _GR_IDX[0]
+def _mis_grn_index():
+    """MIS In Transit (`it_src`) -> {(invoice key, Final RM Code): 'PPC GRN'} = the receipts MIS already shows (taken off its 'Final Pending Qty.')."""
+    out={}
+    try:
+        p_=it_src(); rows=_rows_cache_get(p_,'In Transit') if p_ else []     # the RAW sheet (MIS units = SAP Unit of Entry): wb_ro's 'In Transit' is built FROM this check
+        if rows is None:
+            w_=wb_ro(p_); rows=[tuple(r) for r in w_._wb['In Transit'].iter_rows(values_only=True)] if 'In Transit' in w_.sheetnames else []; _rows_cache_put(p_,'In Transit',rows)
+    except Exception as ex_: stop_run('reading MIS In Transit (PPC GRN) for the SAP GR double-count check',ex_,file=it_src(),sheet='In Transit')
+    hi=next((i for i,r in enumerate(rows[:30]) if r and {'Invoice Number','PPC GRN'}<={str(x or '').strip() for x in r}),None)
+    if hi is None: return out
+    h=[str(x or '').strip() for x in rows[hi]]; iV,iG=h.index('Invoice Number'),h.index('PPC GRN')
+    iC=[h.index(n) for n in ('Final RM Code','RM Code') if n in h]
+    for r in rows[hi+1:]:
+        if not r or len(r)<=max([iV,iG]+iC): continue
+        g_=_num_cell(r[iG]); k_=_inv_key(r[iV]); c_=next((str(r[i] or '').strip().upper() for i in iC if r[i]),'')
+        if g_ and g_>0 and k_ and c_: out[(k_,c_)]=out.get((k_,c_),0.0)+g_
+    return out
+def _gr_unseen(idd):
+    """SAP GR not yet in MIS (user 3-Dec-2026, 333 glass invoice 81118798: SAP GR 3,420 on 28-Nov = MIS PPC GRN 3,420, SAP GR 9,180 on 02-Dec not in MIS yet).
+       GR keys and MIS keys that share an invoice number (same material) = one group; the group's MIS PPC GRN covers its OLDEST SAP postings first, the
+       rest is 'unseen' (MIS shows it still pending). Returns (root = {(invoice number, material): group}, {GR key: [(date, qty, unseen qty)]},
+       groups that hold a MIS In Transit line).
+       ONE rule for in transit (`gr_in_stock`) and the count roll-forward (`gr_unseen_part` -> `sap_gr_since_count`)."""
+    mis_=_mis_grn_index(); par={}
+    def fnd(x):
+        while par.setdefault(x,x)!=x: par[x]=par[par[x]]; x=par[x]
+        return x
+    def uni(k_):
+        ids_=[(i_,k_[1]) for i_ in k_[0].split('/') if i_]
+        for a_ in ids_[1:]: par[fnd(a_)]=fnd(ids_[0])
+        if ids_: fnd(ids_[0])
+    for k_ in list(idd)+list(mis_): uni(k_)
+    root={x:fnd(x) for x in list(par)}
+    seen={}
+    for k_,g_ in mis_.items():
+        i_=k_[0].split('/')[0]
+        if (i_,k_[1]) in root: r_=root[(i_,k_[1])]; seen[r_]=seen.get(r_,0.0)+g_
+    grp={}
+    for k_,ps_ in idd.items():
+        for d_,q_ in ps_: grp.setdefault(root[(k_[0].split('/')[0],k_[1])],[]).append((d_,q_,k_))
+    uns={}
+    for r_,ps_ in grp.items():
+        left_=seen.get(r_,0.0)
+        for d_,q_,k_ in sorted(ps_,key=lambda t_:t_[0]):     # oldest posting first = the one MIS already shows
+            c_=min(max(q_,0.0),max(left_,0.0)); left_-=c_
+            uns.setdefault(k_,[]).append((d_,q_,q_-c_))
+    return root,uns,{root[(k_[0].split('/')[0],k_[1])] for k_ in mis_ if k_[0]}
+def gr_unseen_part(invoice, code, date):
+    """Share (0..1) of the SAP GR postings of this invoice + SAP material on this date that MIS In Transit does not show yet (`_gr_unseen`);
+       None = no MIS line of this material shares an invoice number with it (caller keeps its own rule)."""
+    if not PPC_SRC[0]: return None
+    k_=(_inv_key(invoice),str(code or '').strip().upper())
+    if not k_[0] or not k_[1]: return None
+    idx,cnt,mb_,uns,root,mroot=_gr_double_index()
+    if root.get((k_[0].split('/')[0],k_[1])) not in mroot: return None
+    ps_=[(q_,u_) for d_,q_,u_ in uns.get(k_,[]) if pd.Timestamp(d_).normalize()==pd.Timestamp(date).normalize()]
+    q_=sum(p_[0] for p_ in ps_)
+    return (sum(p_[1] for p_ in ps_)/q_) if abs(q_)>1e-9 else 1.0
 def gr_in_stock(invoice, codes, qty, used):
     """Option A (user 29-Nov-2026): the part of a pending in-transit line (MIS In Transit since 30-Nov-2026) that SAP already posted (PPC GR: same invoice + material,
        Posting Date on / before the MB52 date) is IN the MB52 stock -> counted twice -> taken off in transit. Only the posted qty leaves
@@ -375,14 +449,18 @@ def gr_in_stock(invoice, codes, qty, used):
        (`ppc_it_rows`) and 2_WSA (`read_ppc_in_transit`).
        Returns (qty to take off, NOTE text) or (0, None)."""
     if not PPC_SRC[0] or not _inv_key(invoice) or not qty or qty<=0: return 0.0,None
-    idx,cnt,mb_,idd=_gr_double_index()
+    idx,cnt,mb_,uns,root,mroot=_gr_double_index()
     if not idx: return 0.0,None
     cs=[str(c).strip().upper() for c in codes if c and str(c).strip()]
     cd_=next((cnt[c] for c in cs if c in cnt),False)  # counted material (raw PPC code; the run's alias is not built yet when In_Transit is read)
     if cd_ is None: return 0.0,None                    # counted, no count date: receipt not in its stock
+    iv_=_inv_key(invoice)
     for c in cs:
-        k_=(_inv_key(invoice),c)
-        tot_=idx.get(k_,0.0) if cd_ is False else sum(q for d,q in idd.get(k_,[]) if d>pd.Timestamp(cd_))   # counted: GR after the count date only
+        rs_={root[(i_,c)] for i_ in iv_.split('/') if (i_,c) in root}                  # the invoice group(s) of this line (`_gr_unseen`)
+        ks_=[g_ for g_ in uns if g_[1]==c and root.get((g_[0].split('/')[0],c)) in rs_]
+        if not ks_: continue
+        k_=(tuple(sorted(map(str,rs_))),c)                                              # one pool per invoice group: its qty is used once
+        tot_=sum(u_ for g_ in ks_ for d,q,u_ in uns[g_] if d<=mb_ and (cd_ is False or d>pd.Timestamp(cd_)))   # SAP GR MIS does not show yet; counted: after the count date only
         left_=tot_-used.get(k_,0.0)
         if left_<=1e-9: continue
         t_=min(float(qty),left_); used[k_]=used.get(k_,0.0)+t_

@@ -663,6 +663,17 @@ user 21-Nov-2026: "delete rows" -> removed from MRP.xlsx Settings (cleaned copy 
 ## 5_Web Summary bullets (user 30-Nov-2026: 'Summary in 5_Web also as bullet points')
 The Summary tab detail row (`#w21`, src/09) shows the SAME text as before, one bullet per item: 'Stock zero' + one bullet per stock-zero period (`per` split on ' · '); 'next:' + one bullet per arrival (`nxl` = `next_arrival_text` split on ' | '); 'next: none' stays one line. Supplier sub-rows: stock / in transit / stock zero as bullets + the same 'next:' bullets. Presentation only, no number changed.
 
+## SAP GR vs MIS invoice match (user 3-Dec-2026, 'build it' after the checker)
+Symptom: 333 / 356 FLAT invoices 81118801 / 81118798 (SAP 'Reference' '81118801-1/-2', MIS '81118801-1/81118801-2') and RTV Huitian (SAP 'HTWRE20261113-20', MIS 'HT-WRE-20261113-20')
+were received in SAP (in stock) and still fully in transit (no exact text match). Also: an invoice with MIS PPC GRN > 0 skipped EVERY SAP GR of it (333 81118798: MIS 3,420 = SAP 28-Nov, SAP 9,180 on 02-Dec lost).
+Rule (src/02): `_inv_ids` / `_inv_key` (split on / , ; & +, a short '-2' part takes the prefix of the first, then only letters + digits); `_gr_unseen` groups SAP + MIS keys sharing a number
+(per material), MIS 'PPC GRN' (`_mis_grn_index`, the RAW MIS sheet - wb_ro's 'In Transit' is built from `gr_in_stock`) covers the oldest SAP postings; the rest = unseen.
+`gr_in_stock` takes the unseen qty posted on / before MB52 (counted: after the count date); `sap_gr_since_count` adds the unseen share (`gr_unseen_part`); no MIS invoice match = old PO + qty rule.
+Effect 3-Dec-2026 inputs: in transit 333 -21,780, 356 -21,780 (81118798: 9,180 of 10,260, not all), RTV -8,640 KG (first stock-zero 08-Mar -> 06-Mar); stocks unchanged. 1_MRP = 2_WSA column T.
+Same day: supplier sub-row projection (src/12, `pv_` branch) subtracts its share of the customers WITHOUT a vendor rule (`free_` x share) = the plan of its Usage/Day
+(RTV Huitian: 'no stock-zero day' -> 12-Mar; Banita has no RTV rule). PPC BOM '-DCR' WARNING moved to `bom_unplanned_warn` (src/06, after the MIS BOM is read): only when a plan
+customer would take that part from YOUR BOM (no MIS BOM / MIS BOM without its code or group) - the 10 PGR codes were covered by MIS (no warning now).
+
 ## Count + SAP GR (user 1-Dec-2026)
 Symptom: 1_MRP '20 AlertCalc' RTV RMRTV00000006 stock today 0 KG ('09 Daily' the same). Not a unit problem (DR x 270 / 250 KG by supplier was right): counted 24-Nov 22,880 KG,
 usage 7 d x 4,376 = 30,634 KG, receipts 0 because MIS In Transit 'PPC GRN' was 0 for the 13 SAP GR (208 DR = 56,160 KG, posted 28 / 30-Nov). User chose 'Count + SAP GR'.

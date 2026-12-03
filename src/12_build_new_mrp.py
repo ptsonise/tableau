@@ -688,7 +688,11 @@ def build_new_mrp(DS, BW, mis_path, out_path, prev_path=None, TD=None, old_mrp=N
                     Sv_=[s_-(vpx_['dead_cum'][k] if k<len(vpx_.get('dead_cum') or []) else 0.0) for k,s_ in enumerate(Sv_)]
                 if not vpx_.get('sheets') and not vpx_.get('dead'):      # vendor_pools own balance of this supplier (RTV DOW used first, then HU; user 23-Nov-2026)
                     pv_=next((V_ for V_ in vpx_.get('tied') or [] if _vend_hit(V_,v_)),None)
-                    if pv_ is not None: Sv_=[v2_+jq_ for v2_ in vpx_['pools'][pv_]]; px['pool']=pv_       # + its JW stock (in the pooled projection it sits in the unknown-vendor pool)
+                    if pv_ is not None:                                  # + its JW stock (in the pooled projection it sits in the unknown-vendor pool)
+                        fc_=0.0; Sv_=[]
+                        for k2_,v2_ in enumerate(vpx_['pools'][pv_]):        # - its share of the customers WITHOUT a vendor rule = the same plan as its Usage/Day (`Ps_`, user 3-Dec-2026: RTV HU showed no stock-zero day)
+                            fc_+=(free_[k2_] if k2_<nd else 0.0)*sh_; Sv_.append(v2_+jq_-fc_)
+                        px['pool']=pv_
                 px['S_stk']=(st_+(jq_ if pv_ is not None else 0.0) if ((vpx_.get('sheets') and len(hit_)==1) or pv_ is not None) else x.get('stk0'))
                 wv_=floor_wins(Sv_,px['S_stk'])
                 px['S']=list(Sv_); px['wins']=wv_
