@@ -22,37 +22,34 @@ def write_daily_email(rows, d0, out_dir, attach=None):
         return BOM_DESC.get(str(code or '').strip().upper()) or str(name)
     def mat(r): return dn(r.get('code'),r['name'])+(f" ({str(r['where']).replace('Glass G12R Topcon ','')})" if r.get('where') else '')
     def note(r):
-        # Situation (user, 19-Nov-2026): blank when nothing is in transit; next arrival after the stock-out = how many days late;
-        # otherwise (in transit, but not enough / too late) = how many days are not covered (the first stock-zero period)
+        # Situation (user 3-Dec-2026 'dont leave blank, no need mention not covered days, focus on PR / PO ETA / ETD how many days late and
+        # whether no PO or no PR yet'): next in-transit arrival after the stock-out = days late; overdue; then the open PO / PR (`prpo_note`).
+        # Never blank: no PO and no PR at all = 'No PO and no PR yet'. Information only.
         n_=[]; fi_=pd.Timestamp(r['first']).normalize() if r.get('first') is not None else None
-        if fi_ is not None and (r.get('tr_tot') or 0):
-            nx_=pd.Timestamp(r['nx'][0]).normalize() if r.get('nx') else None
-            if nx_ is not None and nx_>fi_:
-                d_=(nx_-fi_).days; n_.append(f"Arrives {d_} day{'' if d_==1 else 's'} late (stock-out {D(fi_)}, next arrival {D(nx_)})")
-            else:
-                w_=floor_wins(r.get('S') or [],r.get('stock'))         # first stock-zero period, stock never below 0 (= 'Stock zero from -> to' on the same row)
-                if w_:
-                    k_,z_,o_=w_[0]; c_=z_-k_+1
-                    n_.append(f"Not covered: {c_}{'+' if o_ else ''} day{'' if (c_==1 and not o_) else 's'} ({D(fi_)} → "+(f"beyond {D(fi_+pd.Timedelta(days=c_-1))}" if o_ else D(fi_+pd.Timedelta(days=c_-1)))+')')
-                else: n_.append('In transit is not enough or arrives too late')
         if (r.get('tr_tot') or 0):
+            nx_=pd.Timestamp(r['nx'][0]).normalize() if r.get('nx') else None
+            if fi_ is not None and nx_ is not None and nx_>fi_:
+                d_=(nx_-fi_).days; n_.append(f"In transit arrives {d_} day{'' if d_==1 else 's'} late (stock-out {D(fi_)}, next arrival {D(nx_)})")
             if isinstance(r.get('ovd'),(int,float)) and r['ovd']>0: n_.append(f"{r['ovd']:,.0f} overdue (arrival date passed)")
             if r.get('subnote'): n_.append(r['subnote'])
-        n_+=prpo_late(r,fi_)                                  # user, 2-Dec-2026: open PO / PR ETA vs the stock-out, in days
+        n_+=prpo_note(r,fi_)
         return '; '.join(n_)
-    def prpo_late(r, fi_):
-        # user 2-Dec-2026 'mention pr etd and po eta late how many days in situations column': the earliest dated open PO / PR line (`_prpo_by` =
-        # the 'ETA - PO' / 'ETA - PR' source, supplier rule applied) against the first stock-out day; passed dates are named as passed. Information only.
-        out_=[]; d_0=pd.Timestamp(base_d0()).normalize()
+    def prpo_note(r, fi_):
+        # open PO / PR (`_prpo_by` = the 'ETA - PO' / 'ETA - PR' source, supplier rule applied) vs the first stock-out day, in days; says when there
+        # is no PO (PR only) or no PO and no PR at all.
+        out_=[]; d_0=pd.Timestamp(base_d0()).normalize(); has_={}; pl_=lambda n_: f"{n_} day{'' if n_==1 else 's'}"
         for kd_ in ('PO','PR'):
-            by_,_u=_prpo_by([r['code']],kd_); ds_=sorted({k_[0] for k_ in by_})
-            if not ds_: continue
+            by_,und_=_prpo_by([r['code']],kd_); ds_=sorted({k_[0] for k_ in by_}); has_[kd_]=bool(ds_) or und_>1e-9
             pa_=[d_ for d_ in ds_ if pd.Timestamp(d_).normalize()<d_0]; fu_=[d_ for d_ in ds_ if pd.Timestamp(d_).normalize()>=d_0]
-            if pa_: out_.append(f"{kd_} ETA passed ({D(pa_[0])})")
-            if fu_ and fi_ is not None:
-                n0_=(pd.Timestamp(fu_[0]).normalize()-fi_).days
-                if n0_>0: out_.append(f"{kd_} ETA {D(fu_[0])} is {n0_} day{'' if n0_==1 else 's'} late (stock-out {D(fi_)})")
-        return out_
+            if pa_: out_.append(f"{kd_} ETA {D(pa_[0])} passed {pl_((d_0-pd.Timestamp(pa_[0]).normalize()).days)} ago")
+            if fu_:
+                n0_=(pd.Timestamp(fu_[0]).normalize()-fi_).days if fi_ is not None else None
+                if n0_ is None: out_.append(f"{kd_} ETA {D(fu_[0])}")
+                elif n0_>0: out_.append(f"{kd_} ETA {D(fu_[0])} is {pl_(n0_)} late (stock-out {D(fi_)})")
+                else: out_.append(f"{kd_} ETA {D(fu_[0])} is before the stock-out {D(fi_)}")
+            if und_>1e-9 and not ds_: out_.append(f"{kd_} open, no ETA date")
+        if not has_['PO'] and not has_['PR']: return ['No PO and no PR yet']
+        return out_ if has_['PO'] else ['No PO yet']+out_
     def cust_line(r):
         # user 2-Dec-2026 'add customers and line to tables': customers + production lines of the module plan lines (`plan_l`, the verified lines
         # behind Usage/Day) that use the material from its first stock-out day on (= who is short); none from then on = all plan lines. Line n = customer n.
