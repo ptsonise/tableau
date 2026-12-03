@@ -343,16 +343,15 @@ the other output, say why and ask. Shared logic (one source, check both when cha
   > SHIPS WITHIN `ETD_SOON` (7) DAYS > ON PLAN. A date in the BL# column = no BL# (`_bl_txt`). In no projection.
 
 ### Daily email (`write_daily_email`, `6_Email_<date>.eml` + `.html`) - the email the user sends
-Layout = the user's 18-Nov-2026 sample: Dear all, intro (sources + base date), 'Needs attention' (2 bullets, NO reschedule sentence - duplicate, user 18-Nov),
+Layout = the user's 18-Nov-2026 sample: Dear all, intro (sources + base date), (no 'Needs attention' block since 3-Dec-2026),
 lead-in line, '1. Critical' + one line ('Materials will run out of stock within the transit lead time. ' + reschedule sentence), sub-tables
-'1.1 Raw Materials' / '1.2 Packaging' / '1.3 Consumables' (columns Material / Supplier / Cover today / 'Stock zero from → to (⚠ = starts
+'1.1 Raw Materials' / '1.2 Packaging' / '1.3 Consumables' (older layout, see 3-Dec below: Material / Supplier / Cover today / 'Stock zero from → to (⚠ = starts
 inside the transit lead time)' = ALERT `r['per']` in red, no wrap / 'Arrival at plant (Final AtA)' = `ata_show` (= 4_Status / 1_MRP, user 26-Nov-2026) / Situation), '2. Upcoming ETD Alert' + one line
 + '2.x' tables Material / Supplier / Deliveries / Quantity / Next ETD / WSA plant date (numbers follow the sections / groups that have rows), Notes. NO signature (user 18-Nov-2026: Outlook adds it). Aptos 9 pt, no emoji. Tables split into Raw material / Packaging / Consumables (empty ones not printed; `is_pk`
 = the `mgrp` rule). NO Summary section, NO counts in the subject / text, NO Overdue / Order-this-week tables, NO 'Alert' / 'Runs out'
 columns on the ETD table; ETD rows = FUTURE ETDs that ARRIVE AFTER THE STOCK-OUT only, one line per material; facts only (no advice text).
-**Customers + Line columns** (user 2-Dec-2026): after Material on every 1.x and 2.x table = customers and production lines of the module plan lines `plan_l` that use the material from its first stock-out day on (none then = all lines); line n = customer n. **Situation: PO / PR lateness** (user 2-Dec-2026): earliest dated open PO / PR line (`_prpo_by`, same source as 'ETA - PO / PR') vs the first stock-out day = 'PO ETA dd-Mmm is N days late (stock-out dd-Mmm)'; passed date = 'PO ETA passed (dd-Mmm)'; shown even when nothing is in transit. Information only.
-Supplier (`_email_suppliers`) = in-transit suppliers (333 per sheet) > PPC BOM supplier (alias codes too) > MRP supplier-row stock
-suppliers (glass / 2+ suppliers) > WSA Shipper > 'no supplier on file'. To / Cc = `Daily_Email_Settings.txt`
+**3-Dec-2026 short layout** (user 'email short'): Critical columns = Material / 'Customer: line' / Cover / Stock zero from → to / Situation; ETD columns = Material / 'Customer: line' / Deliveries / quantity / Next ETD / WSA plant date. NO Supplier and NO 'Arrival at plant' column, NO 'Needs attention' (`_email_suppliers`, `ppc_bom_suppliers`, `WSA_SHIPPER` deleted). 'Customer: line' = customers + production lines of the module plan lines `plan_l` that use the material from its first stock-out day on (none then = all lines); customers with the same lines share one text line. **Situation: PO / PR lateness** (user 2-Dec-2026): earliest dated open PO / PR line (`_prpo_by`, same source as 'ETA - PO / PR') vs the first stock-out day = 'PO ETA dd-Mmm is N days late (stock-out dd-Mmm)'; passed date = 'PO ETA passed (dd-Mmm)'; shown even when nothing is in transit. Information only.
+To / Cc = `Daily_Email_Settings.txt`
 (`_email_settings`; company data - never in the script or the repo). 4_Status is attached; X-Unsent = Outlook opens a draft.
 
 - **BOM usage on the web page** (user 22-Nov-2026): `bom_use_of(code, where)` (one source) = line 'BOM usage N UOM / module' on the row / card + 'BOM usage per module by customer (source)' in Details. Presentation only.
