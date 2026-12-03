@@ -1393,7 +1393,7 @@ def allocate_lines(DS, alt, cmap, line_rank, nd, mat_rank=None):
                 s_['sp']['cust_text']='Lines: '+', '.join(sorted({lk for (cu,lk) in need if v in ords[(cu,lk)]}))
     return stop,used
 
-LT_OVERRIDE={}     # material code -> transit lead time (days) typed on Settings 'TRANSIT LEAD TIME' (column F 'Your lead time'); wins over the WSA history
+LT_OVERRIDE={}     # material code -> transit lead time (days) typed on Settings 'TRANSIT LEAD TIME' (column F 'Your lead time'); wins over the MIS In Transit history
 LT_BY_CODE={}      # material code (upper) -> transit lead time used this run (dashboards colour each row by its own lead time)
 LT_TABLE=[]        # this run's lead time per material (for the Settings table): code, name, RM/PM, history median, deliveries, yours, used, source
 LINE_LT={}         # production line key -> longest transit lead time of the materials it uses (line CRITICAL / AT RISK / WATCH)

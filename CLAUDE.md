@@ -83,9 +83,10 @@ back through `old_names_copy`. New sheet = add it to the table. 2_WSA keeps the 
 - **Front / back glass = two materials** (own WSA sheets).
 - **Unit = your BOM unit everywhere** (PPC BOM UoM; `to_bom` = ONE conversion where a quantity enters: PPC Count 'Quantity' by supplier,
   EA=NOS=PC, LITER=L; unknown supplier = main + Check; no conversion = 'UNIT ?' on Check, left out). Not in your BOM = SAP unit.
-- **Every day threshold = the material's transit lead time** (Settings TRANSIT LEAD TIME > median WSA > fallback 49 RM / 14 CS-PM).
+- **Every day threshold = the material's transit lead time** (Settings TRANSIT LEAD TIME > median MIS In Transit ETD -> Final AtA of arrived shipments
+  (`mis_lt_history`, user 3-Dec-2026, WSA frozen step 2) > fallback 49 RM / 14 CS-PM).
 - **Safety stock / reorder point = `ss_rop`** (user 28-Nov-2026, option A, replaces 'SS = lead time of usage'): service level per ABC x XYZ
-  (Settings SAFETY STOCK table), lead-time std from WSA history; ONE function for MRP Daily / Weekly rows, ALERT (formulas), Material Status, RM Issues, 2_WSA row 4.
+  (Settings SAFETY STOCK table), lead-time std from the same MIS In Transit history; ONE function for MRP Daily / Weekly rows, ALERT (formulas), Material Status, RM Issues, 2_WSA row 4.
 - **Usage/Day** = average plan per production day over the lead time. Daily targets / OEM columns = Action List only.
 - **Stock never below 0** in every cover / stock-zero calculation (`floor_path`). NOT in the planner's WSA formulas (Balance, Plant
   Days, column V) or MRP Daily/Weekly projection rows - ask before changing.
@@ -152,7 +153,7 @@ A number not listed = DEFAULT; add it here + `check_rules.py` when touched. Chan
 | `INPUT_MAX_AGE_DAYS` (input file age warning; Settings row / `--max-age`) | 2 days | DEFAULT |
 | Safety stock method (`ss_rop`) | service level: z x sqrt(LT x sd_day^2 + Usage/Day^2 x sd_LT^2); ROP = Usage/Day x LT + SS | USER |
 | `SS_SL` service level % | AX 98, AY 97, AZ 95, BX/BY 95, BZ 92, C* 90, PM 90 | DEFAULT |
-| `SS_LT_SD_PCT` (no WSA history) | 25 % of lead time | DEFAULT |
+| `SS_LT_SD_PCT` (no MIS In Transit history) | 25 % of lead time | DEFAULT |
 | `IT_STATUS_ONLY` / `UNLIMITED_CODES` | False / PMPKM338, 523 | USER |
 | PPC line without ATA (no Final AtA column) | Revised ETA Port + 5 | USER |
 | PPC In_Transit line needs | ETD + ETA + BL# + Final AtA | USER |
@@ -192,7 +193,7 @@ updated yet. DMS 'Other Materials' mostly 'No demand' (PPC Count col K XLOOKUP).
 
 ## Open points (ask the user; remove when answered)
 - PPC 'PO' sheet has NO delivery date column: 88 open PO lines (glass 333 469,811 / 312 336,900 / 356 57,000, CS / PM) have no date when the PO has no PR line -> left out of cover 3 + ETD alert (Check + WARNING). Ask: add the delivery date (ME2M / EKET schedule line) to the SAP PO export.
-- WSA frozen steps 2 + 3 (user 3-Dec-2026): 2 = transit lead time (now WSA ETD history), 3 = 2_WSA + 3_Inbound WSA delivery sheets ('Inbound', 'By Week', 'To chase', Action List 'In transit (total qty, WSA RM Planning)').
+- WSA frozen step 3 (user 3-Dec-2026; step 2 lead time = MIS In Transit, done 3-Dec-2026): 3 = 2_WSA + 3_Inbound WSA delivery sheets ('Inbound', 'By Week', 'To chase', Action List 'In transit (total qty, WSA RM Planning)').
 - -DCR + physical count: today the count is taken as covering the -DCR rolls (checker: 17-Nov count put DCR busbar under the base code). Ask: does the PPC count include -DCR stock? If NOT, add it.
 - Substitute RTV drum RMRTV00000006-DCR (DR) / RMRTV00000013 (ML): no KG conversion known -> substitute cover blank. Ask: KG per DR / per ML (PPC Count row).
 - A counted material whose SAP GR is posted BEFORE its count date is also in stock twice (count + pending line). Not in 5 A. Ask: drop those too?
