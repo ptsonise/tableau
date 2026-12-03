@@ -926,10 +926,11 @@ def materials_calc(AD):
     dates=AD['dates']; nd=len(dates); arr=(AD.get('ppc') or {}).get('arr') or {}; out=[]
     for m,b in AD['blocks'].items():
         plan=b['plan']; st=float(b['stock'] or 0); a=arr.get(m) or [0.0]*nd
-        bal=st; cum=0.0; pdd={}; bal_by={}
+        dst_,dT_,_=vp_dead(m)                      # dead supply (no customer with demand may use it): SHOWN, NOT COUNTED in the balance (user 28-Nov-2026)
+        bal=st-dst_; cum=0.0; pdd={}; bal_by={}
         for i,d in enumerate(dates):
             if i: bal-=plan[i-1]
-            cum+=a[i]; dem=plan[i]
+            cum+=a[i]-((dT_[i] if dT_ and i<len(dT_) else 0.0)); dem=plan[i]
             pdd[d]=((bal/dem) if dem else None,None,((bal+cum)/dem) if dem else None); bal_by[d]=bal
         per=below_zero_periods(dict(asof=dates[0],pdays_by_date=pdd,bal_by_date=bal_by))
         nxt=next(((dates[i],a[i]) for i in range(nd) if a[i]>0),None)

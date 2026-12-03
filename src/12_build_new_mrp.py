@@ -169,7 +169,7 @@ def build_new_mrp(DS, mis_path, out_path, prev_path=None, TD=None, old_mrp=None)
     for b_ in DS['blocks']:                # transit lead time = target days of the material (user rule, Nov 2026: Settings rows 6-19 -> lead time)
         hm_=lead_mis.get(str(b_['mat']).upper()) or []
         h_=hm_ if len(hm_)>=LT_LOG_MIN else []; lt_h=int(statistics.median(h_)) if h_ else None
-        yo_=LT_OVERRIDE.get(str(b_['mat']).upper())          # Settings TRANSIT LEAD TIME 'Your lead time' > MIS receipt log (2+ shipments) > fallback (the frozen WSA history was dropped 4-Dec-2026)
+        yo_=LT_OVERRIDE.get(str(b_['mat']).upper())          # Settings TRANSIT LEAD TIME 'Your lead time' > MIS receipt log (2+ shipments) > fallback (the MIS lead time log history was dropped 4-Dec-2026)
         fb_=LEAD_TIME_CSPM if b_.get('count_stock') else LEAD_TIME_RM
         b_['lt_used']=yo_ or lt_h or fb_; b_['td']=tgt_days(b_['lt_used']); b_['lt_hist']=lt_h; b_['lt_sd']=(lambda s_: s_ if s_>=1 else None)(statistics.pstdev(h_)) if len(h_)>=2 else None; b_['lt_n']=len(h_); b_['lt_your']=yo_; LT_BY_CODE[str(b_['mat']).upper()]=b_['lt_used']
         LT_TABLE.append((b_['mat'],(b_.get('desc') if b_.get('count_stock') else b_.get('common')) or b_.get('desc'),'Packaging / CS' if b_.get('count_stock') else 'Raw material',
