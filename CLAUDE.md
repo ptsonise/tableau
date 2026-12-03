@@ -60,7 +60,7 @@ back through `old_names_copy`. New sheet = add it to the table. 2_WSA keeps the 
   posted on GR on / before the MB52 date leaves in transit (counted material: only GR AFTER its count date); (2) **Count + SAP GR** (user 1-Dec-2026, RTV counted 24-Nov showed 0 KG,
   208 DR received in SAP, MIS PPC GRN 0): count roll-forward adds SAP GR posted after the count date (`sap_gr_since_count`, `to_bom` unit, supplier = MIS In Transit of the PO,
   else Batch Master); a receipt MIS already shows is not added again. A receipt goes to ITS OWN supplier; usage beyond the count comes out of the receipts.
-  **Invoice match** (user 3-Dec-2026, both uses): `_inv_key` = invoice numbers without spaces / hyphens, '81118801-1/-2' = 81118801-1 + -2 ('HTWRE..' = 'HT-WRE..'); SAP and MIS keys
+  **Invoice match** (user 3-Dec-2026, both uses): `_inv_key` = invoice numbers without spaces / hyphens, '81118801-1/-2' = 81118801-1 + -2 ('HTWRE..' = 'HT-WRE..'; a letters-only word of 5+ letters INSIDE the number is dropped: MIS 'Y26-YZVN-WAAREE.US-1001' = SAP 'Y26-YZVN.US-1001', 3-Dec-2026); SAP and MIS keys
   sharing a number = one group; MIS 'PPC GRN' covers the OLDEST SAP postings, only the rest ('unseen', `_gr_unseen`) leaves in transit / adds to the count; no invoice match = same PO + qty.
 - **OEM COUNTS** (user 1-Dec-2026 "dont ignore OEM production plan", replaces 'OEM in NO calculation'): OEM plan AND JW stock at the OEM are in every
   calculation (plan, stock, 2_WSA Balance). Supplier rows hold the JW stock of the OEM customers that may use that supplier (`jwq_` in src/12, user 2-Dec-2026; the material row = the sum). The without-OEM scenario (USA Lines 1-4, no JW) is shown ONLY on the Action List and in the separate file `4b_Status_L1-4` (below) = presentation.

@@ -192,8 +192,11 @@ the other output, say why and ask. Shared logic (one source, check both when cha
   (206 68 d, 244 52 d: MIS GR. Date 28-Nov; 356 + 333 FLAT one vessel 54 / 58 d -> 54; 312 + 333 Kibing 68 d; RTV 006 air one HBL 9 / 10 d -> 9);
   only 333 has 2 consignments (54 / 68): std 5.5 -> 7 -> its safety stock / reorder point (1_MRP + 2_WSA row 4); used lead time unchanged ('Your lead
   time'; Source shows '(history: MIS log)'). Open (round-3 checker): Kibing 68 d includes ~36 d in the LA warehouse; invoice spelling gap
-  'Y26-YZVN-WAAREE.US-1001' (MIS) vs 'Y26-YZVN.US-1001' (SAP GR) = no receipt logged AND (pre-existing) 60,900 SET of 244 counted twice
-  (count roll-forward + in transit). Second run = 0 new rows.
+  FIXED same day (user chose 'Fix 244'): `_inv_ids` drops a letters-only word of 5+ letters between two parts of an invoice number (company
+  name: MIS 'Y26-YZVN-WAAREE.US-1001' = SAP GR 'Y26-YZVN.US-1001'; a FIRST word like 'HTWRE' stays). Test on all GR + MIS invoices: 17 YZVN keys
+  change, 3 new matches (0910 / 0913 / 1001, same invoice + material), no false match. Effect: 244 US-1001 60,900 SET no longer in transit AND in the
+  count roll-forward: in transit 330,600 -> 269,700, cover (+ all in transit) 49 -> 41 d, risk Under lead time -> ALERT (short from 12-Jan), 2_WSA
+  'Frame G12R Topcon Subanci' T 03-Dec 261,000 -> 200,100; lead time log 11 receipts / 8 consignments (244 now 2: 52 + 41 d -> std only). Second run = 0 new rows.
   Dashboard colours `DAY_BINS(lt)`; Shortage Watch has no Status column (user 14-Nov-2026). Dead code is deleted (user:
   "delete all script that you ignore") - do not keep unused functions / constants.
 - **Daily targets and OEM columns = Action List ONLY.** Every other sheet follows the module plan. Action List shows BOTH scenarios

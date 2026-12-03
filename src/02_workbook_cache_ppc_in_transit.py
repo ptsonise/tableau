@@ -312,9 +312,12 @@ GR_INV_HEADS=('Invoice Number','Invoice No','Invoice No.','Invoice','Reference',
 def _inv_ids(v):
     """Invoice numbers in one cell, each without spaces / hyphens / dots, upper case (user 3-Dec-2026: SAP GR 'HTWRE20261113-20' = MIS
        'HT-WRE-20261113-20'; '81118801-1/-2' = '81118801-1/81118801-2'). Split on / , ; & +; a short part '-2' / '2' after a part with a hyphen
-       takes that part's prefix ('81118801-1/-2' -> 81118801-1, 81118801-2). Excel number 81117083.0 = 81117083."""
+       takes that part's prefix ('81118801-1/-2' -> 81118801-1, 81118801-2). Excel number 81117083.0 = 81117083. A letters-only word of 5+ letters
+       between two parts is dropped ('Y26-YZVN-WAAREE.US-1001' = 'Y26-YZVN.US-1001')."""
     s_=str(v if v is not None else '').strip()
     if re.fullmatch(r'\d+\.0',s_): s_=s_[:-2]
+    s_=re.sub(r'(?<=[A-Za-z0-9])[-. ][A-Za-z]{5,}(?=[-. ])','',s_)   # a letters-only word of 5+ letters INSIDE the number = a company name, not the number
+                                                                      # (user 3-Dec-2026 checker: MIS 'Y26-YZVN-WAAREE.US-1001' = SAP GR 'Y26-YZVN.US-1001'; a first word 'HTWRE' stays)
     out=[]; p0=None
     for p_ in (x.strip() for x in re.split(r'[/,;&+]',s_)):
         if not p_: continue
