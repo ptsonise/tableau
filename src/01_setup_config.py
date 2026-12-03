@@ -169,6 +169,8 @@ def xlsx_font(path):
     import zipfile
     nm_,sz_=OUT_FONT
     def fix(x_):                                               # one <font>..</font> / <rPr>..</rPr> body
+        if 'Segoe UI Symbol' in x_:                            # the warning-triangle run keeps its own font (Calibri has no U+26A0, Excel drew it black)
+            return re.sub(r'<sz\b[^>]*/>',f'<sz val="{sz_}"/>',x_)
         tag_='rFont' if x_.startswith('<rPr') else 'name'
         x_=re.sub(r'<(?:sz|name|rFont|scheme)\b[^>]*/>','',x_)
         i_=x_.rindex('</'); return x_[:i_]+f'<sz val="{sz_}"/><{tag_} val="{nm_}"/>'+x_[i_:]
@@ -183,7 +185,53 @@ def xlsx_font(path):
         if m_:
             f_=fix_all(m_.group(0),r'<(font)\b[^>]*?(?:/>|>.*?</font>)')
             if f_!=m_.group(0): new_['xl/styles.xml']=(t_[:m_.start()]+f_+t_[m_.end():]).encode('utf-8')
-    ss_=parts.get('xl/sharedStrings.xml')
+    ss_=parts.get('xl/sharedStrings.xml'); TRI='\u26a0'
+    def has_tri(b_): return TRI.encode('utf-8') in b_ or b'&#9888;' in b_ or b'&#x26a0;' in b_.lower()
+    def txt_of(b_): return re.sub(r'&#(?:9888|x26[aA]0);',TRI,b_.decode('utf-8'))        # the writer may use the numeric entity
+    if any(has_tri(b_) for n_,b_ in parts.items() if n_.startswith('xl/') and n_.endswith('.xml')):
+        # user 3-Dec-2026: EVERY U+26A0 in an Excel output = its own amber 'Segoe UI Symbol' run (was only the BOM Weekly detail line; a plain
+        # cell showed it black). The rest of the text keeps the cell's bold / italic / colour (rPr built from the cell's font).
+        sty_=(new_.get('xl/styles.xml') or st_ or b'').decode('utf-8')
+        mf_=re.search(r'<fonts\b[^>]*>(.*?)</fonts>',sty_,re.S); fonts_=re.findall(r'<font\b[^>]*?(?:/>|>.*?</font>)',mf_.group(1),re.S) if mf_ else []
+        mx_=re.search(r'<cellXfs\b[^>]*>(.*?)</cellXfs>',sty_,re.S)
+        xfs_=[int((re.search(r'fontId="(\d+)"',x_) or [0,0])[1]) for x_ in re.findall(r'<xf\b[^>]*?(?:/>|>.*?</xf>)',mx_.group(1),re.S)] if mx_ else []
+        def rpr_of(xf_):                                       # rPr body of the cell's font, OUT_FONT size
+            f_=fonts_[xfs_[xf_]] if xf_<len(xfs_) and xfs_[xf_]<len(fonts_) else ''
+            b_=re.sub(r'<(?:sz|scheme|family|charset)\b[^>]*/>','',re.sub(r'</?font\b[^>]*>','',f_)).replace('<name ','<rFont ')
+            return b_+f'<sz val="{OUT_FONT[1]}"/>'
+        def runs_of(txt_,base_):                               # text -> <r> runs, the triangle alone in its own run
+            keep_=''.join(re.findall(r'<(?:b|i)\b[^>]*/>',base_)); out_=[]
+            wrn_=keep_+'<sz val="%s"/><color rgb="FFF5A623"/><rFont val="Segoe UI Symbol"/>'%OUT_FONT[1]
+            for p_ in re.split('('+TRI+')',txt_):
+                if p_: out_.append('<r><rPr>'+(wrn_ if p_==TRI else base_)+'</rPr><t xml:space="preserve">'+p_+'</t></r>')
+            return ''.join(out_)
+        def do_body(si_,base_):                                # body of one <si> / <is>
+            mp_=re.fullmatch(r'(?s)<t(?:\s[^>]*)?>(.*?)</t>',si_)
+            if mp_: return runs_of(mp_.group(1),base_)
+            def run_(r_):                                      # rich string: split only the runs that hold the triangle, keep their rPr
+                mr_=re.fullmatch(r'(?s)<r>(?:<rPr>(.*?)</rPr>)?<t(?:\s[^>]*)?>(.*?)</t></r>',r_.group(0))
+                if TRI not in r_.group(0) or not mr_ or mr_.group(2)==TRI or 'Segoe UI Symbol' in (mr_.group(1) or ''): return r_.group(0)
+                return runs_of(mr_.group(2),mr_.group(1) or base_)
+            return re.sub(r'(?s)<r>.*?</r>',run_,si_)
+        if ss_ is not None and has_tri(ss_):     # shared strings: index = order of <si>; font = first cell that shows it
+            idx_font={}
+            for n_,b_ in parts.items():
+                if n_.startswith('xl/worksheets/') and n_.endswith('.xml'):
+                    for m_ in re.finditer(r'<c\b[^>]*?\bs="(\d+)"[^>]*?\bt="s"[^>]*><v>(\d+)</v>',b_.decode('utf-8')): idx_font.setdefault(int(m_.group(2)),int(m_.group(1)))
+            cnt_=[0]
+            def do_si(m_):
+                n_=cnt_[0]; cnt_[0]+=1
+                return '<si>'+do_body(m_.group(1),rpr_of(idx_font.get(n_,0)))+'</si>' if TRI in m_.group(1) else m_.group(0)
+            t_=txt_of(ss_); t2_=re.sub(r'(?s)<si>(.*?)</si>',do_si,t_)
+            if t2_!=t_: ss_=t2_.encode('utf-8'); new_['xl/sharedStrings.xml']=ss_
+        for n_,b_ in parts.items():                            # inline strings (no shared string table)
+            if n_.startswith('xl/worksheets/') and n_.endswith('.xml') and has_tri(b_) and b'inlineStr' in b_:
+                def do_c(m_):
+                    if TRI not in m_.group(2): return m_.group(0)
+                    sm_=re.search(r'\bs="(\d+)"',m_.group(1))
+                    return m_.group(1)+'<is>'+do_body(m_.group(2),rpr_of(int(sm_.group(1)) if sm_ else 0))+'</is></c>'
+                t_=txt_of(b_); t2_=re.sub(r'(?s)(<c\b[^>]*t="inlineStr"[^>]*>)<is>(.*?)</is></c>',do_c,t_)
+                if t2_!=t_: new_[n_]=t2_.encode('utf-8')
     if ss_ is not None and b'<rPr' in ss_:
         t_=ss_.decode('utf-8'); f_=fix_all(t_,r'<(rPr)\b[^>]*?(?:/>|>.*?</rPr>)')
         if f_!=t_: new_['xl/sharedStrings.xml']=f_.encode('utf-8')
