@@ -809,7 +809,7 @@ def line_substitutes(DS, mis_path):
 
 
 
-DATA_DATES={}      # source -> data date (MIS, WSA, counts) - shown on the dashboards
+DATA_DATES={}      # source -> data date (MIS, counts) - shown on the dashboards
 def file_data_date(path):
     """Date the file was last saved by Excel (docProps/core.xml 'modified'), else the file date."""
     import zipfile
@@ -996,7 +996,7 @@ def _prpo_by(codes, kind=None, sup=None):
             if z['date'] is None: undated+=z['qty']; continue
             k_=(z['date'],z['kind']); by[k_]=by.get(k_,0.0)+z['qty']
     return by,undated
-def pr_po_text(codes, sheet=None, own=False, kind=None, dated_only=False, sup=None):
+def pr_po_text(codes, kind=None, dated_only=False, sup=None):
     """'ETA - PO' / 'ETA - PR' (kind) of a 4_Status row: open lines of the row's codes (PPC PR_PO, `read_pr_po`), one line:
        passed dates as one total, the next ATA_SHOW dates ('dd-Mmm qty'), the rest as one total. '-' = nothing open.
        Supplier rule (customer goes with supplier): a line of a supplier no customer of the material may use is left out."""
@@ -1093,7 +1093,7 @@ def _gr_ref_codes(codes):
     al_=BOM_ALIAS[0] or {}; cs={c_:al_.get(c_,c_) for c_ in codes}; cs.update({al_.get(c_,c_):al_.get(c_,c_) for c_ in codes})
     cs.update({a_:s_ for a_,s_ in CSPM_ALT.items() if s_ in cs.values()})
     return cs
-def gr_ref_since(codes, sheet=None, own=False):
+def gr_ref_since(codes):
     """4_Status column: PPC GR quantity (your BOM unit) with Posting Date after the material's count date, up to the
        base date. Not counted = '-' (SAP MB52 already holds those receipts). Shown only; the roll-forward uses `sap_gr_since_count`."""
     d0=base_d0(); t=0.0; any_=False
@@ -1103,7 +1103,7 @@ def gr_ref_since(codes, sheet=None, own=False):
         any_=True; a_=pd.Timestamp(e_['date']).normalize()
         t+=sum(q for d,q in GR_REF.get(c_,[]) if a_<d<=d0)
     return round(t) if any_ else '-'
-def gr_ref_last(codes, sheet=None, own=False):
+def gr_ref_last(codes):
     """4_Status reference column: latest PPC GR Posting Date (up to the base date) and its quantity, e.g. '20-Nov (52,560)'."""
     d0=base_d0(); L=[(d,q) for c_ in _gr_ref_codes(codes) for d,q in GR_REF.get(c_,[]) if d<=d0]
     if not L: return '-'
@@ -1236,7 +1236,6 @@ def estimate_counted_stock(blocks, mis_path, d0):
     pc=read_phys_counts(SETTINGS_SRC[0]) if SETTINGS_SRC and SETTINGS_SRC[0] else {}
     mis_d=file_data_date(USER_MB52[0]) if USER_MB52[0] else file_data_date(mis_path)        # stock date: your MB52 file (else the MIS file)
     DATA_DATES['MB52' if USER_MB52[0] else 'MIS']=mis_d
-    if globals().get('STOCK_DATE') is not None: DATA_DATES['WSA']=pd.Timestamp(globals()['STOCK_DATE']).normalize()
     mis_age=max(0,(d0-mis_d).days) if mis_d is not None else 0
     if mis_age>=1: print(f"NOTE: {'your MB52' if USER_MB52[0] else 'MIS'} file is dated {mis_d:%d-%b} ({mis_age} days old) - its stock is used as TODAY's stock (your rule: an old MB52 = the newest), not rolled forward.")
     mis_age=0          # user, Nov 2026: "when MB52 is old, just take it as newest" - no roll-forward of SAP stock by the file's age

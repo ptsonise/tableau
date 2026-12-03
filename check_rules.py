@@ -37,7 +37,7 @@ CONSTANTS = {
     'PRINT_MAX_COVER':    (22,  'USER',    "DMS BOM Weekly filter: Days of cover (stock only) below 22 (25-Nov-2026 'print ... less than 22 days only')"),
     'SS_SL':              ({'AX': 98, 'AY': 97, 'AZ': 95, 'BX': 95, 'BY': 95, 'BZ': 92, 'CX': 90, 'CY': 90, 'CZ': 90, 'PM': 90}, 'DEFAULT',
                            'safety stock service level % per ABC x XYZ class (method A agreed 28-Nov-2026, the % values not confirmed; Settings SAFETY STOCK table)'),
-    'SS_LT_SD_PCT':       (25,  'DEFAULT', 'safety stock: lead-time std = 25 % of lead time when the WSA history has < 2 deliveries (28-Nov-2026, not confirmed)'),
+    'SS_LT_SD_PCT':       (25,  'DEFAULT', 'safety stock: lead-time std = 25 % of lead time when the lead time log has < 2 shipments (28-Nov-2026, not confirmed)'),
     'INPUT_MAX_AGE_DAYS': (2,   'DEFAULT', "input check: WARNING when an input file was saved more than 2 days ago (29-Nov-2026, not confirmed; Settings row 'Input file max age (days)' / --max-age N)"),
     'PRINT_MIN_SCALE':    (55,  'DEFAULT', 'A4 landscape print: smallest zoom (%) of the ALERT / Action List / BOM Weekly print (25-Nov-2026, not confirmed)'),
     'UNLIMITED_CODES':    ({'PMPKM00000338', 'PMPKM00000523'}, 'USER', 'never short (Settings can add more)'),

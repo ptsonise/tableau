@@ -5,16 +5,12 @@
 #            New check = one line in INPUT_SPEC. Detail: docs/RULES_DETAIL.md 'Input check'.
 INPUT_MAX_AGE_ROW='input file max age (days)'      # optional Settings row (PPC workbook, else MRP.xlsx) (column A = this text, column B = days)
 
-# One line per sheet. file: WSA / PPC / MIS / MRP / MB52 (the files found above). use: 'calc' = in the numbers (problem = ERROR),
+# One line per sheet. file: PPC / MIS / MRP / MB52 (the files found above). use: 'calc' = in the numbers (problem = ERROR),
 # 'info' = information only (problem = WARNING). need: the sheet must be there. cols: headers found by name (spaces / case /
 # final dot ignored; 'a|b' = either). key: must not be blank on a data row. num: must be a number (blank allowed; ok_txt = texts
 # the script reads on purpose). date: must be a date (blank allowed) - date_req: never blank. dup: key columns that must be unique
 # (always WARNING: the script reads both rows). row: column that makes a row a data row. sev: severity of value problems (default by use).
 INPUT_SPEC=[
- dict(file='WSA',sheet=('Total_Plan_Req','PPC_Plan_Req'),use='calc',need=True,row='Date',
-      cols=('Date','Common Name.Common Name','Standard BOM.Material Code','Standard BOM.UOM','Total Requirement'),
-      key=('Standard BOM.Material Code',),num=('Total Requirement',),date_req=('Date',),sev='WARNING',
-      why_blank='plan row with no BOM match - left out (codes / names only; the demand comes from the PPC plan x BOM)'),
  dict(file='PPC',sheet=('Count',),use='calc',need=True,row='Material',main_table=True,
       cols=('Material','Physical Count Qty_BOM','Count date','Key','Item Category'),
       key=('Material',),num=('Physical Count Qty_BOM',),ok_txt=('no counting',),date=('Count date',),
@@ -75,8 +71,8 @@ def _v_cell(v):
 def validate_inputs():
     """Checks every input before the run (INPUT_SPEC). Prints one report; returns (errors, warnings) as lists of text lines.
        Reads the sheets read-only with values (the rows stay in the read cache, so the run does not read them twice)."""
-    files={'WSA':SRC,'PPC':PPC_SRC[0],'MIS':MIS,'MRP':USER_MRP,'MB52':USER_MB52[0] if USER_MB52[0] and not USER_MB52_SHEET[0] else None}
-    why_missing={'WSA':'ERROR','PPC':"no PPC workbook - MB52 stock for every material, no PPC In_Transit, BOM from MRP.xlsx (if there)",
+    files={'PPC':PPC_SRC[0],'MIS':MIS,'MRP':USER_MRP,'MB52':USER_MB52[0] if USER_MB52[0] and not USER_MB52_SHEET[0] else None}
+    why_missing={'PPC':"no PPC workbook - MB52 stock for every material, no PPC In_Transit, BOM from MRP.xlsx (if there)",
                  'MIS':'no MIS RM Dashboard - only the Inbound file is built (no 1_MRP)','MRP':'no Settings sheet (PPC workbook or MRP.xlsx) - Settings from the last 1_MRP, else script defaults',
                  'MB52':None}
     err=[]; wrn=[]; ok=[]
@@ -101,9 +97,9 @@ def validate_inputs():
         try: books[k]=load_workbook(f,read_only=True,data_only=True)
         except Exception as e_: add('ERROR',f,None,f'cannot be opened ({type(e_).__name__}: {str(e_)[:120]}) - close it in Excel / save it again'); continue
         d_=file_data_date(f); age=(today-d_).days if d_ is not None else None
-        if k not in ('MRP','WSA') and age is not None and age>lim:   # Settings workbook (master data) + the WSA file (frozen, user 3-Dec-2026: no longer updated): no age limit
+        if k!='MRP' and age is not None and age>lim:   # Settings workbook (master data): no age limit
             add('WARNING',f,None,f'saved {d_:%d-%b-%Y} = {age} days old (limit {lim} days, {lim_src}) - is this the latest file?')
-        ok.append(f"  {k:<5}{os.path.basename(f)}  (saved {d_:%d-%b-%Y}, {age} day(s) old"+(', frozen - no age check' if k=='WSA' else '')+")" if d_ is not None else f'  {k:<5}{os.path.basename(f)}')
+        ok.append(f"  {k:<5}{os.path.basename(f)}  (saved {d_:%d-%b-%Y}, {age} day(s) old"+")" if d_ is not None else f'  {k:<5}{os.path.basename(f)}')
     for sp in INPUT_SPEC:
         wb=books.get(sp['file'])
         if wb is None: continue
@@ -118,7 +114,6 @@ def validate_inputs():
             elif use=='info' or sp['file']=='PPC': wrn.append(f"WARNING: input check | {os.path.basename(f)} | no sheet '{' / '.join(str(s) for s in sp['sheet'])}' - "+('not shown' if use=='info' else 'not used this run'))
             continue
         ws=wb[sh]
-        if ws.sheet_state!='visible' and sp['file']=='WSA': add('WARNING',f,sh,'sheet is hidden')
         try: rows=[tuple(r) for r in ws.iter_rows(values_only=True)]
         except Exception as e_: add(sev,f,sh,f'cannot be read ({type(e_).__name__}: {str(e_)[:120]})'); continue
         if sp.get('settings'): _v_settings(rows,f,sh,add); continue
@@ -188,7 +183,6 @@ def validate_inputs():
                 if k_ in seen: dups.append(f"rows {seen[k_]}+{n} ({' | '.join(x or '-' for x in k_)[:70]})")
                 else: seen[k_]=n
             if dups: add('WARNING',f,sh,f"duplicate key ({' + '.join(dk)}) on {len(dups)} row(s): "+'; '.join(dups[:3])+(f' ... +{len(dups)-3} more' if len(dups)>3 else ''))
-    if 'WSA' in books: _v_wsa_sheets(books['WSA'],files['WSA'],add)
     for wb in books.values():
         try: wb.close()
         except Exception: pass
@@ -217,45 +211,9 @@ def _v_settings(rows,f,sh,add):
             add('WARNING',f,sh,f"row {n} 'Input file max age (days)': {_v_cell(r[1])} is not a number - default {INPUT_MAX_AGE_DAYS} days used")
     if not any(r and str(r[0] or '').strip().lower().startswith(('allowed vendors','customer supplier')) for r in rows):
         add('WARNING',f,sh,"no 'ALLOWED VENDORS' section - every supplier counts for every customer")
-def _v_wsa_sheets(wb,f,add):
-    """WSA planning sheets (visible, 'Required Plant Date' header, like extract_fast): a date column with no text / blank between dates,
-       no date twice in one block, Balance + Scheduled Delivery columns there. No planning sheet at all = ERROR (the run cannot start)."""
-    n_ok=0
-    for sh in wb.sheetnames:
-        if sh in SKIP or sh==ARCHIVE_SHEET: continue
-        ws=wb[sh]
-        if ws.sheet_state!='visible': continue
-        rows=[tuple(r) for r in ws.iter_rows(values_only=True)]
-        starts=[(r_,c_) for r_,row in enumerate(rows[:12]) for c_,x in enumerate(row[:200]) if str(x).strip().startswith('Required Plant Date')]
-        if not starts: continue
-        n_ok+=1
-        for hr,c0 in starts:
-            hdr=[_vh(x) for x in rows[hr][c0:c0+40]]
-            if not any(h.startswith('balance') for h in hdr) or not any(h.startswith('scheduled') for h in hdr): continue   # extract_fast skips it (WARNING there)
-            seen={}; bad=[]; dup=[]; last=None
-            for n,r in enumerate(rows[hr+1:],hr+2):
-                v=r[c0] if c0<len(r) else None
-                if _v_blank(v): continue
-                if not _v_isdate(v):
-                    if any(_v_isnum(x) and x for x in r[c0+1:c0+6]): bad.append(f'row {n} {_v_cell(v)}')   # a text where a date should be, numbers next to it
-                    continue
-                d_=pd.Timestamp(v).normalize() if not _v_isnum(v) else pd.Timestamp('1899-12-30')+pd.Timedelta(days=int(v))
-                if d_ in seen: dup.append(f'{d_:%d-%b-%Y} rows {seen[d_]}+{n}')
-                else: seen[d_]=n
-            if bad: add('WARNING',f,sh,f"'Required Plant Date' (column {openpyxl_col(c0+1)}): not a valid date on {len(bad)} row(s) with numbers: "+', '.join(bad[:_VI_SHOW]))
-            if dup: add('WARNING',f,sh,f"'Required Plant Date' (column {openpyxl_col(c0+1)}): same date twice on {len(dup)} row(s): "+'; '.join(dup[:3]))
-    if not n_ok: add('ERROR',f,None,"no planning sheet (visible sheet with a 'Required Plant Date' header)")
 def run_input_check():
-    """Main-run entry (src/15): step 2 of the alignment skips it (--validated: step 1 checked the same files; its warnings come in
-       UPD_INPUT_WARN for the run summary). ERROR -> stop_run; --check-only -> exit (0 = no ERROR, 1 = ERROR) without any output."""
-    if INPUT_VALIDATED:
-        try:
-            import json as _js; RUN_NOTES.extend(_js.loads(os.environ.get('UPD_INPUT_WARN') or '[]'))
-        except Exception as _e_: _swallow(0,_e_)
-        return
+    """Main-run entry (src/15). ERROR -> stop_run; --check-only -> exit (0 = no ERROR, 1 = ERROR) without any output."""
     err,wrn=validate_inputs()
     if CHECK_ONLY: sys.exit(1 if err else 0)
-    if ALIGN_WSA and MIS and not NO_MRP:              # a step 2 follows: its run summary (the one at the end) lists the warnings
-        import json as _js; os.environ['UPD_INPUT_WARN']=_js.dumps(wrn)
-    else: RUN_NOTES.extend(wrn)                       # one process: this run's summary lists them
+    RUN_NOTES.extend(wrn)                             # this run's summary lists them
     if err: stop_run('checking the inputs',why=f"{len(err)} blocking error(s) - see the INPUT CHECK report above. First: {err[0].split('input check | ',1)[-1]}")

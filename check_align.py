@@ -5,7 +5,7 @@ Run after `python update_inbound.py`, in the folder with the outputs (or give th
 For every material it reads the same field from every output that shows it and reports any difference -> PASS / FAIL.
   1_MRP: ALERT, Action List | 3_Inbound: PPC In Transit | 4_Status: 01 Dashboard (BOM Material Dashboard - Weekly), 02 Direct Materials (Material Status) | 5_Web | 6_Email
 Allowed (presentation only, not a difference): whole numbers on Material Status / Action List, line separators (new line / | / · / ;),
-Action List row of a material on 2+ WSA sheets (= the whole material, the others = one row per sheet).
+Action List row of a material with supplier rows (= the whole material, the others = one row per supplier).
 Stock Check is not compared: one row per supplier and its own 'Usage / day (next 7 days, roll-forward only)'.
 Reads the company outputs only; writes nothing."""
 import sys, os, re, glob, json, html as H, datetime as dt, collections
@@ -107,7 +107,7 @@ def main(folder):
     for r in rows_of(I, 'PPCTransit', 'Supplier'):
         c = str(r.get('MRP code (after code conversion)') or '').strip(); q = r.get('Qty in MRP unit')
         if CODE.match(c) and isinstance(q, (int, float)) and isinstance(r.get('Counted on'), (dt.datetime, dt.date)): IN[c] += q
-    multi = {c for c, rs in AL.items() if len(rs) > 1}          # one ALERT row per WSA sheet (back glass 333)
+    multi = {c for c, rs in AL.items() if len(rs) > 1}          # a material with 2+ ALERT rows
     PER = 'Stock zero from → to (⚠ = starts inside the transit lead time)'
     F = {'Estimated stock today': [('1_MRP ALERT', AL, 'Estimated stock today', num), ('4_Status Material Status', ST, 'Estimated stock today', num), ('1_MRP Action List', AC, 'Stock', num), ('4_Status', WK, 'Estimated stock today', num), ('5_Web', WEB, 'st', num)],
          'SAP stock (MB52)': [('1_MRP ALERT', AL, 'SAP stock (MB52)', num), ('4_Status Material Status', ST, 'SAP stock (MB52)', num), ('4_Status', WK, 'SAP stock (MB52)', num)],
@@ -130,7 +130,7 @@ def main(folder):
         rows_bad = []
         for c in sorted(set(AL) | set(ST) | set(WK) | set(WEB) | set(EM)):
             n = max(len(D.get(c, [])) for _, D, _, _ in srcs)
-            for k in range(n):                                       # k-th row of the material in every source (333: one per WSA sheet)
+            for k in range(n):                                       # k-th row of the material in every source (supplier rows)
                 vals = {}
                 for nm, D, key, fn in srcs:
                     rs = D.get(c, [])

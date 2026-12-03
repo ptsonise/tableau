@@ -1,6 +1,6 @@
-# ===================== Check sheet: discrepancies between MIS, the WSA planning file and the MRP workbook =====================
-def build_checks(DS, BW, mis_path, mrp_path=None, LIMIT_DAYS=30):
-    """Returns a list of issues (dicts). Sources: MIS RM Dashboard (DS + raw sheets), WSA planning file (BW), MRP input workbook."""
+# ===================== Check sheet: discrepancies between MIS, the PPC workbook and Settings =====================
+def build_checks(DS, mis_path, mrp_path=None, LIMIT_DAYS=30):
+    """Returns a list of issues (dicts). Sources: MIS RM Dashboard (DS + raw sheets), MRP input workbook. ('Stock vs WSA balance' / 'WSA unit' / 'plan vs WSA demand' deleted 4-Dec-2026: the WSA file is not read.)"""
     import re as _re
     I=[]; today=pd.Timestamp(DS['dates'][0]).normalize(); nd=len(DS['dates']); H=min(LIMIT_DAYS,nd)
     def add(area,check,sev,material='',code='',a_lab='',a=None,b_lab='',b=None,detail='',action=''):
@@ -46,55 +46,16 @@ def build_checks(DS, BW, mis_path, mrp_path=None, LIMIT_DAYS=30):
         ao=(b.get('adhoc_other') or 0)-sum(q_ for _,_,_,q_ in (b.get('conv_unlinked') or []))
         if ao>0.5:
             add('Stock','MIS Adhoc quantity counted today (not a code conversion)','High' if ao>float(b['stock']) else 'Medium',b['common'],m,'MB52 stock (+ JW at OEM)',float(b['stock']),'Adhoc today',ao,
-                f'MIS Adhoc adds {ao:,.0f} on day 1 ({ao/max(float(b["stock"]),1):.1f}x the stock) - counted as in MIS; the WSA sheet balance may not include it',
+                f'MIS Adhoc adds {ao:,.0f} on day 1 ({ao/max(float(b["stock"]),1):.1f}x the stock) - counted as in MIS',
                 'Confirm what this Adhoc quantity is (stock elsewhere? receipt?) - if not real, ask MIS to remove it')
 
-    # 1 MIS stock vs WSA sheet balance on the sheet stock date (pooled sheets compared as a whole; sheets sharing a material together)
-    for lab,sh in _sheet_pools(BW.get('sheets',{})).items():
-        mems=[m for m in sh['members'] if m in n2c]
-        if not mems or sh['bal'] is None: continue
-        est_=lambda c: STOCK_EST[c]['est'] if (c in STOCK_EST and STOCK_EST[c].get('count') is not None and STOCK_EST[c].get('est') is not None) else None   # counted = count rolled forward (= ALERT stock)
-        mis_st=sum(est_(n2c[m]) if est_(n2c[m]) is not None else float(blocks[n2c[m]]['stock']) for m in mems)  # stock incl. JW at the OEM (user 1-Dec-2026); pooled sheet (e.g. glass front + back): WSA balance = total of the materials
-        wsa=float(sh['bal']); d=mis_st-wsa; ap=sum(avgplan[n2c[m]] for m in mems)
-        days=abs(d)/ap if ap else None
-        if abs(d)>max(1,0.02*max(abs(wsa),abs(mis_st))):
-            sev='High' if (days is not None and days>=2) else 'Medium' if (days is None or days>=0.5) else 'Low'
-            add('Stock','MIS stock vs WSA sheet balance',sev,' / '.join(mems),', '.join(n2c[m] for m in mems),
-                'WSA balance',wsa,'MIS stock',mis_st,
-                f"WSA sheet{'s' if sh.get('n',1)>1 else ''} '{sh['sheet']}' balance on {sh['asof']:%d-%b} vs MIS stock today ({DS['src']})"+(f"; gap = {days:.1f} days of plan" if days is not None else '')
-                +("; pooled sheet, MIS = total of its materials" if len(mems)>1 else '')+("; one material on 2+ sheets (by customer and supplier) - WSA = total of the sheets" if sh.get('n',1)>1 else ''),
-                'Check which count is current (receipts or issues booked on one side only)')
     # 3 Supplier split gap (RM Status by Make vs MB52) for glass
     for m,b in blocks.items():
         for sp in b.get('sup') or []:
             if sp['name']=='Unassigned':
                 add('Stock','Glass stock without supplier (RM Status vs MB52)','Low',b['common'],m,'MB52 total',plant_stock(b),'Sum by Make (RM Status)',plant_stock(b)-sp['stock'],
                     'Batches in MB52 that MIS RM Status does not assign to a Make','Ask MIS owner to map these batches to a supplier')
-    # 5 RM unit: WSA sheet UOM vs MIS MB52 unit
-    misu={}
-    for r in mis['MB52'].iter_rows(min_row=2,values_only=True):
-        c=str(r[2] or '').strip()
-        if c and r[7]: misu.setdefault(c,str(r[7]).strip())
-    for lab,sh in BW.get('sheets',{}).items():
-        for mname in sh['members']:
-            c=n2c.get(mname)
-            syn=lambda u: {'SQM':'M2','M2':'M2','PCS':'EA','PC':'EA','NOS':'EA','EA':'EA','SET':'EA','SETS':'EA','ROLL':'EA','ROLLS':'EA','ROL':'EA','KG':'KG','KGS':'KG','DR':'DR'}.get(_re.sub(r'[^A-Z0-9]','',str(u).upper()),_re.sub(r'[^A-Z0-9]','',str(u).upper()))
-            if c and sh['uom'] and misu.get(c) and syn(sh['uom'])!=syn(misu[c]):
-                add('Units','WSA sheet unit vs SAP unit','Low',mname,c,'',None,'',None,f"WSA sheet '{sh['sheet']}' says {sh['uom']}, MB52 uses {misu[c]} (quantities look like {misu[c]})",'Correct the unit label on the planning sheet')
-
-    # ---------- PLAN (next LIMIT_DAYS days) ----------
-    # 6 MIS plan vs WSA sheet demand
-    for lab,sh in _sheet_pools(BW.get('sheets',{})).items():
-        mems=[m for m in sh['members'] if m in n2c]
-        if not mems or not sh['dem']: continue
-        wsa=sum(v for d,v in sh['dem'].items() if today<=pd.Timestamp(d)<today+pd.Timedelta(days=H))
-        mis_p=sum(sum((blocks[n2c[m]].get('plan') or [])[:H]) for m in mems)     # every line, OEM included on both sides (user 1-Dec-2026)
-        if abs(mis_p-wsa)>max(1,0.10*max(mis_p,wsa)):
-            add('Plan',f'MIS plan vs WSA sheet demand (next {H} days)','High' if abs(mis_p-wsa)>0.25*max(mis_p,wsa,1) else 'Medium',' / '.join(mems),', '.join(n2c[m] for m in mems),
-                'WSA demand',wsa,'MIS plan',mis_p,f"WSA sheet{'s' if sh.get('n',1)>1 else ''} '{sh['sheet']}' Demand column vs MIS Total Plan Req"+(' (pooled sheet, MIS = total of its materials)' if len(mems)>1 else '')
-                +(' (one material on 2+ sheets, by customer and supplier: WSA = total of the sheets)' if sh.get('n',1)>1 else '')
-                +(' - about 2x: this glass sheet seems to plan front + back glass sets under one material' if mis_p and 1.8<wsa/mis_p<2.2 and 'glass' in sh['sheet'].lower() else ''),
-                'Align the production plan used by the planning file and MIS')
+    # ---------- PLAN ----------
     # 9 Customer names
     mis_c=set()
     for r in mis['Total Plan Req'].iter_rows(min_row=2,values_only=True):
@@ -257,7 +218,7 @@ def make_check_xlsx(issues, DS, path):
     hf=Font(name=AR,bold=True,color='FFFFFF',size=10); hfill=PatternFill('solid',fgColor=NAVY); bf=Font(name=AR,size=9)
     thin=Side(style='thin',color='BFBFBF'); bd=Border(left=thin,right=thin,top=thin,bottom=thin); ctr=Alignment(horizontal='center',vertical='center',wrap_text=True)
     sevfill={'High':'FFC7CE','Medium':'FFEB9C','Low':'DDEBF7'}
-    ws['A1']='Data check - discrepancies between MIS RM Dashboard, WSA planning file and MRP workbook'; ws['A1'].font=Font(name=AR,size=14,bold=True,color=NAVY)
+    ws['A1']='Data check - discrepancies between MIS RM Dashboard, PPC workbook and Settings'; ws['A1'].font=Font(name=AR,size=14,bold=True,color=NAVY)
     ws['A2']=(f"Run {dt.date.today():%d-%b-%Y}. Areas: Stock, Plan (next 30 days), In transit (matched shipment by shipment on BL number), Open PO, Units, Master data. "
               "Severity: High = can change a shortage decision; Medium = should be fixed; Low = tidy-up (collapsed - click + on the left). "
               "MIS layout = MIS columns read by position (header moved / wrong data). Below: MIS columns, Segmentation, Unit check, Pack sizes, Plan compare (collapsed - click + to open).")

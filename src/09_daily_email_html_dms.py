@@ -27,7 +27,7 @@ def write_daily_email(rows, d0, out_dir, dms=None):
         return f"{v:.1f} d" if v<1 else f"{v:,.0f} d"
     def dn(code,name):                                       # user, 19-Nov-2026: the email shows the Component Description from the PPC BOM instead of the material name (no BOM description = the name)
         return BOM_DESC.get(str(code or '').strip().upper()) or str(name)
-    def mat(r): return dn(r.get('code'),r['name'])+(f" ({str(r['where']).replace('Glass G12R Topcon ','')})" if r.get('where') else '')
+    def mat(r): return dn(r.get('code'),r['name'])
     def note(r):
         # Situation (user 3-Dec-2026 'dont leave blank, no need mention not covered days, focus on PR / PO ETA / ETD how many days late and
         # whether no PO or no PR yet'): next in-transit arrival after the stock-out = days late; overdue; then the open PO / PR (`prpo_note`).
@@ -182,10 +182,10 @@ def _cust_vendors(nm, code, rl):
     if v_: return list(v_)
     tk_=_toks(nm); hit_={tuple(x_) for k_,x_ in rl.items() if k_[1]==code and tk_ and tk_<=_toks(k_[0])}
     return list(next(iter(hit_))) if len(hit_)==1 else []
-def usage_vendors(code, where=None):
+def usage_vendors(code):
     """Vendors the customers of a web card may use (the customers of its BOM usage lines, `bom_use_of`): set of Settings vendors, or None when a
        customer has no rule (any vendor allowed) or the card has no customer line. User 22-Nov-2026: 'why do I still see FLAT arrive in glass for SB'."""
-    ln_=bom_use_of(code,where)[1]; rl_=_vendor_rules({}); c_=str(code or '').strip(); out=set()
+    ln_=bom_use_of(code)[1]; rl_=_vendor_rules({}); c_=str(code or '').strip(); out=set()
     import html as _h
     for l_ in ln_:
         v_=_cust_vendors(_h.unescape(l_.split(':')[0]),c_,rl_)
@@ -198,7 +198,7 @@ def vend_ok(vs, name):
     parts=[x_.strip() for x_ in re.split(r'\s+/\s+|;',str(name or '')) if x_.strip()]
     if not parts or all(p_.upper() in VP_UNKNOWN for p_ in parts): return True
     return any(p_.upper() in VP_UNKNOWN or any(_vend_hit(v_,p_) for v_ in vs) for p_ in parts)
-def bom_use_of(code, where=None):
+def bom_use_of(code):
     """BOM usage per module of a material for the web pages (user 21/22-Nov-2026 "show bom usage" - all 3 pages): short text ('1.2 m' or
        'Customer 1.2 · Customer 1.5 m') + the full lines with source (= 'Usage per module by customer' of Stock Check; substitute '+' lines left out)."""
     import html as _h
@@ -208,13 +208,6 @@ def bom_use_of(code, where=None):
         ln_=[l_.strip() for l_ in str(x_['usage_src']).split('\n') if l_.strip() and not l_.strip().startswith('+')]
         if ln_: use.setdefault(str(x_['b']['mat']).strip().upper(),ln_)
     ln_=use.get(str(code or '').strip().upper()) or []
-    if where and ln_:                                        # a row of ONE WSA sheet (back glass 333 on 2 sheets): only the customers whose first allowed vendor (Settings ALLOWED VENDORS) is a supplier of THAT sheet (user 22-Nov-2026 "why dont follow rule customers suppliers?")
-        g_=next((g for g in (WSA_REFS[0] or []) if g.get('sheet')==where and str(code or '').strip() in (g.get('codes') or [])),None)
-        sn_=[n_ for n_ in ((g_ or {}).get('ppcsup_names') or [])]
-        rl_=_vendor_rules({}); c_=str(code or '').strip()
-        vend_=lambda l_: _cust_vendors(l_.split(':')[0],c_,rl_)
-        keep_=[l_ for l_ in ln_ if not vend_(l_) or any(_vend_hit(v2_,n_) for v2_ in vend_(l_) for n_ in sn_)] if sn_ else ln_
-        ln_=keep_ or ln_
     pr_=[re.match(r'(.+?):\s*([\d.eE+-]+)\s*(.*?)\s*\((.*)\)$',l_) for l_ in ln_]
     if not ln_ or not all(pr_): return (e(' · '.join(ln_)) if ln_ else ''),[e(l_) for l_ in ln_]
     q_=list(dict.fromkeys(m_.group(2) for m_ in pr_)); u_=pr_[0].group(3)
@@ -235,7 +228,7 @@ def det_data(r, d0):
     z=next((k for k in range(n) if Sf_[k]<0),None)
     arr=[[f"{pd.Timestamp(x[0]):%d-%b-%y}",x[3]] for x in d if x[3]]
     import html as _h; e=_h.escape
-    c_=str(r.get('code') or '').strip().upper(); vs_=usage_vendors(r.get('code'),r.get('where'))   # suppliers the card's customers may not use are out (Settings ALLOWED VENDORS)
+    c_=str(r.get('code') or '').strip().upper(); vs_=usage_vendors(r.get('code'))   # suppliers the card's customers may not use are out (Settings ALLOWED VENDORS)
     dl=sorted([e_ for e_ in ETD_LATE if c_ in [str(x_).upper() for x_ in e_['codes']] and not e_.get('dead') and vend_ok(vs_,e_['shipper'])],key=lambda e_:e_['plant'])
     dlv_=[[f"{e_['plant']:%d-%b-%y}",e_['qty'],e(str(e_['po'] or '')),e(str(e_['shipper'] or '')),f"{e_['etd']:%d-%b-%y}",e(e_['status'])] for e_ in dl]   # = the ETD alert rows (PPC PR_PO)
     return dict(d=d,z=z,arr=arr[:12],na=len(arr),dlv=dlv_[:12],nd=len(dlv_))
@@ -283,7 +276,7 @@ def write_material_daily_update(rows, d0, out_dir):
     exp=_heat_expand(rows,d0); n_all=len(exp); e=_h.escape
     srt=sorted(exp,key=lambda r:(_heat_grp(r),)+bom_risk_key(r))      # user 25-Nov-2026: ALL materials like the BOM Material Dashboard (was only in_lead_time), in its row order
     if DMS_ORDER:
-        _ix={k_:i_ for i_,k_ in enumerate(DMS_ORDER)}; _nm=lambda r:str(r.get('name') or r.get('code') or '')+(f" ({str(r['where']).replace('Glass G12R Topcon ','')})" if r.get('where') else '')
+        _ix={k_:i_ for i_,k_ in enumerate(DMS_ORDER)}; _nm=lambda r:str(r.get('name') or r.get('code') or '')
         srt=[r for _,r in sorted(enumerate(srt),key=lambda t:(_ix.get((str(t[1].get('code') or '').strip().upper(),_nm(t[1])),10**6),t[0]))]
     def num(v):
         try: return None if v is None else round(float(v),1)
@@ -315,7 +308,7 @@ def write_material_daily_update(rows, d0, out_dir):
         W16=WEEK_VIEW_WEEKS; cvf_=bom_day_cover(r); Tf_=list(r.get('Tp') or [])     # Overview + Arrival strips = next 16 weeks (user 25-Nov-2026); list cards keep NW
         wkx=lambda arr: [next((num(v) for v in arr[7*w:7*w+7] if v is not None and not isinstance(v,str)),None) for w in range(W16)] if arr else None
         wk16_=wkx(cvf_); wa16_=[round(sum(t for t in Tf_[7*w:7*w+7] if t and t>0)) for w in range(W16)]
-        bu_,bl_=bom_use_of(r.get('code'),r.get('where'))
+        bu_,bl_=bom_use_of(r.get('code'))
         HZ=DET_DAYS+WEEK_VIEW_WEEKS*7                                     # Settings SUBSTITUTES on every tab (user 25-Nov-2026): substitute arrivals, days / qty it covers, cover with it
         sx_=[dict(n=e(f"{x_['n']} {x_['c']}"),u=e(str(x_['u'] or '')),ar=[[k_,num(t_)] for k_,t_ in enumerate(x_['T'][:HZ]) if t_>0.5],
                   us=[[k_,round(float(v_),3)] for k_,v_ in enumerate(x_['use'][:HZ]) if v_>1e-6]) for x_ in r.get('sub_x') or []]     # use: 3 decimals so period totals = the subcov text (checker: 94,342 vs 94,341)
@@ -340,7 +333,7 @@ def write_material_daily_update(rows, d0, out_dir):
             wkp_=[next((num(v) for v in cv2_[7*w:7*w+7] if v is not None and not isinstance(v,str)),None) for w in range(NW)]; wkp16_=wkx(cv2_)
         gv_=r.get('sub_give'); gv_=dict(n=e(f"{gv_['n']} {gv_['c']}"),us=[[k_,round(float(v_),3)] for k_,v_ in enumerate(gv_['use'][:HZ]) if v_>1e-6]) if gv_ else None
         c_=r.get('cls'); c_=4 if c_ is None else int(c_)
-        data.append(dict(n=e((r.get('name') or r.get('code') or '')+(f" ({str(r['where']).replace('Glass G12R Topcon ','')})" if r.get('where') else '')),c=e(str(r.get('code') or '')),d=e(BOM_DESC.get(str(r.get('code') or '').strip().upper()) or ''),ch=det_data(r,d0),
+        data.append(dict(n=e((r.get('name') or r.get('code') or '')),c=e(str(r.get('code') or '')),d=e(BOM_DESC.get(str(r.get('code') or '').strip().upper()) or ''),ch=det_data(r,d0),
             nxl=e(next_arrival_text(r,d0)),
             vs=[dict(n=e(vp_sub_name(s_).strip()),st=num(s_['st']),it=num(s_['it']),nd=num(s_['need']),dy=num((s_.get('ev') or {}).get('days')),di=num((s_.get('ev') or {}).get('days_it')),rk=(ALERT_CLS[s_['ev']['cls']][0] if (s_.get('ev') and not s_['nc']) else ''),per=e(str(s_['per'] or '').replace('\n',' · ')),z=s_.get('first') is not None,nc=s_['nc'],nxl=e(s_['nxl'])) for s_ in vp_subs(r)],   # Settings ALLOWED VENDORS supplier sub-rows (user 28-Nov-2026)
             g=_heat_grp(r),k=c_,lt=lt,N=N,st=num(stock),u=e(str(r.get('uom') or '')),nd=num(need),
@@ -352,7 +345,7 @@ def write_material_daily_update(rows, d0, out_dir):
             cv=[(None if (isinstance(v,str) or v is None) else round(min(float(v),60.0),1)) for v in cvd],wk=wk,wa=wa,
             nx=([f"{pd.Timestamp(r['nx'][0]):%d-%b}",num(r['nx'][1])] if r.get('nx') else None),
             pp=pp_,ppc=ppc_,wkp=wkp_,wk16=wk16_,wa16=wa16_,wks16=wkx(r.get('cv_sub')),wkp16=wkp16_,pu=num(pu_) if pu_>1e-9 else None,sx=sx_,zc=zc_,wks=wks_,gv=gv_,sn=e(str(r.get('subnote') or '')),il=bool(in_lead_time(r)),
-            bd=[[e(h_),e(v_)] for h_,v_ in DMS_INFO.get((str(r.get('code') or '').strip().upper(),str(r.get('name') or r.get('code') or '')+(f" ({str(r['where']).replace('Glass G12R Topcon ','')})" if r.get('where') else '')),[])]))   # every BOM Weekly column (user 25-Nov-2026)
+            bd=[[e(h_),e(v_)] for h_,v_ in DMS_INFO.get((str(r.get('code') or '').strip().upper(),str(r.get('name') or r.get('code') or '')),[])]))   # every BOM Weekly column (user 25-Nov-2026)
     nbd=sum(1 for x_ in data if x_['bd'])
     if data: print(f"  5_Web: BOM Material Dashboard columns shown for {nbd} of {len(data)} listed materials"+('' if nbd==len(data) else ' (NOTE: rows without a BOM Weekly row: '+', '.join(x_['c'] for x_ in data if not x_['bd'])+')'),flush=True)
     meta=dict(H=DET_DAYS,CH=CAL_DAYS,WW=WEEK_VIEW_WEEKS,to=max(0,(pd.Timestamp(dt.date.today())-pd.Timestamp(d0).normalize()).days),d0=f"{d0:%Y-%m-%d}",d0t=f"{d0:%d-%b-%Y}",tot=n_all,run=f"{dt.datetime.now():%d-%b-%Y %H:%M}",
@@ -594,15 +587,10 @@ $('#q').addEventListener('input',e=>{Q=e.target.value.trim().toLowerCase();F=='c
 
 def _add_it_sup_col(w, hr, at, rows_, code_col, text_col, dark=False, head=IT_SUP_HEAD, fn=None, oneline=False, width=None):
     """Insert the 'In transit supplier name (qty)' column before column `at` (header row hr, data rows rows_); freeze pane and
-       autofilter follow. Codes: the code cell (several joined by ' / ' or ', '); the WSA sheet: '(WSA sheet: X)' or a
-       '(... Back)' label of the text cell - only for a material on 2+ WSA sheets. head / fn(codes, sheet, own) = another column the
+       autofilter follow. Codes: the code cell (several joined by ' / ' or ', '). head / fn(codes) = another column the
        same way (a number: 'Pending GRN Qty', `pending_grn_qty`)."""
     from copy import copy as _cp
     from openpyxl.utils import column_index_from_string as _CI
-    shared={}
-    for g_ in WSA_REFS[0] or []:
-        for c_ in g_.get('codes') or []: shared.setdefault(c_,[]).append(g_.get('sheet'))
-    shared={c_:v_ for c_,v_ in shared.items() if len(v_)>1}
     fz=w.freeze_panes; flt=w.auto_filter.ref
     _ins_cols(w,at,1)
     h=w.cell(hr,at,head); h._style=_cp(w.cell(hr,at-1)._style); h.alignment=Alignment(horizontal='center',vertical='center',wrap_text=True)
@@ -612,14 +600,7 @@ def _add_it_sup_col(w, hr, at, rows_, code_col, text_col, dark=False, head=IT_SU
         codes=[c_ for c_ in re.split(r'\s*(?:/|,|\+|\n)\s*',str(w.cell(r_,code_col).value or '')) if IT_CODE.match(c_.strip())]
         if not codes:                                              # a Count row without a material code
             c=w.cell(r_,at,'-'); c._style=_cp(w.cell(r_,at-1)._style); c.number_format='General'; continue
-        tx=str(w.cell(r_,text_col).value or ''); sh=None
-        if any(c_ in shared for c_ in codes):
-            cand=[s_ for c_ in codes for s_ in shared.get(c_,[])]
-            m_=re.search(r'\(WSA sheet:\s*([^)]+)\)',tx)
-            if m_: sh=next((s_ for s_ in cand if s_==m_.group(1).strip()),None)
-            m_=re.search(r'\(([^()]+)\)\s*$',tx)
-            if sh is None and m_: sh=next((s_ for s_ in cand if s_.endswith(' '+m_.group(1).strip())),None)
-        v_=(fn or it_sup_text)(codes,sheet=sh)
+        v_=(fn or it_sup_text)(codes)
         c=w.cell(r_,at,v_); c._style=_cp(w.cell(r_,at-1)._style); c.number_format='General'
         if not isinstance(v_,str):                                 # a quantity
             c.number_format='#,##0'; c.alignment=Alignment(horizontal='right',vertical='center'); n_+=1; continue
@@ -680,26 +661,20 @@ def pending_grn():
             qty[c_]=qty.get(c_,0.0)+q_; hit.append((p,x,c_,q_))
     PGRN[0]=dict(qty=qty,lines=hit,miss=miss)
     return PGRN[0]
-def pending_grn_qty(codes, sheet=None, own=False):
-    """'Pending GRN Qty' of a 4_Status row: the codes of the row added up; a material on 2+ WSA sheets with its sheet =
-       only the suppliers of that sheet (same split as `it_sup_text`). '-' = nothing pending GR."""
+def pending_grn_qty(codes):
+    """'Pending GRN Qty' of a 4_Status row: the codes of the row added up. '-' = nothing pending GR."""
     d=pending_grn(); al_=BOM_ALIAS[0] or {}; cs=set(codes)|{al_.get(c_,c_) for c_ in codes}
-    nm=None
-    if sheet:
-        g=next((g_ for g_ in (WSA_REFS[0] or []) if sheet in (g_.get('sheet'),g_.get('label'))),None); nm=(g or {}).get('ppcsup_names')
-    t=sum(q_ for p,x,c_,q_ in d['lines'] if c_ in cs and (not nm or ' '.join(str(x.get('supplier') or '').split()) in nm))
+    t=sum(q_ for p,x,c_,q_ in d['lines'] if c_ in cs)
     return round(t) if t else '-'
-def it_pod_status(codes, sheet=None, own=False, kind='pod'):
+def it_pod_status(codes, kind='pod'):
     """'POD (port of discharge)' / 'In transit STATUS' of a 4_Status row (user 25-Nov-2026: "bom material dashboard and web dashboard
        has info about POD and STATUS column from in transit"): the PPC In_Transit columns POD / STATUS of the lines that are counted as in
-       transit for this material (same lines, same sheet / supplier split as 'Pending GRN Qty'). POD = the port (one port: its name; 2+ ports:
+       transit for this material (same lines as 'Pending GRN Qty'). POD = the port (one port: its name; 2+ ports:
        'PORT: dates' per port); STATUS = 'status text: arrival dates' per distinct status (first 4 dates + '+N more'). '-' = nothing in transit /
        empty. Information only - in no calculation."""
-    al_=BOM_ALIAS[0] or {}; cs=set(codes)|{al_.get(c_,c_) for c_ in codes}; nm=None
-    if sheet:
-        g=next((g_ for g_ in (WSA_REFS[0] or []) if sheet in (g_.get('sheet'),g_.get('label'))),None); nm=(g or {}).get('ppcsup_names')
+    al_=BOM_ALIAS[0] or {}; cs=set(codes)|{al_.get(c_,c_) for c_ in codes}
     lines=((CAP[0] or {}).get('ppc') or {}).get('lines') or []
-    xs=sorted([x for x in lines if x.get('mat') in cs and x.get('date') is not None and (not nm or ' '.join(str(x.get('supplier') or '').split()) in nm)],key=lambda x: x['date'])
+    xs=sorted([x for x in lines if x.get('mat') in cs and x.get('date') is not None],key=lambda x: x['date'])
     key='pod' if kind=='pod' else 'status'
     g_={}                                                        # text -> arrival dates (shortest list first read: 'IN-TRANSIT: 29-Nov, 01-Dec, 05-Dec +4 more')
     for x in xs:
@@ -708,8 +683,8 @@ def it_pod_status(codes, sheet=None, own=False, kind='pod'):
     if not g_: return '-'
     if kind=='pod' and len(g_)==1: return next(iter(g_))        # one port: its name only
     return ' | '.join(f"{t_}: {', '.join(list(dict.fromkeys(d_))[:4])}"+(f" +{len(set(d_))-4} more" if len(set(d_))>4 else '') for t_,d_ in g_.items())
-def pod_text(codes, sheet=None, own=False): return it_pod_status(codes,sheet,own,'pod')
-def status_text(codes, sheet=None, own=False): return it_pod_status(codes,sheet,own,'status')
+def pod_text(codes): return it_pod_status(codes,'pod')
+def status_text(codes): return it_pod_status(codes,'status')
 def sub_rows_of(w, hr, jc, jn):
     """Supplier sub-rows of a 4_Status sheet (Settings ALLOWED VENDORS, `vp_sub_name`: '↳ <supplier> · <customers>', no code): {row: (parent code, its
        `vp_subs` dict)} - the parent = the nearest row above with an item code, the sub = the one whose name matches. ONE finder for the columns that
@@ -777,7 +752,7 @@ def _ms_eta_cols(w, hr=2):
     if not jo or not jc: return 0
     rows_=[r_ for r_ in range(hr+1,w.max_row+1) if w.cell(r_,jc).value]
     for k_,(h_,kd_) in enumerate(((PO_HEAD,'PO'),(PR_HEAD,'PR')),1):
-        _add_it_sup_col(w,hr,jo+k_,rows_,jc,hd.get('Item name') or jc,head=h_,fn=lambda c,sheet=None,own=False,k=kd_: pr_po_text(c,sheet,own,kind=k),oneline=True,width=34)
+        _add_it_sup_col(w,hr,jo+k_,rows_,jc,hd.get('Item name') or jc,head=h_,fn=lambda c,k=kd_: pr_po_text(c,kind=k),oneline=True,width=34)
     for m_ in list(w.merged_cells.ranges):                         # the band over 'Overdue in transit' covers the two new columns too
         if m_.min_row<hr and m_.max_col==jo:
             r1,c1,r2=m_.min_row,m_.min_col,m_.max_row; w.unmerge_cells(str(m_)); w.merge_cells(start_row=r1,start_column=c1,end_row=r2,end_column=jo+2)
@@ -1290,7 +1265,7 @@ def make_daily_material_status(out_path, src_wb, AL_ORDER, bom, cnt_hdr, cnt_row
             j=_col_of(w,2,'Arrival at plant (Final AtA)')           # user 24-Nov-2026: ETA (PPC PR_PO delivery date) right next to AtA
             if j and PRPO_LINES:                                    # user 24-Nov-2026 'Segregate PR and PO ETA': two columns, PO next to AtA, PR after it
                 for h_,k_ in ((PR_HEAD,'PR'),(PO_HEAD,'PO')):       # each is inserted right after AtA, so the last one (PO) ends up next to it
-                    npo=_add_it_sup_col(w,2,j+1,_code_rows(w,3,1),1,2,head=h_,fn=lambda c,sheet=None,own=False,k=k_: pr_po_text(c,sheet,own,kind=k),oneline=True,width=34)
+                    npo=_add_it_sup_col(w,2,j+1,_code_rows(w,3,1),1,2,head=h_,fn=lambda c,k=k_: pr_po_text(c,kind=k),oneline=True,width=34)
             neta=_eta_cols_days(w,2,_code_rows(w,3,1),1)             # user 25-Nov-2026: PO / PR quantity -> days of cover
             j=_col_of(w,2,PGRN_HEAD)                                # user 25-Nov-2026: POD + STATUS of the PPC In_Transit lines, right after Pending GRN Qty
             if j:
@@ -1407,7 +1382,7 @@ def review_panel_html(rows, d0, out_dir):
     E=lambda v: _h.escape(str(v)); t0=pd.Timestamp(d0).normalize()
     D=lambda d_: f"{pd.Timestamp(d_):%d-%b}"
     def cov(v): return '-' if v is None else ('0 days' if v<0.05 else (f"{v:.1f} days" if v<1 else f"{v:,.0f} days"))
-    def nm(r): return str(r['name']).split('\n')[0]+(f" ({str(r['where']).replace('Glass G12R Topcon ','')})" if r.get('where') else '')
+    def nm(r): return str(r['name']).split('\n')[0]
     def fd(r): return pd.Timestamp(r['first']).normalize() if r.get('first') is not None else None
     def per(r): return str(r.get('per') or 'none in the plan').replace('\n','; ')
     def arr(r):
@@ -1496,7 +1471,7 @@ def review_panel_html(rows, d0, out_dir):
         ([_rv_it(r,f"{nm(r)}: stock zero {D(fd(r))}, next arrival {D(a_)} = {d_} day(s) late") for r,d_,a_ in late]),'red' if late else 'ok')
     od=[r for r in rm_ if isinstance(r.get('ovd'),(int,float)) and r['ovd']>0]
     def pg(r):
-        try: return pending_grn_qty([r['code']],r.get('where'))
+        try: return pending_grn_qty([r['code']])
         except Exception: return '-'
     add('scm','Which arrivals are overdue or waiting for GR?',
         (f"Arrivals overdue for {_pl(len(od),'raw material')} - not yet in SAP stock" if od else 'No arrival is overdue'),

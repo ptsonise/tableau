@@ -17,7 +17,7 @@ ROOT = os.path.join(HERE, 'output', 'regress')
 INPUTS, BASE, LATEST = (os.path.join(ROOT, n) for n in ('inputs', 'baseline', 'latest'))
 WORK = os.path.join(ROOT, 'work')
 MANIFEST = os.path.join(BASE, 'manifest.json')
-OUT_RX = re.compile(r'^[1-8]_[A-Za-z]+_\d{4}-\d{2}-\d{2}( \(2\))?\.(xlsx|html|eml|txt)$')
+OUT_RX = re.compile(r'^[1-8]b?_[A-Za-z0-9_-]+?_\d{4}-\d{2}-\d{2}( \(2\))?\.(xlsx|html|eml|txt)$')
 UPLOAD_PREFIX = re.compile(r'^[0-9a-f]{8}-')          # claude.ai upload names: 'eec69628-MIS_RM_Dashboard_-_WSA.xlsx'
 CANON = {'wsa - raw material planning per day': 'WSA - Raw Material planning per day.xlsx',
          'mis rm dashboard - wsa': 'MIS RM Dashboard - WSA.xlsx'}
@@ -45,22 +45,15 @@ def git_rev():
         return '?'
 
 
-def find_wsa(folder):
-    for n in os.listdir(folder):
-        if n.lower().startswith('wsa') and n.lower().endswith('.xlsx'): return os.path.join(folder, n)
-    sys.exit(f'No WSA - Raw Material planning per day.xlsx in {folder}')
-
-
 def run(dest):
     """Copy the saved inputs to a clean work folder (mtimes kept: MB52 file date = BASE DATE), run, move the outputs to dest."""
     for d in (WORK, dest):
         shutil.rmtree(d, ignore_errors=True); os.makedirs(d)
     for n in os.listdir(INPUTS): shutil.copy2(os.path.join(INPUTS, n), os.path.join(WORK, n))
-    wsa = find_wsa(WORK)
     t0 = time.time()
     log_p = os.path.join(dest, 'run_log.txt')
     with open(log_p, 'w', encoding='utf-8') as log:
-        rc = subprocess.run([sys.executable, os.path.join(HERE, 'update_inbound.py'), wsa], cwd=WORK,
+        rc = subprocess.run([sys.executable, os.path.join(HERE, 'update_inbound.py')], cwd=WORK,
                             stdout=log, stderr=subprocess.STDOUT).returncode
     secs = time.time() - t0
     outs = sorted(n for n in os.listdir(WORK) if OUT_RX.match(n))

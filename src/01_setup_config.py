@@ -4,31 +4,27 @@
 =================================================================
 
 WHAT IT DOES
-  Reads your daily WSA file, your PPC workbook (incl. Settings, Index, Common Name, Material Group, Batch Master) and the MIS RM Dashboard.
+  Reads your PPC workbook (incl. Settings, Index, Common Name, Material Group, Batch Master) and the MIS RM Dashboard.
   Writes two files:
     - 1_MRP_<today>.xlsx   (ALERT, ETD alert, Action List, Stock Check, MRP Daily, MRP by Line,
                                 MRP Weekly, In Transit Status, Substitute Advice, Check, Settings, ...)
-    - 3_Inbound_<today>.xlsx     (deliveries, to-chase, changes, ETD alert; no ALERT sheets - the ALERT is on 1_MRP)
+    - 3_Inbound_<today>.xlsx     (ETD alert, Materials, Below zero, PPC In Transit; no ALERT sheets - the ALERT is on 1_MRP)
     - 4_Status_<today>.xlsx  (BOM Material Dashboard - Weekly, Material Status = every material, moved from 1_MRP 30-Nov-2026; RM Issues = 1_MRP since 1-Dec-2026)
     - 6_Email_<today>.html   (the daily email to top management as ONE phone page - open it on the iPhone / share it)
 
 HOW TO RUN
-  Put these three files in the same folder (MRP.xlsx is no longer needed since 1-Dec-2026: its sheets are in the PPC file):
-    1. WSA - Raw Material planning per day.xlsx
-    2. PPC*.xlsx
-    3. MIS RM Dashboard - WSA.xlsx
+  Put these two files in the same folder as the script (MRP.xlsx is no longer needed since 1-Dec-2026: its sheets are in the PPC file;
+  your frozen WSA file is NOT read any more since 4-Dec-2026 - leave it out, or leave it there: it is ignored):
+    1. PPC*.xlsx
+    2. MIS RM Dashboard - WSA.xlsx
 
   Then double-click or run:
     python update_inbound.py
 
   Or with the file names:
-    python update_inbound.py "WSA - Raw Material planning per day.xlsx" "MIS RM Dashboard - WSA.xlsx"
+    python update_inbound.py "PPC.xlsx" "MIS RM Dashboard - WSA.xlsx"
 
-  YOUR WSA FILE IS ONLY READ, NEVER CHANGED (frozen since 3-Dec-2026). Every run first rebuilds its planning sheets in a TEMPORARY
-    copy (module plan x BOM, stock, MIS In Transit; front / back glass on their own sheets; Settings ALLOWED VENDORS) and builds
-    3_Inbound, 1_MRP and the status files from that copy; the copy is deleted at the end. There is NO 2_WSA output any more
-    (retired 3-Dec-2026; an older 2_WSA file goes to the 'backup' folder at the next good run).
-    To skip the rebuild (old behaviour, numbers differ):  python update_inbound.py --no-align
+  ONE RUN, NO WSA FILE (4-Dec-2026): every number comes from MIS, the PPC workbook and Settings. There is NO 2_WSA output (retired 3-Dec-2026).
     SAFE SAVE: every output is written into the folder '_new_outputs' first. Only when the whole run worked and every new
     file reads back are they moved in; the previous set goes to the folder 'backup' (one set: the one before is deleted).
     A failed run changes no output (its summary: 7_Summary_<date>_FAILED.txt). An output file open in Excel = the run
@@ -70,7 +66,7 @@ OUT_SHEETS={
         ('No Demand','NoDemand'),('Settings','Settings'),('Movement Log','Moves'),('Module Plan','ModulePlan'),('BOM','BOM'),('Stock Count','Count'),
         ('Stock Data','StockData'),('ALERT Calc','AlertCalc'),('ALERT Plan lines','AlertPlan'),('ALERT Arrival lines','AlertArrivals'),('How it works','HowItWorks'),
         ('MIS Layout','MISLayout'),('Definitions','Definitions')],
- 'inb':[('ETD alert','ETD'),('Summary','Summary'),('Below zero','BelowZero'),('PPC In Transit','PPCTransit'),('Other materials','Other'),('Read me','ReadMe')],   # To chase / Inbound / By Week / Changes retired 3-Dec-2026 (WSA frozen)
+ 'inb':[('ETD alert','ETD'),('Materials','Materials'),('Below zero','BelowZero'),('PPC In Transit','PPCTransit'),('Read me','ReadMe')],   # To chase / Inbound / By Week / Changes retired 3-Dec-2026 (WSA frozen)
  'dms':[('BOM Material Dashboard - Weekly','Dashboard'),('Material Status','Direct Materials'),('Indirect Materials','Indirect Materials')]}      # user 1-Dec-2026: '01 Weekly' -> '01 Dashboard', RM Issues -> 1_MRP, '02 Status' -> '02 Direct Materials', + '03 Indirect Materials' (PPC CS_Usage)
 PLAIN_SHEETS=('dms',)      # user 2-Dec-2026 '4_status, dont put number in sheet name': 4_Status / 4b sheets = plain names, tab order unchanged
 def _sheet_label(key,i_,s_): return s_ if key in PLAIN_SHEETS else f'{i_+1:02d} {s_}'
@@ -261,14 +257,12 @@ def _say_locked(files, when):
           +'\n'.join('    '+os.path.relpath(f_,OUTDIR) for f_ in files)+'\n'+'#'*100,flush=True)
 def stage_start():
     """Before anything is written: stop when an output file is open; make an empty staging folder (one left by a killed run is removed -
-       never used). Step 2 of the alignment (env UPD_STAGE) writes into its parent's folder; the parent commits."""
-    env_=os.environ.get('UPD_STAGE')
-    if env_ and os.path.isdir(env_): STAGE.update(dir=env_,own=False); return
+       never used)."""
     lk_=locked_outputs()
     if lk_: _say_locked(lk_,'before the run'); sys.exit(1)
     import shutil, atexit
     st_=os.path.join(OUTDIR,STAGE_DIR); shutil.rmtree(st_,ignore_errors=True); os.makedirs(st_)
-    STAGE.update(dir=st_,own=True); os.environ['UPD_STAGE']=st_; os.environ['UPD_OUTDIR']=OUTDIR
+    STAGE.update(dir=st_,own=True)
     atexit.register(_stage_drop)
 def _stage_drop():
     """End of a run that did NOT commit (atexit): the new files go, the previous outputs stay as they were; the run summary is kept as
@@ -391,9 +385,6 @@ def _run_stop_hook(t_, v_, tb_):
         elif g_.get('OUTDIR') and os.path.isdir(g_['OUTDIR']):   # stopped while the inputs were being found (before the summary code is loaded)
             with open(summary_path(),'a',encoding='utf-8') as h_: h_.write('--- RUN SUMMARY: STOPPED ---\n'+'\n'.join(ex_)+'\n\n')
     except Exception as e_: builtins.print(f'NOTE: run summary not written ({type(e_).__name__}: {e_})')
-    if g_.get('ALIGN_MODE') and g_['ALIGN_MODE'][0]:      # step 1 stopped: its temporary folders go (step 2 never starts)
-        for d_ in (g_.get('ROWS_CACHE_DIR'),g_.get('_ALIGN_TMP')):
-            if d_: shutil.rmtree(d_,ignore_errors=True)
 sys.excepthook=_run_stop_hook
 warnings.filterwarnings('ignore')
 import pandas as pd
@@ -407,7 +398,7 @@ try:
 except Exception: pass
 if not str(_oxl_pkg.__version__).startswith('3.1'):
     print(f'WARNING: the speed patches below were written for openpyxl 3.1.x (you have {_oxl_pkg.__version__}). If a file fails to open or save, run: pip install "openpyxl==3.1.5"',flush=True)
-# SPEED: the same sheet of an input file was parsed 3 times per step (WSA planning sheets: extract_fast, _wsa_read, dashboard code).
+# SPEED: the same sheet of an input file was parsed 3 times per step (dashboard code).
 # A read-only sheet read in full with values_only (every row, every column) is kept in memory the first time it is read to the end;
 # later full reads and row ranges inside it are served from it. Same rows, same values; nothing is kept when a reader stops early,
 # and the key holds the file's size + modified time, so a file saved during the run is read again.
@@ -436,7 +427,7 @@ def _ro_cbr(self, min_col, min_row, max_col, max_row, values_only=False):
     return gen()
 _oxl_ro.ReadOnlyWorksheet._cells_by_row=_ro_cbr
 # SPEED: when a workbook is opened read-only (to read values), only number formats are needed (to recognise dates).
-# openpyxl normally rebuilds every font / fill / named style first - the WSA file has ~36,000 named styles, which took
+# openpyxl normally rebuilds every font / fill / named style first - the old WSA file had ~36,000 named styles, which took
 # about 70% of the run time. Read-only loads now parse just the number formats; normal loads (copying formats) are unchanged.
 import openpyxl.reader.excel as _oxl_reader
 from openpyxl.styles.stylesheet import Stylesheet as _OxlStylesheet
@@ -495,10 +486,10 @@ from collections import Counter
 # =================================================================
 # Target days, ALERT 'under N days', safety stock and look-ahead = each material's TRANSIT LEAD TIME (`tgt_days`, user rule Nov 2026);
 # a production line's threshold = the longest lead time of its materials (LINE_LT). Only the fallback lead times below are numbers.
-LEAD_TIME_RM    = 49     # days from order to plant for raw materials when the WSA file has no ETD history (used for planned order release)
+LEAD_TIME_RM    = 49     # days from order to plant for raw materials when the MIS receipt log has no history (used for planned order release)
 LEAD_TIME_CSPM  = 14     # days from order to plant for packaging / consumables
 def lt_of(b):
-    """Transit lead time (days) of a material: Settings TRANSIT LEAD TIME 'Your lead time', else median of the lead time log (MIS receipts, 2+ shipments) / its frozen WSA deliveries, else Settings lead time RM / packaging."""
+    """Transit lead time (days) of a material: Settings TRANSIT LEAD TIME 'Your lead time', else median of the lead time log (MIS receipts, 2+ shipments), else Settings lead time RM / packaging."""
     return max(1,int(b.get('lt_used') or (LEAD_TIME_CSPM if b.get('count_stock') else LEAD_TIME_RM) or 1))
 def tgt_days(lt):
     """Days threshold of a material = its transit lead time (user rule, Nov 2026: Settings rows 6-19 'change all values to transit
@@ -526,7 +517,7 @@ def usage_day(P, lt, k0=0):
 # SAFETY STOCK / REORDER POINT (user 28-Nov-2026, option A 'service level', replaces 'safety stock = lead time of usage' everywhere):
 #   SS = z(service level of the ABC x XYZ class) x sqrt(LT x sd_day^2 + Usage/Day^2 x sd_LT^2) ; ROP = Usage/Day x LT + SS
 SS_SL={'AX':98,'AY':97,'AZ':95,'BX':95,'BY':95,'BZ':92,'CX':90,'CY':90,'CZ':90,'PM':90}   # service level % per class - Settings table SAFETY STOCK
-SS_LT_SD_PCT=25                     # lead-time variation (% of lead time) when the WSA history has < 2 deliveries - Settings row
+SS_LT_SD_PCT=25                     # lead-time variation (% of lead time) when the lead time log has < 2 shipments - Settings row
 INPUT_MAX_AGE_DAYS=2                # input check (validate_inputs): WARNING when an input file was saved more than 2 days ago - Settings row 'Input file max age (days)' / --max-age N
 SS_STATS={}                         # material code -> dict(cv = daily demand variation, sd_lt = lead-time std days, n_lt, cls = 'AX'..'PM')
 def demand_cv(P, lt, k0=0):
@@ -535,7 +526,7 @@ def demand_cv(P, lt, k0=0):
     if len(nz)<2: return 0.0
     m=sum(nz)/len(nz); return (sum((v-m)**2 for v in nz)/len(nz))**0.5/m
 def ss_rop(code, need, lt):
-    """Safety stock + reorder point of a material: ONE function for MRP Daily, Material Status, RM Issues, 4_Status, 2_WSA.
+    """Safety stock + reorder point of a material: ONE function for MRP Daily, Material Status, RM Issues, 4_Status.
        need = Usage/Day of the row, lt = its transit lead time. Returns dict(ss, rop, sl, z, cls, sd_d, sd_lt)."""
     from statistics import NormalDist
     s=SS_STATS.get(str(code or '').upper()) or {}; d=float(need or 0.0); L=tgt_days(lt)
