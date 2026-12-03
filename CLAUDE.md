@@ -105,7 +105,9 @@ back through `old_names_copy`. New sheet = add it to the table.
 - **1_MRP**: ALERT first tab (Material Status moved to 4_Status, user 30-Nov-2026); ALERT (formulas) / Calc / line sheets; ETD alert; NO dashboard sheets;
   no hidden sheets. ALERT = band row 1, header row 2, data from row 3 (`ALERT_HR`=2; NO summary boxes, class cards or note, user 27-Nov-2026). No 'Action' column on any sheet. No INVENTORY / QUALITY on ALERT / Material Status.
 - **1_MRP sheets 1-5** (ALERT, ETD alert, Action List, ALERT (formulas), RM Issues = '05 Issues', moved back from 4_Status user 1-Dec-2026) = 5_Web look (`web_style_mrp`, user 27-Nov-2026; news-app look 29-Nov-2026: red tab, Georgia red title, red group labels over a black rule, Georgia item names); presentation only.
-- **Inbound**: no ALERT sheets (only 'ETD alert').
+- **3_Inbound** = ETD alert, Summary, Below zero, PPC In Transit, Other materials, Read me; no ALERT sheets. **WSA delivery rows retired** (user 3-Dec-2026, WSA frozen step 3,
+  option 'retire'): NO 'Inbound' / 'To chase' / 'By Week' / 'Changes' sheets, no 'Plant + Port Days' (scheduled deliveries), no Action List 'In transit (total qty, WSA RM Planning)',
+  no Check 'in transit MIS vs WSA' (deleted, do not rebuild). Open PO = 'ETD alert', shipments = 'PPC In Transit'. Frozen WSA deliveries = lead-time fallback history only (`BW['deliv']`).
 - **Excel font** (user 30-Nov-2026): EVERY cell of every .xlsx output (1_MRP, 3_Inbound, 4_Status) = Calibri 9 (`OUT_FONT`, `xlsx_font`: zip edit of the
   font table at the end, so bold / italic / colours and cached values stay; overrides the Georgia / Segoe names of the web look in Excel).
 - **4_Status sheet names have NO number** (user 2-Dec-2026: 'Dashboard', 'Direct Materials', 'Indirect Materials'; `PLAIN_SHEETS` in src/01; other files keep numbers; the '01 / 02 / 03' below = tab order). **All 3 sheets open filtered after the run** (Show = 1 = cover < 22 days, `cust_filter_cols`; 02 and 03 too, 2-Dec-2026).
@@ -151,7 +153,6 @@ A number not listed = DEFAULT; add it here + `check_rules.py` when touched. Chan
 | `CUST_TARGET_DEFAULT` | Pepper 3000, Lucky 7 3000, Crimson 3600, SB 3600, Snowflake 4000 OEM | USER |
 | `ALERT_HORIZON` / `RISK_DAYS` / `RELEASE_WINDOW` / `ETD_SOON` | 112 / 5 / 7 / 7 | USER |
 | `RESCHED_OUT_X` / `SHORT_HORIZON` / `ATA_SHOW` / `MOVE_DAYS` | 3 / 60 / 4 / 14 | USER |
-| `SHORT_LEAD` / `LONG_LEAD` | 20 / 75 | USER |
 | `DASH_STEP2` / `DASH_BLUE1` / `DASH_BLUE2` / `DASH_MIN_LT` | 14 / 14 / 39 / 14 | USER |
 | `PRINT_MAX_COVER` | < 22 days | USER |
 | `PRINT_MIN_SCALE` | 55 % | DEFAULT |
@@ -163,7 +164,7 @@ A number not listed = DEFAULT; add it here + `check_rules.py` when touched. Chan
 | PPC line without ATA (no Final AtA column) | Revised ETA Port + 5 | USER |
 | PPC In_Transit line needs | ETD + ETA + BL# + Final AtA | USER |
 | Status WATCH | lead time + 14 | USER |
-| Tracing / Inbound AQ / In_Transit read stop | 2+ points / 3+ days / 500 empty rows | USER |
+| Tracing / In_Transit read stop | 2+ points / 500 empty rows | USER |
 
 ## How to work on this repo
 1. Get a concrete symptom first (material code, sheet, value shown, value expected). Don't guess.
@@ -198,7 +199,7 @@ updated yet. DMS 'Other Materials' mostly 'No demand' (PPC Count col K XLOOKUP).
 
 ## Open points (ask the user; remove when answered)
 - PPC 'PO' sheet has NO delivery date column: 88 open PO lines (glass 333 469,811 / 312 336,900 / 356 57,000, CS / PM) have no date when the PO has no PR line -> left out of cover 3 + ETD alert (Check + WARNING). Ask: add the delivery date (ME2M / EKET schedule line) to the SAP PO export.
-- WSA frozen step 3, rest (2_WSA output retired 3-Dec-2026): 3_Inbound WSA delivery sheets ('Inbound', 'By Week', 'To chase') + Action List 'In transit (total qty, WSA RM Planning)' still read the frozen WSA rows; and step 2 still runs on the aligned copy (dropping it changes 1_MRP: 333 per sheet, stock, usage - tested 3-Dec-2026). Ask: retire / replace them next?
+- WSA frozen, after step 3 (done 3-Dec-2026): step 2 still runs on the aligned copy of the frozen WSA file (its planning-sheet layout: 333 per sheet, glass split, Below zero / Summary days); dropping it changes 1_MRP (tested 3-Dec-2026). Ask: replace the WSA sheet layout by the MIS / PPC data (a step 4)?
 - -DCR + physical count: today the count is taken as covering the -DCR rolls (checker: 17-Nov count put DCR busbar under the base code). Ask: does the PPC count include -DCR stock? If NOT, add it.
 - Substitute RTV drum RMRTV00000006-DCR (DR) / RMRTV00000013 (ML): no KG conversion known -> substitute cover blank. Ask: KG per DR / per ML (PPC Count row).
 - A counted material whose SAP GR is posted BEFORE its count date is also in stock twice (count + pending line). Not in 5 A. Ask: drop those too?

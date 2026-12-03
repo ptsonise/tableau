@@ -30,30 +30,6 @@ def _it_bl_index():
             ix.setdefault(b,[]).append((k,c,q))
             if len(b)>=8: tail.setdefault(b[-8:],[]).append((k,c,q,b))
     return ix,tail
-def _mis_bl_dates(mis_path):
-    """PPC In_Transit: BL number (HBLNo. / MBL) -> the plant arrival dates (Final AtA) of its pending lines.
-       User rule, Nov 2026: 'MIS is always the most updated' - a WSA delivery row with another date is to be moved to the MIS date."""
-    ix={}; tail={}
-    try: rows=list(wb_ro(mis_path)['In Transit'].iter_rows(values_only=True)) if mis_path else []
-    except Exception: rows=[]
-    if len(rows)<2: return ix,tail
-    I_=IT_CANON.index; iA,iHB,iMB=I_('Final AtA'),I_('HBLNo.'),I_('MBL')
-    for r in rows[1:]:
-        d=_date_cell(r[iA]) if iA<len(r) else None
-        if d is None: continue
-        d=pd.Timestamp(d).normalize()
-        for b in _bl_set(r[iHB] if iHB<len(r) else None)|_bl_set(r[iMB] if iMB<len(r) else None):
-            ix.setdefault(b,[]).append(d)
-            if len(b)>=8: tail.setdefault(b[-8:],[]).append((b,d))
-    return ix,tail
-def _mis_date_of(bl_cell, idx):
-    """The PPC arrival date of a WSA row: the earliest Final AtA of the MIS lines with one of its BL numbers (suffix match like the
-       PPC In_Transit match: MBL 'CMDUCHN4068035' = 'CHN4068035'); None when MIS has none of them."""
-    ix,tail=idx; ds=[]
-    for b in _bl_set(bl_cell):
-        ds+=ix.get(b,[])
-        if len(b)>=8: ds+=[d for b2,d in tail.get(b[-8:],[]) if b2!=b and (b2.endswith(b) or b.endswith(b2))]
-    return min(ds) if ds else None
 def _glass_shares(bl_cell, sides, ix, tail, A):
     """Front / back share of one planner row from the In_Transit lines of its BL numbers (None: no line of these glasses)."""
     per={}; seen=set()

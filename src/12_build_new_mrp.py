@@ -533,23 +533,6 @@ def build_new_mrp(DS, BW, mis_path, out_path, prev_path=None, TD=None, old_mrp=N
         nc_=vp_nc(b['mat'],ships,d0)                                      # shown, not counted (user 28-Nov-2026): the no-demand supplier's arrivals as one line
         x['nc']=nc_
         if nc_ and nc_.get('txt_it'): x['ata_txt']=((x['ata_txt']+'\n') if x['ata_txt'] else '')+nc_['txt_it']
-    # ---- WSA planning file: Plant Days / Plant + Port Days on the sheet's stock date (pooled sheets: same for all its materials)
-    wsa_by_name={}
-    for lab_,sh_ in (BW.get('sheets') or {}).items():
-        for m_ in sh_.get('members') or []: wsa_by_name.setdefault(str(m_).strip().lower(),sh_)
-    for x in A:
-        sh_=wsa_by_name.get(str(x['b']['common']).strip().lower())
-        x['wsa_pd']=sh_.get('plantdays') if sh_ else None; x['wsa_ppd']=sh_.get('plantport') if sh_ else None
-        x['wsa_sheet']=f"{sh_['sheet']} ({sh_['asof']:%d-%b})" if sh_ and sh_.get('asof') else None
-        for key_,i_ in (('wsa_pd7',0),('wsa_ppd7',1)):     # first Required Plant Date from today with Plant Days (or Plant + Port Days) < 7
-            x[key_]=None
-            for dd_,v_ in sorted((sh_ or {}).get('pdays',{}).items()):
-                if dd_>=d0.to_pydatetime() and isinstance(v_[i_],(int,float)) and v_[i_]<7: x[key_]=dd_; break
-    # ---- WSA planning file: quantity in transit today (deliveries at stage 'In transit')
-    wsa_it={}
-    for e_ in BW.get('deliv') or []:
-        if e_.get('stage')=='In transit': wsa_it[str(e_['name']).strip().lower()]=wsa_it.get(str(e_['name']).strip().lower(),0.0)+(e_.get('qty') or 0)
-    for x in A: x['wsa_it']=wsa_it.get(str(x['b']['common']).strip().lower())
     # Action List
     al['A1']='Action List — every material by shortage risk'; al['A1'].font=Font(name='Calibri',size=20,bold=True,color='14213D')
     al['A2']=('Highest shortage risk first. Priority (= RM Issues): High = stock zero inside the lead time, Medium = short later, Low = under the lead time, OK. Stock lines (source, factor, storage location): Stock Data sheet. Short from = first day stock (count rolled forward, or SAP) − plan demand + PPC in transit < 0; ALERT = inside the lead time. '
@@ -629,7 +612,6 @@ def build_new_mrp(DS, BW, mis_path, out_path, prev_path=None, TD=None, old_mrp=N
           ('Days of cover (+ all in transit) (module plan)',lambda x:(round(x['pl_days'],1) if x.get('pl_days') is not None else None),'0.0',12,False),
           (f'Below Lead Time From (module plan)',lambda x:_cwv(x,'below','cw_p'),'dd-mmm-yy',12,False),
           ('Days Late (module plan)',lambda x:_cwv(x,'late','cw_p'),'0',9,False),
-          ('In transit (total qty, WSA RM Planning)',lambda x:round(x['wsa_it']) if x.get('wsa_it') else None,'#,##0',12,False),
           ('Open PO qty (PPC PR_PO)',lambda x:round(x.get('op_tot') or 0),'#,##0;-#,##0;"-"',12,False),
           ('Alternative BOM (yours): code - stock - customers',alt_txt,None,46,True)]
     from openpyxl.styles import Side as _Sd
@@ -849,8 +831,7 @@ def build_new_mrp(DS, BW, mis_path, out_path, prev_path=None, TD=None, old_mrp=N
     make_intransit_status_xlsx(mis_path,DS,part); graft_sheet(tmp,part,'In Transit Status',tab_color=BLUE); os.remove(part)   # MIS STATUS analysed
     load_user_masters(SETTINGS_SRC[0])                               # your Batch Master + Material Group (MRP.xlsx)
     make_substitute_advice_xlsx(A,DS,d0,part,mis_path); graft_sheet(tmp,part,'Substitute Advice',tab_color=BLUE); os.remove(part)       # replacements from descriptions
-    # In transit MIS vs WSA + Supplier Coverage: collapsed sections at the bottom of Check (data reconciliation)
-    IT=build_mis_intransit(mis_path,DS_mis,BW); chi={}; make_intransit_xlsx(IT,sec('it'),cache=chi,compact=True)
+    # Supplier Coverage: collapsed section at the bottom of Check (the 'in transit MIS vs WSA' section was retired 3-Dec-2026: WSA frozen)
     make_supplier_cover_sheet(DS_rm,sec('sc'),TD)
     # Stock Movement (replaces Stock History) + its hidden log
     mlog=[e for e in read_movement_log(prev_path) if e['date']!=d0 and e['date']>=d0-pd.Timedelta(days=60)]+movement_entries(DS)
@@ -882,13 +863,13 @@ def build_new_mrp(DS, BW, mis_path, out_path, prev_path=None, TD=None, old_mrp=N
         iss=[x for x in iss if x.get('code') not in ucodes]+[dict(area='Master data',check='Treated as unlimited stock',sev='Low',material=b['desc'],code=b['mat'],a_lab='',a=None,
                  b_lab='Plan next 30 d',b=round(sum(b['plan'][:30])),diff=None,detail='Not planned for shortages (unlimited stock)',action='Remove from UNLIMITED_CODES at the top of the script if this changes') for b in unlimited]
         cnt=make_check_xlsx(iss,DS,sec('ck'))
-        combine_sheets(sec('ck'),[sec('ml'),sec('sg'),sec('uc'),sec('pk'),sec('pc'),sec('it'),sec('sc')],part,collapse=True,caches={sec('it'):chi})
+        combine_sheets(sec('ck'),[sec('ml'),sec('sg'),sec('uc'),sec('pk'),sec('pc'),sec('sc')],part,collapse=True)
         graft_sheet(tmp,part,'Check',tab_color=GREY); os.remove(part)
     except Exception as ex_:
         print(f'WARNING: Check sheet skipped ({type(ex_).__name__}: {ex_})'); cnt={'High':0,'Medium':0,'Low':0}
-    for n_ in ('it','sc','uc','pk','pc','ck','sg','ml'):
+    for n_ in ('sc','uc','pk','pc','ck','sg','ml'):
         if os.path.exists(sec(n_)): os.remove(sec(n_))
-    make_no_demand_xlsx(DS,mis_path,bom,modplan,BW,part); graft_sheet(tmp,part,'No Demand',tab_color=GREY); os.remove(part)
+    make_no_demand_xlsx(DS,mis_path,bom,modplan,part); graft_sheet(tmp,part,'No Demand',tab_color=GREY); os.remove(part)
     def _how(p_):
         w=Workbook(); h=w.active; h.title='How it works'
         lines=[('How this MRP works (current logic - details per header on the Definitions sheet)',True),('',False),

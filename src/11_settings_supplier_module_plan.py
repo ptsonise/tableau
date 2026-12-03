@@ -15,7 +15,6 @@ ADV_ROWS=[('ABC: A = top % of value','ABC_A_PCT','80'),('ABC: B = up to % of val
           ('XYZ: Y if weekly variation below (above = Z)','XYZ_Y','0.5'),('Shortage measured over the next (days)','SHORT_HORIZON','60'),
           ('RELEASE ORDER when an order is due within (days)','RELEASE_WINDOW','7'),('RESCHEDULE OUT when stock is more than x times the target','RESCHED_OUT_X','3'),
           ('Count only WSA lines (Yes / No)','PLAN_WSA_LINES_ONLY','No'),
-          ('Inbound: short lead if ETD to plant date is under (days)','SHORT_LEAD','20'),('Inbound: long lead if ETD to plant date is over (days)','LONG_LEAD','75'),
           ('Lead-time variation for safety stock when the WSA history has under 2 deliveries or a std under 1 day (% of lead time)','SS_LT_SD_PCT','25')]
 SETTING_ROWS=BASIC_ROWS+ADV_ROWS
 SUBS_X=[]          # substitutes of this run, one per substitute code ('A or B' split), resolved to material codes

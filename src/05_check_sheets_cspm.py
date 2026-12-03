@@ -11,7 +11,6 @@ def build_checks(DS, BW, mis_path, mrp_path=None, LIMIT_DAYS=30):
     avgplan={m:(sum(b['plan'][:H])/H if H else 0) for m,b in blocks.items()}
     mis=wb_ro(mis_path)
     num=lambda v: float(v) if isinstance(v,(int,float)) and not isinstance(v,bool) else (float(v) if isinstance(v,str) and _re.fullmatch(r'-?\d+(\.\d+)?',v.strip()) else None)
-    fam=lambda n: {'G12R Front Glass':'G12R Glass','G12R Back Glass':'G12R Glass','M10R Glass Front':'M10R Glass','M10R Glass Back':'M10R Glass'}.get(str(n),str(n))
 
     # ---------- STOCK ----------
     for m,b in blocks.items():
@@ -109,7 +108,7 @@ def build_checks(DS, BW, mis_path, mrp_path=None, LIMIT_DAYS=30):
                 where=lambda x: '/'.join(n for n,s_ in (('MIS',mis_c),('Production Plan',pp_c),('Material Plan',mp_cust)) if x in s_)
                 add('Master data','Customer names that look alike','Low',f'{a}  vs  {b}','','',None,'',None,f"'{a}' in {where(a)}; '{b}' in {where(b)}",'Confirm if same customer and use one spelling')
 
-    # ---------- IN TRANSIT: shipment by shipment (BL number) ----------
+    # ---------- IN TRANSIT: codes the MRP cannot place (the WSA vs MIS shipment compare was retired 3-Dec-2026: the WSA file is frozen) ----------
     it=list(mis['In Transit'].iter_rows(values_only=True))
     M=[]
     for r in it[1:]:
@@ -118,57 +117,7 @@ def build_checks(DS, BW, mis_path, mrp_path=None, LIMIT_DAYS=30):
         if not q or q<=0: continue
         code=str(r[39] or '').strip()
         if code in _SWP_INV(): q=q*_SWP_INV()[code][1]; code=_SWP_INV()[code][0]   # MIS tape code -> your BOM code (its roll), as the MRP
-        M.append(dict(code=code,mat=c2n.get(code),fam=fam(c2n.get(code)) if code in c2n else code,qty=q,po=r[6],sup=r[1],vessel=r[12],
-                      date=pd.Timestamp(r[35]).normalize() if isinstance(r[35],(dt.datetime,dt.date)) else None,
-                      keys={t for f_ in (r[23],r[24],r[10]) for t in _re.split(r'[^A-Z0-9]+',str(f_ or '').upper()) if len(t)>=8 and any(ch.isdigit() for ch in t)}))
-    W=[dict(d,fam=fam(d['name']),keys={t for t in _re.split(r'[^A-Z0-9]+',str(d['bl'] or '').upper()) if len(t)>=8 and any(ch.isdigit() for ch in t)})
-       for d in BW.get('deliv',[]) if d['stage']=='In transit']
-    idx={}
-    for j,m in enumerate(M):
-        for t in m['keys']: idx.setdefault(t,set()).add(j)
-    parent={}
-    def find(x):
-        while parent.setdefault(x,x)!=x: x=parent[x]
-        return x
-    matchedW=set(); matchedM=set()
-    for i,w in enumerate(W):
-        for t in w['keys']:
-            for j in idx.get(t,()):
-                parent[find(('W',i))]=find(('M',j)); matchedW.add(i); matchedM.add(j)
-    grp={}
-    for i in matchedW: grp.setdefault(find(('W',i)),{'W':[],'M':[]})['W'].append(i)
-    for j in matchedM: grp.setdefault(find(('M',j)),{'W':[],'M':[]})['M'].append(j)
-    for g in grp.values():
-        ws_=[W[i] for i in g['W']]; ms_=[M[j] for j in g['M']]
-        bl=', '.join(sorted({t for w in ws_ for t in w['keys']})[:2]); ves=str(ws_[0]['vessel'] or '')[:35]
-        wq={}; mq={}
-        for w in ws_: wq[w['fam']]=wq.get(w['fam'],0)+w['qty']
-        for m in ms_: mq[m['fam']]=mq.get(m['fam'],0)+m['qty']
-        if set(wq)!=set(mq):
-            add('In transit','Same shipment, different material','Low' if abs(sum(wq.values())-sum(mq.values()))<=2 else 'Medium',f"WSA: {', '.join(sorted(wq))} | MIS: {', '.join(sorted(mq))}",'','WSA qty',sum(wq.values()),'PPC qty',sum(mq.values()),
-                f'BL {bl} ({ves}) - material coded differently in the two files','Agree one material code for this item')
-        else:
-            for f_,a in wq.items():
-                b=mq.get(f_,0)
-                if abs(a-b)>max(2,0.005*max(a,b)):
-                    add('In transit','Same shipment, different quantity','High' if abs(a-b)>0.1*max(a,b) else 'Medium',f_,'','WSA qty',a,'PPC qty',b,f'BL {bl} ({ves})','Check the packing list / invoice quantity')
-        wd=min(w['date'] for w in ws_); md=min((m['date'] for m in ms_ if m['date'] is not None),default=None)
-        if md is not None:
-            dd_=(md-pd.Timestamp(wd).normalize()).days
-            if abs(dd_)>=3:
-                add('In transit','Same shipment, different arrival date','Medium' if abs(dd_)>=7 else 'Low',', '.join(sorted(wq)),'','WSA plant date',None,'PPC Final AtA',None,
-                    f"BL {bl} ({ves}): WSA {pd.Timestamp(wd):%d-%b} vs PPC {md:%d-%b} ({dd_:+d} days)",f"PPC In_Transit is the latest: move the WSA row to {md:%d-%b}")
-    for i,w in enumerate(W):
-        if i not in matchedW:
-            add('In transit','In WSA, not in PPC In_Transit','High' if w['bl'] else 'Medium',w['name'],n2c.get(w['name'],''),'WSA qty',w['qty'],'PPC qty',0.0,
-                f"Plant date {pd.Timestamp(w['date']):%d-%b}; PO {w['po'] or '-'}; BL {w['bl'] or '-'}; {str(w['vessel'] or '')[:35]}",
-                'Ask MIS owner to add the shipment, or confirm it was received' if w['bl'] else 'No BL yet - confirm booking with supplier')
-    for j,m in enumerate(M):
-        if j not in matchedM:
-            ap_=avgplan.get(m['code'],0)
-            add('In transit','In PPC In_Transit, not in WSA','High' if (ap_ and m['qty']>=ap_) else ('Medium' if m['qty']>=100 else 'Low'),m['mat'] or m['code'],m['code'],'WSA qty',0.0,'PPC qty',m['qty'],
-                f"{str(m['sup'] or '')[:30]}; PO {m['po'] or '-'}; BL {', '.join(sorted(m['keys'])[:2]) or '-'}; AtA {m['date']:%d-%b}" if m['date'] is not None else f"PO {m['po']}",
-                'Ask the planner to add it to the WSA sheet, or confirm it was received')
+        M.append(dict(code=code,qty=q))
     # codes in PPC In_Transit that MRP cannot place
     oth={}
     for m in M:

@@ -348,7 +348,7 @@ the other output, say why and ask. Shared logic (one source, check both when cha
   `_mis_date_of`, `build_mis_intransit`): they now read PPC rows. MIS is still read for plan, BOM, master data, MB52 names, RM Status.
 - **PPC In_Transit dates are the latest**: the planner's typed WSA rows can be older and the script does NOT move them (offer only if
   asked): 1_MRP Check 'Same shipment, different arrival date' ("PPC In_Transit is the latest: move the WSA row to dd-mmm"); Inbound
-  column AQ + 'To chase' reason when PPC is 3+ days off (`_mis_date_of`, suffix match).
+  column AQ + 'To chase' reason when PPC is 3+ days off - both RETIRED 3-Dec-2026 (WSA frozen step 3; `_mis_date_of` deleted).
 - **Other BOM materials** (no WSA sheet): `CAP[0]` = `align_capture`; `other_materials_calc()` + `add_other_materials()` -> Inbound sheet
   'Other materials' + 'Below zero' rows. Solar cells are not in the MRP. Pine wood pallets stock 0 = a real count.
 - **Inbound 'Below zero'** (`below_zero_periods()`): periods where Plant Days < 0 / Plant + Port Days < 0; Summary R/S + sheet. Glass 333
@@ -392,7 +392,7 @@ only 'the attached' dropped from the Notes line). Old `.eml` files of earlier ru
   be opened for writing, 3 tries / 2 s; elsewhere Excel's `~$` owner file) -> `ERROR: OUTPUT FILE OPEN ... NOTHING WAS CHANGED` + exit 1; then an
   empty `_new_outputs/` next to the outputs (same disk = rename; one left by a killed run is removed). `out_dir()` = that folder: 3_Inbound,
   1_MRP (+ 4_Status next to it), 5_Web, 6_Email, 7_Summary are written there. Previous files are still read from `OUTDIR` (PREV_MRP,
-  Changes sheet, RM Issues carry-over). Step 2 of the alignment gets env `UPD_STAGE` / `UPD_OUTDIR` (writes into the parent's folder, OUTDIR = the
+  RM Issues carry-over). Step 2 of the alignment gets env `UPD_STAGE` / `UPD_OUTDIR` (writes into the parent's folder, OUTDIR = the
   real folder); the process that made the folder commits. `commit_outputs(required)` (only when no ERROR, step 2 exit 0): `verify_output` every new
   file (.xlsx zip CRC + opens with sheets, .html ends `</html>`, .txt UTF-8) + each required kind there (3_Inbound, 1_MRP);
   locks checked again; then old `backup/` aside, previous files of the kinds made today -> `backup/`, new set in (`_mv`, 4 tries for OneDrive);
@@ -520,7 +520,6 @@ After agreeing a change: update the code, this table and `check_rules.py` in the
 | `CUST_TARGET_DEFAULT` | Pepper 3000, Lucky 7 3000, Crimson 3600, SB 3600, Snowflake 4000 OEM | USER 21-Nov | only when Settings has no CUSTOMER DAILY TARGET |
 | `ALERT_HORIZON` / `RISK_DAYS` / `RELEASE_WINDOW` / `ETD_SOON` | 112 / 5 / 7 / 7 | USER 21-Nov | Settings rows |
 | `RESCHED_OUT_X` / `SHORT_HORIZON` / `ATA_SHOW` / `MOVE_DAYS` | 3 / 60 / 4 / 14 | USER 21-Nov | |
-| `SHORT_LEAD` / `LONG_LEAD` | 20 / 75 days | USER 21-Nov | |
 | `DASH_STEP2` / `DASH_BLUE1` / `DASH_BLUE2` / `DASH_MIN_LT` | 14 / 14 / 39 / 14 | USER 21-Nov | 1_MRP dark colours |
 | `PRINT_MAX_COVER` DMS BOM Weekly filter | Days of cover (stock only) < 22 | USER 25-Nov | rows hidden by the autofilter, print / PDF shows only these |
 | Safety stock method `ss_rop` | z x SQRT(LT x sd_day^2 + Usage/Day^2 x sd_LT^2); ROP = Usage/Day x LT + SS | USER 28-Nov | option A 'service level', replaces SS = lead time of usage |
@@ -531,7 +530,7 @@ After agreeing a change: update the code, this table and `check_rules.py` in the
 | PPC line without ATA | Revised ETA Port + 5 days | USER 21-Nov | since the ETD+ETA+BL#+AtA rule: only when the sheet has NO Final AtA column |
 | PPC In_Transit line counts only with | ETD + ETA + BL# + Final AtA | USER 21-Nov | `PPC_IT_NEED`; STATUS text still not used |
 | Status WATCH | lead time + 14 | USER 21-Nov | line CRITICAL (2/3 of lead time) retired 30-Nov-2026 with the Material Status boxes |
-| Tracing / Inbound AQ / In_Transit read stop | 2+ points better / 3+ days off / 500 empty rows | USER 21-Nov | |
+| Tracing / In_Transit read stop | 2+ points better / 500 empty rows | USER 21-Nov | |
 
 ### Safety stock / reorder point (`ss_rop`, user 28-Nov-2026)
 Request: "Deep dive into advance settings now, i want it back in mrp daily because I want to calc safety stock reorder points" -> option A
@@ -731,4 +730,18 @@ User: "4.status is too complicated due to with and without oem. Splits in 2 outp
 - First run (3-Dec-2026 inputs): none of the 113 WSA ETD-alert rows was an open SAP PO (52 'NEW PO' / 'Approved for booking', 31 no PO number, 30 POs closed in SAP);
   ETD alert 113 -> 18 rows, ALERT classes unchanged, 2_WSA + 4_Status unchanged.
 - Input check: PR_PO / PO sheets are `calc` (wrong column / number / date = ERROR); found but unreadable = `stop_run`. WSA file: no file-age warning (frozen).
-- Still from the WSA file (steps 2 + 3 later): transit lead time history, 2_WSA, 3_Inbound delivery sheets (Inbound / By Week / To chase / Summary), Action List 'In transit (total qty, WSA RM Planning)'.
+- Step 2 (lead time log) and step 3 (2_WSA output, WSA delivery rows) done 3-Dec-2026 - see below.
+
+### WSA frozen step 3b - WSA delivery rows retired (user 3-Dec-2026 'Yes do it', option 'Retire them (Recommended)')
+- 3_Inbound: deleted the sheets 'Inbound', 'To chase', 'By Week', 'Changes' (every row = a frozen WSA scheduled delivery). Kept: ETD alert (PPC PR_PO),
+  Summary (per material: sheet stock date, last receipt, balance, Plant Days, Plant + Port Days (PPC In Transit) + their below-zero periods; no formulas),
+  Below zero ('Plant Days' + 'Plant + Port Days (PPC In Transit)'; next arrival = MIS In Transit for both), PPC In Transit, Other materials, Read me.
+  Gone: 'Plant + Port Days' (frozen scheduled deliveries, 19 Below zero rows on 3-Dec), short / long lead flags (`SHORT_LEAD` 20 / `LONG_LEAD` 75, USER numbers
+  of the retired Date check, + their Settings rows; your PPC Settings rows are now ignored), Inbound AQ 'PPC date 3+ days off', `--prev`.
+- 1_MRP: Action List column 'In transit (total qty, WSA RM Planning)' deleted (= ALERT 'In transit' from MIS); Check section 'Supply - in transit MIS vs WSA'
+  (`build_mis_intransit`, `make_intransit_xlsx`) and Check 'In transit' rows 'Same shipment, different material / quantity / arrival date', 'In WSA, not in
+  PPC In_Transit', 'In PPC In_Transit, not in WSA' deleted (152 -> 52 High Check rows counted on 3-Dec; Check 'Top issues' shows the next ones). Dead code
+  deleted: `wsa_pd` / `wsa_ppd` / `wsa_sheet` / `wsa_pd7` (set, never shown), `clean_status`, `port_of`, `ymd`, `_mis_bl_dates`, BarChart import, 'pp' in `below_zero_periods`.
+- Kept from the frozen WSA file: `BW = dict(deliv, sheets)` - `deliv` (name, plant date, ETD) = the 'median frozen WSA' lead-time fallback (src/12); `sheets` = Check
+  'Stock vs WSA balance' / 'MIS plan vs WSA sheet demand' (aligned sheets = script numbers). Test 3-Dec-2026 (regress): 4_Status, 5_Web, 6_Email SAME; 1_MRP only
+  Action List (column gone, rest identical), Check, Settings (2 rows); 3_Inbound as above; check_align PASS.

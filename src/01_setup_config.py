@@ -70,8 +70,7 @@ OUT_SHEETS={
         ('No Demand','NoDemand'),('Settings','Settings'),('Movement Log','Moves'),('Module Plan','ModulePlan'),('BOM','BOM'),('Stock Count','Count'),
         ('Stock Data','StockData'),('ALERT Calc','AlertCalc'),('ALERT Plan lines','AlertPlan'),('ALERT Arrival lines','AlertArrivals'),('How it works','HowItWorks'),
         ('MIS Layout','MISLayout'),('Definitions','Definitions')],
- 'inb':[('ETD alert','ETD'),('Summary','Summary'),('Below zero','BelowZero'),('To chase','Chase'),('Inbound','Inbound'),('PPC In Transit','PPCTransit'),
-        ('Other materials','Other'),('By Week','ByWeek'),('Changes','Changes'),('Read me','ReadMe')],
+ 'inb':[('ETD alert','ETD'),('Summary','Summary'),('Below zero','BelowZero'),('PPC In Transit','PPCTransit'),('Other materials','Other'),('Read me','ReadMe')],   # To chase / Inbound / By Week / Changes retired 3-Dec-2026 (WSA frozen)
  'dms':[('BOM Material Dashboard - Weekly','Dashboard'),('Material Status','Direct Materials'),('Indirect Materials','Indirect Materials')]}      # user 1-Dec-2026: '01 Weekly' -> '01 Dashboard', RM Issues -> 1_MRP, '02 Status' -> '02 Direct Materials', + '03 Indirect Materials' (PPC CS_Usage)
 PLAIN_SHEETS=('dms',)      # user 2-Dec-2026 '4_status, dont put number in sheet name': 4_Status / 4b sheets = plain names, tab order unchanged
 def _sheet_label(key,i_,s_): return s_ if key in PLAIN_SHEETS else f'{i_+1:02d} {s_}'
@@ -489,7 +488,6 @@ from openpyxl import Workbook, load_workbook
 from openpyxl.styles import Font, PatternFill, Alignment
 from openpyxl.utils import get_column_letter as L
 from openpyxl.formatting.rule import FormulaRule
-from openpyxl.chart import BarChart, Reference
 from collections import Counter
 
 # =================================================================
@@ -569,7 +567,6 @@ XYZ_X=0.25; XYZ_Y=0.5               # XYZ cut-offs (coefficient of variation of 
 ABC_HORIZON=90                      # days of requirement used for the ABC value
 SHORT_HORIZON=60                    # days the shortage vs target is measured over
 DEMAND_HORIZON=None                 # No Demand rule: days ahead in which a material must have demand (production requirement / BOM demand / daily target); None = the shortage horizon above
-SHORT_LEAD=20; LONG_LEAD=75         # Inbound: days between ETD and plant date outside which a delivery is flagged
 ALERT_HORIZON=112                   # look-ahead (days) of 'below lead time later' / Why / RM Issues (112 = 16 weeks) - Settings row
 RISK_DAYS=5                         # risk order of every dashboard: after the first day below 1, the first day the cover is below this many days - Settings row
 DASH_STEP2=14                       # dashboard colours (1_MRP dark): 2nd step ends at this cover (days); 1st step = 1 .. COV_RED_DAYS - Settings row

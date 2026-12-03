@@ -792,7 +792,7 @@ def print(*a, **k):                     # every NOTE / WARNING / ERROR line is a
     if _QUIET[0] and not m.lstrip().startswith('ERROR'): return
     _bi.print(*a, **k)
 def die(m): print('ERROR:',m); sys.exit(1)
-ARGS=sys.argv[1:]; PREV=None; MRP=None; MIS=None
+ARGS=sys.argv[1:]; MRP=None; MIS=None
 NO_MRP='--no-mrp' in ARGS
 if NO_MRP: ARGS.remove('--no-mrp')
 KEEP_OLD='--keep-old' in ARGS                  # keep the older-date outputs in place (default: they go to the backup folder when the new set is saved)
@@ -810,11 +810,10 @@ if '--max-age' in ARGS:
     try: INPUT_MAX_AGE_ARG=int(ARGS[_i+1]); del ARGS[_i:_i+2]
     except (IndexError,ValueError): die('--max-age needs a number of days, e.g. --max-age 2')
 ALIGN_WSA=not NO_ALIGN
-for flag in ('--prev','--mrp','--mrp-out','--mis'):
+for flag in ('--mrp','--mrp-out','--mis'):
     if flag in ARGS:
         i=ARGS.index(flag); val=ARGS[i+1] if i+1<len(ARGS) else die(f'{flag} needs a file'); del ARGS[i:i+2]
-        if flag=='--prev': PREV=val
-        elif flag=='--mrp': MRP=val
+        if flag=='--mrp': MRP=val
         elif flag=='--mis': MIS=val
         else: MRP_OUT=val
 def _release(path):
@@ -858,7 +857,7 @@ def _is_mis(p):
     n=_sheetnames(p); return 'MB52' in n and ('Daily Dashboard' in n or 'Standard BOM' in n)
 for a_ in list(ARGS):                     # an MIS RM Dashboard given in any position
     if MIS is None and a_.lower().endswith('.xlsx') and os.path.exists(a_) and _is_mis(a_): MIS=a_; ARGS.remove(a_)
-if not ARGS: die('Usage: python update_inbound.py <daily_file.xlsx> [MRP.xlsx] [MIS_RM_Dashboard.xlsx] [output.xlsx] [--prev ...]')
+if not ARGS: die('Usage: python update_inbound.py <daily_file.xlsx> [MRP.xlsx] [MIS_RM_Dashboard.xlsx] [output.xlsx]')
 if len(ARGS)>=2 and os.path.exists(ARGS[0]) and os.path.exists(ARGS[1]):      # accept the daily file and the MRP workbook in either order
     n0,n1=_sheetnames(ARGS[0]),_sheetnames(ARGS[1])
     if not (_WSA_MARK&set(n0)) and _is_mrp(ARGS[0]) and _WSA_MARK&set(n1): ARGS[0],ARGS[1]=ARGS[1],ARGS[0]
@@ -1077,14 +1076,14 @@ def _sheet_pools(sheets):
                                 sheet=' + '.join(sh['sheet'] for sh in shs),asof=max(sh['asof'] for sh in shs))
     return out
 def below_zero_periods(g):
-    """From the sheet stock date: the periods (from, to) where the sheet's Plant Days < 0 and where its Plant + Port Days < 0.
+    """From the sheet stock date: the periods (from, to) where the sheet's Plant Days < 0 and where its Plant + Port Days (PPC In Transit) < 0.
        A day with no demand ('na') keeps the state of the day before (Plant Days: the sign of the Balance).
        'pi' = Plant + Port Days (PPC In Transit) - the column with the arrivals of your PPC In_Transit sheet.
-       Returns {'pd': [...], 'pp': [...], 'pi': [...]} with dict(fr, to, low, open) - open = still below zero on the last date of the sheet."""
+       Returns {'pd': [...], 'pi': [...]} with dict(fr, to, low, open) - open = still below zero on the last date of the sheet."""
     asof=g['asof']; pdd=g.get('pdays_by_date') or {}; bal=g.get('bal_by_date') or {}
     ds=sorted(d for d in (set(pdd)|set(bal)) if d>=asof)
     res={}
-    for key,ix in (('pd',0),('pp',1),('pi',2)):
+    for key,ix in (('pd',0),('pi',2)):
         per=[]; cur=None; prev=False
         for d in ds:
             t_=pdd.get(d) or ()
@@ -1251,17 +1250,5 @@ def add_other_materials(path, rows, ppc, wsa_of=None):
         rd_.cell(r_+1,1,"PPC In Transit - every line of your PPC In_Transit sheet, the BOM material it was traced to (your WSA PO + BL#, description, supplier, RM Code, Final RM Code), why, where it is counted, and your WSA sheet with that PO / BL#.").font=bf
     wb.save(path)
 
-def clean_status(rem):
-    l=rem.lower()
-    if 'canc' in l: return 'Cancelled'
-    if 'grn' in l: return 'GRN pending'
-    if 'approved' in l: return 'Approved for booking'
-    if 'planned' in l: return 'Planned'
-    return ''
-def port_of(rem):
-
-    if clean_status(rem): return ''
-    return rem.title() if rem else ''
-def ymd(v): return pd.Timestamp(v).date() if hasattr(v,'year') else None
 
 
