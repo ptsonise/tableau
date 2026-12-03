@@ -921,15 +921,18 @@ def read_pr_po(mis_path, alias, fac):
         if c0_ in alias: q=q*fac.get(c0_,1.0); c_=alias[c0_]
         k_=(po_(p_),c_); it_[k_]=it_.get(k_,0.0)+q
     fin=_mb52_final(mis_path); lines={}; po_date={}                    # PO number -> latest PR delivery date of that PO (PO sheet 'Delivery Date' is empty in PPC)
-    po_open={}; po_mat={}                                              # PO sheet: (PO, item) -> 'Still to be delivered (qty)' (already net of SAP GR); raw material -> its PO items
+    po_open={}; po_mat={}; po_vend={}                                  # PO sheet: (PO, item) -> 'Still to be delivered (qty)' (already net of SAP GR); raw material -> its PO items
     if porows:
         ph=[nh(x) for x in porows[0]]
         if {'purchasingdocument','item','material','stilltobedeliveredqty'}<=set(ph):
             a_,b_,c2,d_=ph.index('purchasingdocument'),ph.index('item'),ph.index('material'),ph.index('stilltobedeliveredqty')
+            v_=ph.index('suppliersupplyingplant') if 'suppliersupplyingplant' in ph else None   # the vendor ON the PO ('1000002626 Legacy ...'), not the PR's suggested source
             for r in porows[1:]:                                       # ('Deletion Indicator' of this sheet is an age in days, not a flag - not used)
                 if not r or not gv(r,a_) or not gv(r,c2): continue
                 q=num(gv(r,d_)); k_=(po_(gv(r,a_)),po_(gv(r,b_)))
                 if q>0: po_open[k_]=po_open.get(k_,0.0)+q; po_mat.setdefault(str(gv(r,c2)).strip(),[]).append(k_)
+                vn_=re.sub(r'^\d+\s+','',' '.join(str(gv(r,v_) or '').split())) if v_ is not None else ''
+                if vn_: po_vend[k_]=vn_; po_vend.setdefault(k_[0],vn_)
         else: porows=[]
     for raw_ in po_mat:
         c0=fin.get(raw_,raw_); lines.setdefault((raw_,c0,fac.get(c0,1.0) if c0 in alias else 1.0),[])
@@ -958,14 +961,14 @@ def read_pr_po(mis_path, alias, fac):
                     take=min(max(pool,0.0),z['ordq']); used[('g',k_)]=used.get(('g',k_),0.0)+take; left=z['ordq']-take
                 pool=it_.get((z['po'],c),0.0)-used.get(('i',k_),0.0)
                 take=min(max(pool/f_ if f_ else 0.0,0.0),left); used[('i',k_)]=used.get(('i',k_),0.0)+take*f_; left-=take
-                if left>1e-9: PRPO_LINES.setdefault(c,[]).append(dict(date=z['date'],qty=left*f_,kind='PO',po=z['po'],sup=z['sup'])); n+=1
+                if left>1e-9: PRPO_LINES.setdefault(c,[]).append(dict(date=z['date'],qty=left*f_,kind='PO',po=z['po'],sup=po_vend.get((z['po'],z['item'])) or po_vend.get(z['po']) or z['sup'])); n+=1
             rem=z['req']-z['ordq']                                     # PR part: requested, no PO yet
             if rem>1e-9: PRPO_LINES.setdefault(c,[]).append(dict(date=z['date'],qty=rem*f_,kind='PR',po='',sup=z['sup'])); n+=1
         for ki_ in po_mat.get(raw,[]):                                 # open PO quantity without its own PR line: date = latest PR delivery date of the same PO (user 27-Nov-2026), none on the PO = 'No date'
             left=po_open.get(ki_,0.0)-used.get(('p',ki_),0.0); used[('p',ki_)]=po_open.get(ki_,0.0)
             k_=(ki_[0],raw); pool=it_.get((ki_[0],c),0.0)-used.get(('i',k_),0.0)
             take=min(max(pool/f_ if f_ else 0.0,0.0),left); used[('i',k_)]=used.get(('i',k_),0.0)+take*f_; left-=take
-            if left>1e-9: PRPO_LINES.setdefault(c,[]).append(dict(date=po_date.get(ki_[0]),qty=left*f_,kind='PO',po=ki_[0],sup=''))   # no PR line for this item: date of the PO's other items (latest), else no date
+            if left>1e-9: PRPO_LINES.setdefault(c,[]).append(dict(date=po_date.get(ki_[0]),qty=left*f_,kind='PO',po=ki_[0],sup=po_vend.get(ki_) or po_vend.get(ki_[0]) or ''))   # no PR line for this item: date of the PO's other items (latest), else no date
     print(f"PR_PO (open PO lines = Open PO row / cover 3 / ETD alert; PR lines information only) read from {os.path.basename(PPC_SRC[0])} sheet '{n_}': {len(rows)-1} lines -> {n} open lines, {len(PRPO_LINES)} materials",flush=True)
     return True
 def _eta_cols_days(w, hr, rows_, code_col):
