@@ -161,11 +161,7 @@ if __name__=='__main__':
         e['chase']=0 if e['cancelled'] else int(e['stage']=='Past due' or bool(e['missing']) or e['etdpassed'] or e['datecheck']=='Short lead' or e['misdiff'] is not None)
     # ETD alert (user, Nov 2026: "My WSA have ETD that not in transit yet. I want alert how late those etd" + "ETD in the future also needed
     # alert"): every open WSA delivery row (not cancelled) with an ETD whose BL# is not on PPC In_Transit = not shipped yet as far as PPC In_Transit knows
-    ETD_LATE.clear(); WSA_SHIPPER.clear(); gby={g_['label']:g_ for g_ in G}; base_=pd.Timestamp(STOCK_DATE).normalize()
-    for e in deliveries:                                                         # shipper names typed on your WSA rows, per material code (email supplier fallback)
-        sh_=' '.join(str(e['x']['shipper'] or '').split())
-        if e['cancelled'] or not sh_ or re.fullmatch(r'[\d.]+',sh_): continue
-        for c_ in (gby.get(e['g']) or {}).get('codes') or []: WSA_SHIPPER.setdefault(str(c_).upper(),[]).append(sh_)
+    ETD_LATE.clear(); gby={g_['label']:g_ for g_ in G}; base_=pd.Timestamp(STOCK_DATE).normalize()
     arch_=[]                                                                     # open deliveries of rows the redesign moved to the Archive sheet
     try:                                                                         # (State 'Not delivered' - the sheet still counts them in X2; checker finding)
         if ARCHIVE_SHEET in wb_ro(SRC).sheetnames:

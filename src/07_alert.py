@@ -870,7 +870,6 @@ def write_alert_formulas(wb, rows, d0):
 ETD_LATE=[]        # WSA delivery rows not on PPC In_Transit, ETD passed or to come (built with the Inbound file; Inbound + 1_MRP + daily email)
 ETD_SHEET='ETD alert'
 ETD_SOON=7         # 'Ships within 7 days': ETD this close and still not on PPC In_Transit
-WSA_SHIPPER={}     # material code -> shipper names typed on your WSA delivery rows
 def _etd_arow(r):
     """The ALERT row of a WSA delivery row's material (333: the row of that WSA sheet); None when not on the ALERT."""
     mrp_m={str(x_['b']['mat']).strip() for x_ in (AL_ORDER_ or []) if not x_.get('sup_row')}

@@ -1,11 +1,3 @@
-def ppc_bom_suppliers():
-    """Supplier names per material on the PPC BOM (code -> set), for `_email_suppliers` (6_Email + 5_Web Review tab). No PPC file = {}."""
-    out={}
-    try:
-        for x_ in wb_ro(PPC_SRC[0])['BOM'].iter_rows(min_row=2,values_only=True):
-            if x_ and len(x_)>6 and x_[4] and x_[6]: out.setdefault(str(x_[4]).strip().upper(),set()).add(' '.join(str(x_[6]).split()))
-    except Exception: pass                                   # no PPC file: in-transit / stock suppliers only
-    return out
 PER_HEAD='Stock zero from → to (⚠ = starts inside the transit lead time)'
 def write_daily_email(rows, d0, out_dir, attach=None):
     """Daily email to top management, written from the ALERT rows (the same rows as the ALERT of 1_MRP / Inbound /
@@ -25,16 +17,14 @@ def write_daily_email(rows, d0, out_dir, attach=None):
         if v is None: return '-'
         if v<0.05: return '0 days'
         return (f"{v:.1f} days" if v<1 else (f"{v:,.0f} day" if round(v)==1 else f"{v:,.0f} days"))
-    bom_sup=ppc_bom_suppliers()
     def dn(code,name):                                       # user, 19-Nov-2026: the email shows the Component Description from the PPC BOM instead of the material name (no BOM description = the name)
         return BOM_DESC.get(str(code or '').strip().upper()) or str(name)
     def mat(r): return dn(r.get('code'),r['name'])+(f" ({str(r['where']).replace('Glass G12R Topcon ','')})" if r.get('where') else '')
     def note(r):
         # Situation (user, 19-Nov-2026): blank when nothing is in transit; next arrival after the stock-out = how many days late;
         # otherwise (in transit, but not enough / too late) = how many days are not covered (the first stock-zero period)
-        if not (r.get('tr_tot') or 0): return ''
         n_=[]; fi_=pd.Timestamp(r['first']).normalize() if r.get('first') is not None else None
-        if fi_ is not None:
+        if fi_ is not None and (r.get('tr_tot') or 0):
             nx_=pd.Timestamp(r['nx'][0]).normalize() if r.get('nx') else None
             if nx_ is not None and nx_>fi_:
                 d_=(nx_-fi_).days; n_.append(f"Arrives {d_} day{'' if d_==1 else 's'} late (stock-out {D(fi_)}, next arrival {D(nx_)})")
@@ -44,9 +34,43 @@ def write_daily_email(rows, d0, out_dir, attach=None):
                     k_,z_,o_=w_[0]; c_=z_-k_+1
                     n_.append(f"Not covered: {c_}{'+' if o_ else ''} day{'' if (c_==1 and not o_) else 's'} ({D(fi_)} → "+(f"beyond {D(fi_+pd.Timedelta(days=c_-1))}" if o_ else D(fi_+pd.Timedelta(days=c_-1)))+')')
                 else: n_.append('In transit is not enough or arrives too late')
-        if isinstance(r.get('ovd'),(int,float)) and r['ovd']>0: n_.append(f"{r['ovd']:,.0f} overdue (arrival date passed)")
-        if r.get('subnote'): n_.append(r['subnote'])
+        if (r.get('tr_tot') or 0):
+            if isinstance(r.get('ovd'),(int,float)) and r['ovd']>0: n_.append(f"{r['ovd']:,.0f} overdue (arrival date passed)")
+            if r.get('subnote'): n_.append(r['subnote'])
+        n_+=prpo_late(r,fi_)                                  # user, 2-Dec-2026: open PO / PR ETA vs the stock-out, in days
         return '; '.join(n_)
+    def prpo_late(r, fi_):
+        # user 2-Dec-2026 'mention pr etd and po eta late how many days in situations column': the earliest dated open PO / PR line (`_prpo_by` =
+        # the 'ETA - PO' / 'ETA - PR' source, supplier rule applied) against the first stock-out day; passed dates are named as passed. Information only.
+        out_=[]; d_0=pd.Timestamp(base_d0()).normalize()
+        for kd_ in ('PO','PR'):
+            by_,_u=_prpo_by([r['code']],kd_); ds_=sorted({k_[0] for k_ in by_})
+            if not ds_: continue
+            pa_=[d_ for d_ in ds_ if pd.Timestamp(d_).normalize()<d_0]; fu_=[d_ for d_ in ds_ if pd.Timestamp(d_).normalize()>=d_0]
+            if pa_: out_.append(f"{kd_} ETA passed ({D(pa_[0])})")
+            if fu_ and fi_ is not None:
+                n0_=(pd.Timestamp(fu_[0]).normalize()-fi_).days
+                if n0_>0: out_.append(f"{kd_} ETA {D(fu_[0])} is {n0_} day{'' if n0_==1 else 's'} late (stock-out {D(fi_)})")
+        return out_
+    def cust_line(r):
+        # user 2-Dec-2026 'add customers and line to tables': customers + production lines of the module plan lines (`plan_l`, the verified lines
+        # behind Usage/Day) that use the material from its first stock-out day on (= who is short); none from then on = all plan lines. Line n = customer n.
+        k0_=0
+        if r.get('first') is not None: k0_=max((pd.Timestamp(r['first']).normalize()-pd.Timestamp(d0).normalize()).days,0)
+        pl_=[l_ for l_ in (r.get('plan_l') or []) if l_.get('ln') and not str(l_['cu']).startswith('(')]
+        use_=[l_ for l_ in pl_ if l_['k']>=k0_] or pl_
+        m_={}
+        for l_ in use_: m_.setdefault(str(l_['cu']),[]).append(str(l_['ln']))
+        return m_
+    def per_short(v_):
+        # user 3-Dec-2026 'first 3 periods plus +N more': the ALERT's own period lines (r['per'], one per line), email shows the first 3
+        l_=[x_ for x_ in str(v_ or '-').split('\n') if x_.strip()] or ['-']
+        return '\n'.join(l_[:3]+([f"+{len(l_)-3} more"] if len(l_)>3 else []))
+    def cl_cell(m_):
+        # ONE column 'Customer: line' (user 3-Dec-2026): one text line per group of customers that use the same lines, 'customer, customer: line, line'
+        g_={}
+        for c_ in sorted(m_): g_.setdefault(', '.join(dict.fromkeys(sorted(m_[c_]))),[]).append(c_)
+        return '\n'.join(f"{', '.join(cs_)}: {ln_}" for ln_,cs_ in g_.items()) or '-'
     def egrp(code):                                          # 0 raw material, 1 packaging, 2 consumable (the dashboards' RM / PM / CS groups)
         c_=str(code or '').upper(); it_=str(count_item_of(code) or '').strip().lower()
         if it_.startswith('consum'): return 2
@@ -57,7 +81,6 @@ def write_daily_email(rows, d0, out_dir, attach=None):
     # items"; the 11-Nov rule left them out): their own tables 'Critical – Consumables' / 'Consumables' (ETD Alert), after packaging
     crit=[r for r in rows if r['cls']==0]
     GRP_=[(0,'Raw Materials'),(1,'Packaging'),(2,'Consumables')]   # own numbered tables (1.1, 1.2 ...), only when they have a row
-    sup_={id(r):_email_suppliers(r,bom_sup) for r in crit}
     subs=[f"{dn(r.get('code'),r['name'])}: {r['subcov']}" for r in crit if r.get('subcov')]   # Settings SUBSTITUTES: which code covers when, how much (sub_cover)
     # Layout = the email the user sends (11-Nov-2026: "Email should be like this attached"): Dear all, intro, Needs attention, one
     # lead-in line, Critical table, ETD Alert table, Notes (no signature). NO Summary section, no counts, no emoji.
@@ -70,11 +93,6 @@ def write_daily_email(rows, d0, out_dir, attach=None):
     nxt_=[r for k_ in (1,2,3) for r in bk_[k_]]
     subj=f"Daily Material Status – {pd.Timestamp(d0):%d-%b-%Y} | "+(f"Out of stock today: {_nm([mat(r) for r in bk_[0]])}" if bk_[0]
           else (f"Next stock-out: {mat(nxt_[0])} {D(_fd(nxt_[0]))}" if nxt_ else (f"Next stock-out: {mat(later_[0])} {D(_fd(later_[0]))}" if later_ else 'no stock-out in the plan')))
-    nopo=[mat(r) for r in crit if not (r.get('tr_tot') or 0)]
-    late_=[mat(r) for r in crit if (r.get('tr_tot') or 0)]
-    att=[]
-    if nopo: att.append(f"Nothing in transit: {', '.join(nopo)}")
-    if late_: att.append(f"In transit, but the stock runs out first or the quantity is not enough: {', '.join(late_)}")
     cfg_=_email_settings(out_dir)
     FF='font-family:Aptos,Calibri,Helvetica,sans-serif;font-size:9pt'
     P=f'style="margin:0;{FF};color:#000"'
@@ -91,9 +109,6 @@ def write_daily_email(rows, d0, out_dir, attach=None):
     H=['<div>',f'<p {P}>Dear all,</p>',f'<p {P}>{E(intro)}</p>',BR]
     T=[subj,'','Dear all,','',intro]
     ACT_='Please either reschedule the PO or arrange a special shipment to avoid a production shortage.'
-    if att:
-        H.append(f'<p {P}><b>Needs attention</b></p>'+ul(att)+BR)      # no reschedule sentence here: sections 1 / 2 carry it (user: duplicate)
-        T+=['','Needs attention']+[f"- {a_}" for a_ in att]
     # ETD Alert rows first (the lead-in line names only the sections that exist). FUTURE ETDs only, and only deliveries that ARRIVE
     # AFTER THE STOCK-OUT (the user's email has no 'ships within 7 days' lines, no Alert / Runs out columns); one line per material,
     # the same rows / rule as the 'ETD alert' sheet, which keeps every alert
@@ -103,12 +118,12 @@ def write_daily_email(rows, d0, out_dir, attach=None):
         code_,name_,cls_,first_,uom_=_etd_alert(e_); fl_=_etd_flag(e_,first_)
         if fl_!=0: continue
         k_=(code_,e_['sheet'] if code_=='RMGLS00000333' else '')
-        t_=fut_.setdefault(k_,dict(pk=egrp(code_),name=dn(code_,name_)+(f" ({e_['sheet'].replace('Glass G12R Topcon ','')})" if k_[1] else ''),sup=set(),n=0,qty=0.0,
-                                   uom=uom_ or '',etd0=e_['etd'],pl0=e_['plant'],first=first_))
+        t_=fut_.setdefault(k_,dict(pk=egrp(code_),name=dn(code_,name_)+(f" ({e_['sheet'].replace('Glass G12R Topcon ','')})" if k_[1] else ''),n=0,qty=0.0,
+                                   uom=uom_ or '',etd0=e_['etd'],pl0=e_['plant'],first=first_,cl={}))
         t_['n']+=1; t_['qty']+=float(e_['qty'] or 0); t_['etd0']=min(t_['etd0'],e_['etd']); t_['pl0']=min(t_['pl0'],e_['plant'])
         ar_=_etd_arow(e_)
-        if ar_ is not None: t_['sup'].add(_email_suppliers(ar_,bom_sup))
-        elif e_.get('shipper') and not str(e_['shipper']).replace('.0','').isdigit(): t_['sup'].add(str(e_['shipper']).strip())
+        if ar_ is not None:
+            for c2_,l2_ in cust_line(ar_).items(): t_['cl'].setdefault(c2_,[]).extend(l2_)
     futl=sorted(fut_.values(),key=lambda t_:(t_['first'] if t_['first'] is not None else t_['etd0'],t_['etd0'],t_['name']))
     lead_=('Please find the critical materials and the upcoming ETD alert (the PO remains open) below:' if (crit and futl)
            else ('Please find the critical materials below:' if crit else ('Please find the upcoming ETD alert (the PO remains open) below:' if futl else '')))
@@ -125,20 +140,20 @@ def write_daily_email(rows, d0, out_dir, attach=None):
         head_('Critical','Materials will run out of stock within the transit lead time. '+ACT_)
         # the two columns = the ALERT's own text (user, 18-Nov-2026): 'Stock zero from → to (⚠ ...)' = r['per'], 'Arrival at plant
         # (Final AtA)' = `ata_show` (ONE rule for every output, user 26-Nov-2026: same as 4_Status and 1_MRP)
-        hd=['Material','Supplier','Cover today',PER_HEAD,'Arrival at plant (Final AtA)','Situation']; k_=0
+        hd=['Material','Customer: line','Cover',PER_HEAD,'Situation']; k_=0
         for pk_,gl_ in GRP_:
-            body=[([mat(r),sup_[id(r)],cover(r.get('days')),str(r.get('per') or '-'),ata_show(r.get('ata'),[r['code']],r.get('need'),r.get('uom') or '') or '',note(r)],3) for r in crit if egrp(r['code'])==pk_]
+            body=[([mat(r),cl_cell(cust_line(r)),cover(r.get('days')),per_short(r.get('per')),note(r)],3) for r in crit if egrp(r['code'])==pk_]
             if not body: continue
-            k_+=1; sub_(k_,gl_); H.append(table(hd,body,nw=4))
-            T+=[f"- {b_[0][0]} | {b_[0][1]} | cover {b_[0][2]} | stock zero {b_[0][3].replace(chr(10),'; ')} | arrival at plant {b_[0][4].replace(chr(10),'; ')} | {b_[0][5]}" for b_ in body]
+            k_+=1; sub_(k_,gl_); H.append(table(hd,body))
+            T+=[f"- {b_[0][0]} | {b_[0][1].replace(chr(10),'; ')} | cover {b_[0][2]} | stock zero {b_[0][3].replace(chr(10),'; ')} | {b_[0][4]}" for b_ in body]
     # no Summary / Order this week / Overdue / passed-ETD tables (user, Nov 2026 - the ETD alert sheet keeps that detail)
     if futl:
         head_('Upcoming ETD Alert','The ETD is late: the delivery arrives after the stock-out. '+ACT_); k_=0
         for pk_,gl_ in GRP_:
-            body=[([t_['name'],' / '.join(sorted(t_['sup'])) or '-',str(t_['n']),f"{t_['qty']:,.0f} {t_['uom']}".strip(),D(t_['etd0']),D(t_['pl0'])],-1) for t_ in futl if t_['pk']==pk_]
+            body=[([t_['name'],cl_cell(t_['cl']),f"{t_['n']} / {t_['qty']:,.0f} {t_['uom']}".strip(),D(t_['etd0']),D(t_['pl0'])],-1) for t_ in futl if t_['pk']==pk_]
             if not body: continue
-            k_+=1; sub_(k_,gl_); H.append(table(['Material','Supplier','Deliveries','Quantity','Next ETD','WSA plant date'],body))
-            T+=[f"- {b_[0][0]} ({b_[0][1]}): {b_[0][2]} deliver{'y' if b_[0][2]=='1' else 'ies'}, {b_[0][3]}, next ETD {b_[0][4]}, WSA plant date {b_[0][5]}" for b_ in body]
+            k_+=1; sub_(k_,gl_); H.append(table(['Material','Customer: line','Deliveries / quantity','Next ETD','WSA plant date'],body))
+            T+=[f"- {b_[0][0]} ({b_[0][1].replace(chr(10),'; ')}): {b_[0][2]}, next ETD {b_[0][3]}, WSA plant date {b_[0][4]}" for b_ in body]
     notes=subs+([f"Full details: the attached {os.path.basename(attach)} (BOM Material Dashboard – Weekly = every material in risk order)."] if attach else [])
     if notes:
         H.append(f'<p {P}><br></p><p {P}><b>Notes</b></p>'+ul(notes))
