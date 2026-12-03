@@ -87,7 +87,7 @@ if __name__=='__main__':
     SETTINGS_SRC[0]=read_settings([USER_MRP,PREV_MRP])
     ETD_FLAGS[2]=(f'SHIPS WITHIN {ETD_SOON} DAYS',)+ETD_FLAGS[2][1:]; ALERT_CLS[3]=(ALERT_CLS[3][0],ALERT_CLS[3][1],ALERT_CLS[3][2],f'falls below its lead time within {HZW()} - expedite / order before the date')   # texts follow the Settings numbers
     print(f'Settings read from {os.path.basename(SETTINGS_SRC[0])}' if SETTINGS_SRC[0] else 'NOTE: no Settings sheet found (PPC workbook, MRP.xlsx or last 1_MRP) - script defaults used',
-          f'- every day threshold = the material transit lead time (Settings TRANSIT LEAD TIME, else WSA history, else RM {LEAD_TIME_RM} / packaging {LEAD_TIME_CSPM} days)')
+          f'- every day threshold = the material transit lead time (Settings TRANSIT LEAD TIME, else lead time log (MIS receipts, 2+) / WSA history, else RM {LEAD_TIME_RM} / packaging {LEAD_TIME_CSPM} days)')
     print('Reading the plan (materials and codes)...',flush=True)
     _tpc=('Date','Common Name.Common Name','Standard BOM.Material Code','Standard BOM.UOM')
     try: d=pd.read_excel(SRC,sheet_name='Total_Plan_Req',usecols=lambda c: str(c).strip() in _tpc)
@@ -610,7 +610,7 @@ if __name__=='__main__':
         cnt=Counter(t[0] for t in out); print(f'Changes vs {os.path.basename(PREV)}: '+', '.join(f'{v} {k.lower()}' for k,v in cnt.items()) if cnt else f'Changes vs {os.path.basename(PREV)}: none')
     _ERRS=lambda: [m_ for m_ in RUN_NOTES if m_.startswith('ERROR')]
     if not ALIGN_WSA:                  # ONE summary of every WARNING / NOTE / ERROR of this run, at the very end (also when 1_MRP failed / no MIS)
-        if not _ERRS(): commit_outputs(['inb']+(['mrp'] if MIS else []))   # safe save (run without --no-align / step 2: nothing here, the parent commits)
+        if not _ERRS() and commit_outputs(['inb']+(['mrp'] if MIS else [])): lt_log_save()   # lead time log only after a good save   # safe save (run without --no-align / step 2: nothing here, the parent commits)
         run_summary('1_MRP + Inbound' if MIS else 'Inbound',extra=[f"Materials with no demand (no status / action): {', '.join(c_+' '+n_[:20] for c_,n_,w_ in NODEM_)}"] if NODEM_ else [])
         if _ERRS(): sys.exit(1)        # an ERROR above = this run is not complete (exit code 1 for a scheduled run)
     if ALIGN_WSA:
@@ -668,6 +668,6 @@ if __name__=='__main__':
         if _aligned: _x.insert(0,f"WSA DAILY SAVED: {os.path.basename(_aligned)} (your WSA file {os.path.basename(SRC_USER)} only read)")
         else: _x.insert(0,"NO 2_WSA file written in this run (see the ERROR line) - no output file was changed; fix it and run again")
         _x.append('WSA file: only the planning sheets were rebuilt; other sheets of your WSA file (Summary, Dashboard, solar cell, JB ...) are carried over, not recalculated')
-        if not _rc and _aligned and not _ERRS(): commit_outputs(['wsa','inb','mrp'])   # safe save: all new files checked, previous set -> backup, new set in
+        if not _rc and _aligned and not _ERRS() and commit_outputs(['wsa','inb','mrp']): lt_log_save()   # lead time log only after a good save   # safe save: all new files checked, previous set -> backup, new set in
         run_summary('step 1 - aligned WSA file',extra=_x)
         sys.exit(_rc or (1 if _ERRS() else 0))

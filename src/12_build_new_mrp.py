@@ -11,6 +11,55 @@ def is_unlimited(b):
 
 
 
+LT_LOG_FILE='lead_time_history.csv'   # in the output folder; kept between runs (not an output kind: never moved to backup)
+LT_LOG_HDR=['Material','Invoice','PO','Supplier','ETD','Final AtA','Days','Recorded on','Evidence']
+LT_LOG=[]          # the whole log after this run (written by `lt_log_save` only when the run's outputs were committed)
+LT_LOG_MIN=2       # shipments a material needs in the log before the log is its lead time history (else the frozen WSA history)
+LT_LOG_NOTE=[False]
+def lt_log_update(d0, alias):
+    """Transit lead time log (user 3-Dec-2026, WSA frozen step 2, option 'build own log'): MIS 'In Transit' has no history (fully received lines
+       leave the sheet; Final AtA of an open line is a forecast), so every run adds the lines that show a RECEIPT for the first time (`LT_RCV`:
+       PPC GRN > 0 or SAP GR posted, `ppc_it_rows`) with their ETD and Final AtA of that day = the actual arrival; a row once logged never
+       changes (the planner may delete a row to drop an outlier). Material = the traced code (`LT_TRACE`), else MIS Final RM Code, through the
+       run's alias ('-DCR' = base code). Skipped: no ETD / Final AtA, Final AtA after the stock date, 0 / negative days.
+       Returns {code: [days]} of the whole log."""
+    p_=os.path.join(OUTDIR,LT_LOG_FILE); old_=[]
+    if os.path.exists(p_):
+        import csv
+        try:
+            with open(p_,newline='',encoding='utf-8-sig') as h_: old_=list(csv.DictReader(h_))
+        except Exception as e_: stop_run('reading the lead time log',e_,file=p_,why='close it in Excel or delete the damaged file (it starts again empty)')
+    have_={(str(x.get('Material') or '').upper(),str(x.get('Invoice') or ''),str(x.get('PO') or '')) for x in old_}
+    LT_LOG[:]=old_; n_new=0; d0_=pd.Timestamp(d0).normalize()
+    for x in LT_RCV:
+        c_=LT_TRACE.get((x['inv'],x['po'],x['desc'])) or x['code']; c_=str(alias.get(c_,c_)).upper()
+        e_,a_=x['etd'],x['ata']
+        if not c_ or e_ is None or a_ is None or a_>d0_ or (a_-e_).days<=0: continue
+        k_=(c_,x['inv'],x['po'])
+        if k_ in have_: continue
+        have_.add(k_); n_new+=1
+        LT_LOG.append({'Material':c_,'Invoice':x['inv'],'PO':x['po'],'Supplier':x['sup'],'ETD':f"{e_:%Y-%m-%d}",'Final AtA':f"{a_:%Y-%m-%d}",
+                       'Days':str((a_-e_).days),'Recorded on':f"{d0_:%Y-%m-%d}",'Evidence':x['ev']})
+    out={}; bad_=0
+    for x in LT_LOG:
+        try: out.setdefault(str(x['Material']).strip().upper(),[]).append(int(float(x['Days'])))
+        except (TypeError,ValueError,KeyError): bad_+=1
+    if bad_: print(f"WARNING: {bad_} row(s) of {LT_LOG_FILE} have no number in 'Days' - not used",flush=True)
+    if not LT_LOG_NOTE[0]:
+        LT_LOG_NOTE[0]=True
+        print(f"Lead time log {LT_LOG_FILE}: {len(LT_LOG)} shipments ({n_new} new this run); a material uses it from {LT_LOG_MIN} shipments on, "
+              f"else the frozen WSA history: {', '.join(sorted(c_ for c_,v_ in out.items() if len(v_)>=LT_LOG_MIN)) or 'none yet'}",flush=True)
+    return out
+def lt_log_save():
+    """After the outputs were committed: write the log (temp file + `_mv`). A failure is a WARNING (the outputs are already saved)."""
+    if not LT_LOG or not STAGE.get('done'): return              # only the process that committed the outputs (not alignment step 2, not a failed run)
+    import csv
+    p_=os.path.join(OUTDIR,LT_LOG_FILE); t_=p_+'.tmp'
+    try:
+        with open(t_,'w',newline='',encoding='utf-8-sig') as h_:
+            w_=csv.DictWriter(h_,fieldnames=LT_LOG_HDR,extrasaction='ignore'); w_.writeheader(); w_.writerows(LT_LOG)
+        _mv(t_,p_)
+    except Exception as e_: print(f'WARNING: lead time log {LT_LOG_FILE} not saved ({type(e_).__name__}: {e_}) - close it in Excel; the next run adds these shipments again',flush=True)
 def build_new_mrp(DS, BW, mis_path, out_path, prev_path=None, TD=None, old_mrp=None):
     """1_MRP_<date>.xlsx: ALERT, MRP Daily, MRP by Line, MRP Weekly, Check, No Demand, Settings (see the sheet list printed at the end)
        (+ hidden: Line Run Days, Module Plan, BOM, Stock Count, How it works, Movement Log, MIS Layout).
@@ -115,10 +164,11 @@ def build_new_mrp(DS, BW, mis_path, out_path, prev_path=None, TD=None, old_mrp=N
             grp=it_status_group(r[22]),
             shipped=bool(isinstance(r[27],(dt.datetime,dt.date)) or (isinstance(r[26],(dt.datetime,dt.date)) and pd.Timestamp(r[26]).normalize()<=d0)
                          or (r[23] or r[24]) or it_status_group(r[22]) in ('In transit','At port (POD)','Held (customs / issue)','Partly received - rest pending / in transit','Transloaded at warehouse'))))
-    lead={}
+    lead={}                                                       # frozen WSA ETD -> plant history (per WSA material name)
     for x in BW.get('deliv',[]):
         etd=x.get('etd')
         if hasattr(etd,'year') and hasattr(x['date'],'year'): lead.setdefault(x['name'],[]).append((x['date']-etd).days)
+    lead_mis=lt_log_update(d0,DS.get('alias') or {})             # own MIS receipt log (user 3-Dec-2026, step 2): first when 2+ shipments
     LT_TABLE[:]=[]; SS_STATS.clear()
     _sdf=os.path.join(os.environ.get('WSA_ROWS_CACHE') or '','lt_sd.json') if os.environ.get('WSA_ROWS_CACHE') else None
     _sd1={}                                # step 2: the lead-time std of step 1 (your own WSA file) -> 2_WSA and 1_MRP use ONE value (checker finding)
@@ -126,12 +176,13 @@ def build_new_mrp(DS, BW, mis_path, out_path, prev_path=None, TD=None, old_mrp=N
         try: _sd1=json.load(open(_sdf))
         except Exception as _e_: _swallow(9301,_e_)
     for b_ in DS['blocks']:                # transit lead time = target days of the material (user rule, Nov 2026: Settings rows 6-19 -> lead time)
-        h_=lead.get(b_['common']) or []; lt_h=int(statistics.median(h_)) if h_ else None
-        yo_=LT_OVERRIDE.get(str(b_['mat']).upper())          # Settings TRANSIT LEAD TIME 'Your lead time' > WSA ETD history > fallback
+        hm_=lead_mis.get(str(b_['mat']).upper()) or []; src_h='MIS log' if len(hm_)>=LT_LOG_MIN else 'WSA history'
+        h_=hm_ if len(hm_)>=LT_LOG_MIN else (lead.get(b_['common']) or []); lt_h=int(statistics.median(h_)) if h_ else None
+        yo_=LT_OVERRIDE.get(str(b_['mat']).upper())          # Settings TRANSIT LEAD TIME 'Your lead time' > MIS receipt log (2+) > frozen WSA history > fallback
         fb_=LEAD_TIME_CSPM if b_.get('count_stock') else LEAD_TIME_RM
         b_['lt_used']=yo_ or lt_h or fb_; b_['td']=tgt_days(b_['lt_used']); b_['lt_hist']=lt_h; b_['lt_sd']=_sd1[str(b_['mat']).upper()] if str(b_['mat']).upper() in _sd1 else ((lambda s_: s_ if s_>=1 else None)(statistics.pstdev(h_)) if len(h_)>=2 else None); b_['lt_n']=len(h_); b_['lt_your']=yo_; LT_BY_CODE[str(b_['mat']).upper()]=b_['lt_used']
         LT_TABLE.append((b_['mat'],(b_.get('desc') if b_.get('count_stock') else b_.get('common')) or b_.get('desc'),'Packaging / CS' if b_.get('count_stock') else 'Raw material',
-                         lt_h,len(h_) or None,yo_,b_['lt_used'],'Your lead time' if yo_ else ('WSA history' if lt_h else f"Fallback ({'packaging' if b_.get('count_stock') else 'RM'})"),
+                         lt_h,len(h_) or None,yo_,b_['lt_used'],'Your lead time' if yo_ else (src_h if lt_h else f"Fallback ({'packaging' if b_.get('count_stock') else 'RM'})"),
                          round(b_['lt_sd'],1) if b_.get('lt_sd') is not None else None))
     if _sdf and ALIGN_MODE[0]:
         try: json.dump({str(b_['mat']).upper():b_.get('lt_sd') for b_ in DS['blocks']},open(_sdf,'w'))

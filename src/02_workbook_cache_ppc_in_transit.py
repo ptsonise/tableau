@@ -265,6 +265,8 @@ class _CachedWB:
         return self._s[name]
     def __contains__(self,name): return name in self.sheetnames
 PPC_IT_NOTE=[False]
+LT_RCV=[]          # MIS In Transit lines with RECEIPT evidence this run (PPC GRN > 0 or SAP GR posted) -> lead time log (`lt_log_update`, src/12)
+LT_TRACE={}        # (invoice, PO, description) -> traced material code (`normalize_in_transit`), so the log uses the same code as in transit
 PPC_NODATE=[]      # read_ppc_in_transit: pending lines with no arrival date (not counted)
 IT_COPIED={}       # map_in_transit: invoice -> text, lines with a copied description told apart by unit price (console NOTE once)
 def _ppc_it_date(ata2, ata, eta, has_ata2, has_ata):
@@ -505,9 +507,16 @@ def ppc_it_rows(mis_rows):
     iDs,iInv=ix('description'),ix('invoice number'); nod_=[]; iFC,iRC=ix('final rm code'),ix('rm code'); gr_used_={}; GR_OFF_PO.clear()
     iPO_,iSu_=ix('po'),ix('supplier name')
     iETD,iEB,iHB,iMB=ix('etd'),ix('eta as per booking'),ix('hblno.','hbl no.','hbl'),ix('mbl'); has_=_ppc_it_has(iETD,iE,iEB,iHB,iMB,iA)
+    LT_RCV.clear()
+    def lt_seen_(ev_):                                   # receipt evidence -> lead time log (raw Final AtA = the actual arrival once received)
+        LT_RCV.append(dict(inv=str(g_(iInv) or '').strip(),po=str(g_(iPO_) or '').strip(),desc=' '.join(str(g_(iDs) or '').split()),
+                           code=str(g_(iFC) or g_(iRC) or '').strip().upper(),sup=' '.join(str(g_(iSu_) or '').split()),
+                           etd=_date_cell(g_(iETD)),ata=ata0_,ev=ev_))
     for r in raw[hi+1:]:
         r=list(r)+[None]*max(0,len(hdr)-len(r))
         g_=lambda i_: r[i_] if i_ is not None else None
+        ata0_=_date_cell(g_(iA)) if iA is not None else None; grn_=_num_cell(g_(iG)) if iG is not None else None
+        if grn_ and grn_>0: lt_seen_('PPC GRN')
         d_=_ppc_it_date(g_(iA2),g_(iA),g_(iE),iA2 is not None,iA is not None)    # = read_ppc_in_transit (WSA column T)
         mi_=_ppc_it_missing(g_(iETD),g_(iE),g_(iEB),g_(iHB),g_(iMB),g_(iA),has_)   # raw cells, before Final AtA is overwritten below
         if iA is not None: r[iA]=d_.to_pydatetime() if d_ is not None else None
@@ -522,6 +531,7 @@ def ppc_it_rows(mis_rows):
                 nod_.append(_ppc_nodate_txt(g_(iDs),g_(iInv),r[iQ],mi_ or ['arrival date'])); continue
             tq_,gx_=gr_in_stock(g_(iInv),[g_(i_) for i_ in (iFC,iRC)],_num_cell(r[iQ]),gr_used_)   # SAP GR already in MB52 = counted twice (user 29-Nov-2026 '5 A')
             if gx_:
+                if not (grn_ and grn_>0): lt_seen_('SAP GR')
                 if GR_DOUBLE[0] is None: GR_DOUBLE[0]=[]
                 GR_DOUBLE[0].append(gx_); r[iQ]=_num_cell(r[iQ])-tq_
                 k_=(g_(iPO_),str(g_(iFC) or g_(iRC) or '').strip(),' '.join(str(g_(iSu_) or '').split()))   # PO + code + supplier: the PO sheet may not have this GR yet (`read_pr_po`)
@@ -603,9 +613,10 @@ def normalize_in_transit(rows, wbc):
                           invoice=r[iInv],price=_num_cell(r[iUR])))
     cat=in_transit_catalog(PPC_SRC[0],getattr(wbc,'_path',None) or MIS_PATH_[0])
     map_in_transit(lines,cat,dict(idx=wsa_ref_index(WSA_REFS[0]),alias={}) if WSA_REFS[0] else None)
-    IT_FIX.clear(); fixed=list(out)
+    IT_FIX.clear(); fixed=list(out); LT_TRACE.clear()
     for x in lines:
         c=x.get('code'); fc=str(out[x['k']][iF] or '').strip()
+        if c: LT_TRACE[(str(x['invoice'] or '').strip(),str(x['po'] or '').strip(),x['description'])]=c
         if not c or c==x['final_code']: continue
         r=list(out[x['k']]); r[iF]=c; fixed[x['k']]=tuple(r)          # the traced material replaces the MIS code
         IT_FIX.append(dict(desc=x['description'][:80],shipped=c,mis=fc or '(blank)',qty=x['qty'],po=r[iPO],sup=r[iS],

@@ -521,7 +521,7 @@ from collections import Counter
 LEAD_TIME_RM    = 49     # days from order to plant for raw materials when the WSA file has no ETD history (used for planned order release)
 LEAD_TIME_CSPM  = 14     # days from order to plant for packaging / consumables
 def lt_of(b):
-    """Transit lead time (days) of a material: Settings TRANSIT LEAD TIME 'Your lead time', else median ETD -> plant days of its WSA deliveries, else Settings lead time RM / packaging."""
+    """Transit lead time (days) of a material: Settings TRANSIT LEAD TIME 'Your lead time', else median of the lead time log (MIS receipts, 2+ shipments) / its frozen WSA deliveries, else Settings lead time RM / packaging."""
     return max(1,int(b.get('lt_used') or (LEAD_TIME_CSPM if b.get('count_stock') else LEAD_TIME_RM) or 1))
 def tgt_days(lt):
     """Days threshold of a material = its transit lead time (user rule, Nov 2026: Settings rows 6-19 'change all values to transit
