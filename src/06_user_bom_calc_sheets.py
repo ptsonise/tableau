@@ -856,7 +856,8 @@ def audit_workbook(path):
                 if not codes and any(isinstance(v,str) and v.strip() and not CODE.match(v.strip()) for v in r[:2]) and not any(isinstance(v,(int,float)) for v in r[:6]):
                     bad+=sum(1 for a_,b_ in zip(seq,seq[1:]) if rank[b_]<rank[a_]); seq=[]; continue      # a title / header row: next table starts
                 if not codes: continue
-                if codes[0] in short and any(isinstance(v,str) and (v.strip() in safe or (v.strip()=='none' and j in zcol)) for j,v in enumerate(r)): issues.append(f'{ws.title} row {i}: {codes[0]} short but labelled safe')
+                sub_=any(isinstance(v,str) and '| supplier ' in v for v in r[:3])   # supplier sub-row (vp_subs): own risk per supplier, not the material's class
+                if codes[0] in short and not sub_ and any(isinstance(v,str) and (v.strip() in safe or (v.strip()=='none' and j in zcol)) for j,v in enumerate(r)): issues.append(f'{ws.title} row {i}: {codes[0]} short but labelled safe')
                 if codes[0] not in seq: seq.append(codes[0])                 # a material split in 2 rows (back glass 333 per WSA sheet) counts once
             bad+=sum(1 for a,b in zip(seq,seq[1:]) if rank[b]<rank[a])
             (CHECKED if ws.title not in FREE else NOT_CHECKED).append(ws.title if ws.title not in FREE else f'{ws.title} (order not checked - only the labelled-safe rule)')
