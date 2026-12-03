@@ -132,7 +132,14 @@ def alert_eval(name, code, uom, stock, S, T, need, lt, tr_tot, d0, where=None, s
     days_nx=max(0.0,stock+(nx[1] if nx else 0.0))/need            # Inv. Days incl. the NEXT arrival only (web pages + chat pictures, user 21-Nov-2026); presentation only
     return dict(cls=cls,code=code,name=name,where=where,uom=str(uom or ''),stock=stock,need=need,days=days,days_it=days_it,days_nx=days_nx,lt=lt,zin=zin,
                 first=D(k0) if k0 is not None else None,first_in=(k0 is not None and k0<lt),per=per or 'none in the plan',
-                nx=(D(nx[0]),nx[1]) if nx else None,sup=sup,act=act,k0=k0,why=why,ata=ata,S=list(S),tr_tot=tr_tot)
+                nx=(D(nx[0]),nx[1]) if nx else None,arr=[(D(k_),T[k_]) for k_ in range(min(nd,len(T))) if T[k_]>0],
+                sup=sup,act=act,k0=k0,why=why,ata=ata,S=list(S),tr_tot=tr_tot)
+def nx_after(r, day):
+    """First arrival (date, qty) of an ALERT row AFTER `day` (the stock-out): the shipment that ends the stock-out. `nx` = first from today
+       (user 3-Dec-2026 checker: an arrival before the stock-out hid the late one in the email Situation / 5_Web Review 'late' list)."""
+    if day is None: return None
+    d_=pd.Timestamp(day).normalize()
+    return next(((a_,q_) for a_,q_ in (r.get('arr') or []) if pd.Timestamp(a_).normalize()>d_),None)
 def build_alert_rows(A, d0, nd):
     """The ALERT list, built ONCE (1_MRP first tab = Inbound first tab). One row per material with demand from the Action List
        projection (stock + PPC in transit by arrival date - module plan; a Settings substitute = its own row, own numbers, right under its material - sub_cover). A material that the

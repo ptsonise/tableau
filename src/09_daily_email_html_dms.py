@@ -27,8 +27,8 @@ def write_daily_email(rows, d0, out_dir, attach=None):
         # Never blank: no PO and no PR at all = 'No PO and no PR yet'. Information only.
         n_=[]; fi_=pd.Timestamp(r['first']).normalize() if r.get('first') is not None else None
         if (r.get('tr_tot') or 0):
-            nx_=pd.Timestamp(r['nx'][0]).normalize() if r.get('nx') else None
-            if fi_ is not None and nx_ is not None and nx_>fi_:
+            na_=nx_after(r,fi_); nx_=pd.Timestamp(na_[0]).normalize() if na_ else None
+            if nx_ is not None:
                 d_=(nx_-fi_).days; n_.append(f"In transit arrives {d_} day{'' if d_==1 else 's'} late (stock-out {D(fi_)}, next arrival {D(nx_)})")
             if isinstance(r.get('ovd'),(int,float)) and r['ovd']>0: n_.append(f"{r['ovd']:,.0f} overdue (arrival date passed)")
             if r.get('subnote'): n_.append(r['subnote'])
@@ -1565,14 +1565,14 @@ def review_panel_html(rows, d0, out_dir):
         ([_rv_it(r,f"{nm(r)}: {arr(r) or 'no PO / PR ETA either - a PR is needed'}") for r in none_]),'red' if none_ else 'ok')
     late=[]
     for r in crit_rm:
-        if (r.get('tr_tot') or 0) and r.get('nx') and fd(r) is not None and pd.Timestamp(r['nx'][0]).normalize()>fd(r):
-            late.append((r,(pd.Timestamp(r['nx'][0]).normalize()-fd(r)).days))
+        na_=nx_after(r,fd(r)) if (r.get('tr_tot') or 0) else None
+        if na_: late.append((r,(pd.Timestamp(na_[0]).normalize()-fd(r)).days,na_[0]))
     late.sort(key=lambda x_:-x_[1])
     add('scm','Which shipments arrive after the stock-out and need expediting?',
         (f"Too late: {_pl(len(late),'critical raw material')} {'lands' if len(late)==1 else 'land'} after the stock-out - up to {late[0][1]} days" if late else 'Every next arrival lands before the stock-out'),
         ("The next arrival comes after the first stock-zero day; longest gap first." if late else 'Where something is in transit, the next arrival comes before the stock-out.'),
         ('Expedite: air freight, an earlier vessel or a split shipment.' if late else ''),
-        ([_rv_it(r,f"{nm(r)}: stock zero {D(fd(r))}, next arrival {D(r['nx'][0])} = {d_} day(s) late") for r,d_ in late]),'red' if late else 'ok')
+        ([_rv_it(r,f"{nm(r)}: stock zero {D(fd(r))}, next arrival {D(a_)} = {d_} day(s) late") for r,d_,a_ in late]),'red' if late else 'ok')
     od=[r for r in rm_ if isinstance(r.get('ovd'),(int,float)) and r['ovd']>0]
     def pg(r):
         try: return pending_grn_qty([r['code']],r.get('where'))
