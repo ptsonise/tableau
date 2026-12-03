@@ -77,30 +77,6 @@ def user_mb52_rows(mis_rows, wbc):
     print(f"Stock (MB52) read from: {os.path.basename(USER_MB52[0])}"+(f" sheet '{USER_MB52_SHEET[0]}'" if USER_MB52_SHEET[0] else '')+f" - {len(out)-1} lines (MIS MB52 used only for plant name, final code, key, company, categories)",flush=True)
     return out
 
-ROWS_CACHE_DIR=os.environ.get('WSA_ROWS_CACHE')      # set only by the step-1 process for its step-2 child; removed when the run ends
-def _rows_cache_file(path,name):
-    if not ROWS_CACHE_DIR: return None
-    import hashlib
-    try: st_=os.stat(path)
-    except OSError: return None
-    k_=hashlib.md5(f'{os.path.abspath(path)}|{st_.st_size}|{st_.st_mtime_ns}|{name}'.encode('utf-8')).hexdigest()
-    return os.path.join(ROWS_CACHE_DIR,k_+'.pkl')
-def _rows_cache_get(path,name):
-    f_=_rows_cache_file(path,name)
-    if f_ and os.path.exists(f_):
-        try:
-            import pickle
-            with open(f_,'rb') as h_: return pickle.load(h_)
-        except Exception as _e_: _swallow(326,_e_); return None
-    return None
-def _rows_cache_put(path,name,rows):
-    f_=_rows_cache_file(path,name)
-    if f_:
-        try:
-            import pickle
-            with open(f_+'.tmp','wb') as h_: pickle.dump(rows,h_,protocol=pickle.HIGHEST_PROTOCOL)
-            os.replace(f_+'.tmp',f_)
-        except Exception as _e_: _swallow(335,_e_); pass
 # ---------- UNIT = YOUR BOM UNIT (user 26-Nov-2026): every quantity is converted to the PPC BOM 'UoM' where it ENTERS ----------
 UNIT_SYN={'EA':'PC','NOS':'PC','PCS':'PC','LITER':'L','LITRE':'L','LTR':'L','ROLL':'ROL','RL':'ROL','DRUM':'DR','DRUMS':'DR'}   # same unit, other spelling (answers 3-5)
 UNIT_T={}          # loaded once: bom = code -> your BOM unit (as written), fac = (code, unit) -> [(supplier code, factor)] (PPC Count), sap = code -> SAP unit
@@ -231,9 +207,7 @@ class _CachedWB:
             if name not in self.sheetnames:          # a sheet missing from an input file: warn once and carry on with no rows
                 print(f"NOTE: sheet '{name}' not found in {os.path.basename(self._path)} - that part is skipped")
                 self._s[name]=_CachedSheet([],name); return self._s[name]
-            rows=_rows_cache_get(self._path,name)
-            if rows is None:
-                rows=[tuple(r) for r in self._wb[name].iter_rows(values_only=True)]; _rows_cache_put(self._path,name,rows)
+            rows=[tuple(r) for r in self._wb[name].iter_rows(values_only=True)]
             if name=='In Transit' and rows and _is_mis_file(self._path): rows=ppc_it_rows(rows)   # IN TRANSIT = MIS 'In Transit' (user 30-Nov-2026; was PPC In_Transit)
             if name=='In Transit' and rows: rows=normalize_in_transit(rows,self)     # fixed column layout + checked material code
             if name=='MB52' and rows and USER_MB52[0] and _is_mis_file(self._path): rows=user_mb52_rows(rows,self)   # stock from YOUR MB52
@@ -370,9 +344,9 @@ def _mis_grn_index():
     """MIS In Transit (`it_src`) -> {(invoice key, Final RM Code): 'PPC GRN'} = the receipts MIS already shows (taken off its 'Final Pending Qty.')."""
     out={}
     try:
-        p_=it_src(); rows=_rows_cache_get(p_,'In Transit') if p_ else []     # the RAW sheet (MIS units = SAP Unit of Entry): wb_ro's 'In Transit' is built FROM this check
-        if rows is None:
-            w_=wb_ro(p_); rows=[tuple(r) for r in w_._wb['In Transit'].iter_rows(values_only=True)] if 'In Transit' in w_.sheetnames else []; _rows_cache_put(p_,'In Transit',rows)
+        p_=it_src(); rows=[]                                                 # the RAW sheet (MIS units = SAP Unit of Entry): wb_ro's 'In Transit' is built FROM this check
+        if p_:
+            w_=wb_ro(p_); rows=[tuple(r) for r in w_._wb['In Transit'].iter_rows(values_only=True)] if 'In Transit' in w_.sheetnames else []
     except Exception as ex_: stop_run('reading MIS In Transit (PPC GRN) for the SAP GR double-count check',ex_,file=it_src(),sheet='In Transit')
     hi=next((i for i,r in enumerate(rows[:30]) if r and {'Invoice Number','PPC GRN'}<={str(x or '').strip() for x in r}),None)
     if hi is None: return out
@@ -591,7 +565,7 @@ def normalize_in_transit(rows, wbc):
                           po=r[iPO],bls=_bl_set(r[iHB])|_bl_set(r[iMB]),supplier=' '.join(str(r[iS] or '').split()),
                           invoice=r[iInv],price=_num_cell(r[iUR])))
     cat=in_transit_catalog(PPC_SRC[0],getattr(wbc,'_path',None) or MIS_PATH_[0])
-    map_in_transit(lines,cat,dict(idx=wsa_ref_index(WSA_REFS[0]),alias={}) if WSA_REFS[0] else None)
+    map_in_transit(lines,cat)
     IT_FIX.clear(); fixed=list(out); LT_TRACE.clear()
     for x in lines:
         c=x.get('code'); fc=str(out[x['k']][iF] or '').strip()
@@ -783,8 +757,7 @@ def _wb_ro_raw(path):
     return hit[1]
 
 RUN_NOTES=[]
-class _CaptureDone(Exception): pass    # step 1 of the WSA alignment stops build_new_mrp after align_capture()
-_QUIET=[False]                          # step 1 of the WSA alignment: only errors on the console (step 2 prints everything)
+_QUIET=[False]                          # second run (4b_Status scenario): only errors on the console
 import builtins as _bi
 def print(*a, **k):                     # every NOTE / WARNING / ERROR line is also kept (RUN_NOTES)
     m=' '.join(str(x) for x in a)
@@ -797,36 +770,21 @@ NO_MRP='--no-mrp' in ARGS
 if NO_MRP: ARGS.remove('--no-mrp')
 KEEP_OLD='--keep-old' in ARGS                  # keep the older-date outputs in place (default: they go to the backup folder when the new set is saved)
 if KEEP_OLD: ARGS.remove('--keep-old')
-NO_ALIGN='--no-align' in ARGS                   # default: the WSA planning columns are rebuilt (aligned copy of the WSA file) on every run
-if NO_ALIGN: ARGS.remove('--no-align')
-if '--align-wsa' in ARGS: ARGS.remove('--align-wsa')  # older command line: aligning is the default now
+for _old_flag in ('--no-align','--align-wsa','--validated'):   # older command lines (WSA alignment retired 4-Dec-2026): ignored
+    if _old_flag in ARGS: ARGS.remove(_old_flag)
 CHECK_ONLY='--check-only' in ARGS                # only the input check (validate_inputs, src/02b): no output file is written
 if CHECK_ONLY: ARGS.remove('--check-only')
-INPUT_VALIDATED='--validated' in ARGS            # step 2 of the WSA alignment: step 1 already checked the same files
-if INPUT_VALIDATED: ARGS.remove('--validated')
 INPUT_MAX_AGE_ARG=None                           # --max-age N: input file age limit (days) for this run; else Settings row, else INPUT_MAX_AGE_DAYS
 if '--max-age' in ARGS:
     _i=ARGS.index('--max-age')
     try: INPUT_MAX_AGE_ARG=int(ARGS[_i+1]); del ARGS[_i:_i+2]
     except (IndexError,ValueError): die('--max-age needs a number of days, e.g. --max-age 2')
-ALIGN_WSA=not NO_ALIGN
 for flag in ('--mrp','--mrp-out','--mis'):
     if flag in ARGS:
         i=ARGS.index(flag); val=ARGS[i+1] if i+1<len(ARGS) else die(f'{flag} needs a file'); del ARGS[i:i+2]
         if flag=='--mrp': MRP=val
         elif flag=='--mis': MIS=val
         else: MRP_OUT=val
-def _release(path):
-    """Close the cached read-only handles of a workbook (typed_rows / wb_ro) so the file can be deleted or replaced."""
-    k=os.path.abspath(path)
-    for p_ in [p_ for p_ in list(_PARTS) if os.path.abspath(p_)==k]:
-        try: _PARTS.pop(p_)[0].close()
-        except Exception as _e_: _swallow(576,_e_); pass
-    hit=_WB_CACHE.pop(k,None)
-    if hit is not None:
-        try: hit[1]._wb.close()
-        except Exception as _e_: _swallow(580,_e_); pass
-    import gc; gc.collect()
 def _sheetnames(p):
     try: return wb_ro(p).sheetnames
     except Exception as _e_: _swallow(584,_e_); return []
@@ -837,32 +795,25 @@ def _sheetnames_raw(p):
         with zipfile.ZipFile(p) as z_: x_=z_.read('xl/workbook.xml').decode('utf-8')
         return [html.unescape(n_) for n_ in re.findall(r'<(?:\w+:)?sheet\b[^>]*?\bname="([^"]*)"',x_)]
     except Exception as _e_: _swallow(591,_e_); return []
-_WSA_MARK={'Total_Plan_Req','PPC_Plan_Req'}     # a WSA daily file: the planner's (Total_Plan_Req) or an aligned one (PPC_Plan_Req)
-if not ARGS:      # double-click / no file names: newest WSA daily file (Total_Plan_Req or PPC_Plan_Req sheet) in this folder or the script's folder
-    _cands=[]
-    for _f in dict.fromkeys([os.getcwd(),os.path.dirname(os.path.abspath(sys.argv[0]))]):
-        for _n in os.listdir(_f):
-            _nl=_n.lower()
-            if _nl.endswith('.xlsx') and not _n.startswith('~$') and not _nl.endswith(('.sorting.xlsx','.tmp.keep')) and not _nl.startswith('mrp') and not is_output_file(_n) and 'mis' not in _nl and 'dashboard' not in _nl:
-                _cands.append(os.path.join(_f,_n))
-    _cands=[p for p in sorted(_cands,key=os.path.getmtime,reverse=True) if _WSA_MARK&set(_sheetnames_raw(p))]
-    _own=[p for p in _cands if not re.search(r'\(aligned \d{4}-\d{2}-\d{2}\)',os.path.basename(p))]   # your own WSA file first (the script never writes it)
-    if _own: _cands=_own+[p for p in _cands if p not in _own]
-    if not _cands: die('No WSA daily file found here. Usage: python update_inbound.py <WSA daily file.xlsx> [MRP.xlsx] [MIS RM Dashboard.xlsx]')
-    ARGS=[_cands[0]]; print(f'WSA daily file: {_cands[0]}')
+CODE=re.compile(r'^(JW)?RM[A-Z]{3,5}\d+$')       # a raw-material code
+def _is_wsa_file(p):
+    """The planner's frozen WSA daily file (sheet Total_Plan_Req): no longer read since 4-Dec-2026 - an old command line / shortcut that still names it is ignored."""
+    return bool({'Total_Plan_Req','PPC_Plan_Req'}&set(_sheetnames_raw(p)))
 def _is_mrp(p):
     n=_sheetnames(p)            # the MRP workbook has a By Week sheet; an Inbound output also has one, but it has an Inbound sheet too
-    return 'By Week' in n and 'Inbound' not in n and not (_WSA_MARK&set(n))
+    return 'By Week' in n and 'Inbound' not in n
 def _is_mis(p):
     n=_sheetnames(p); return 'MB52' in n and ('Daily Dashboard' in n or 'Standard BOM' in n)
 for a_ in list(ARGS):                     # an MIS RM Dashboard given in any position
     if MIS is None and a_.lower().endswith('.xlsx') and os.path.exists(a_) and _is_mis(a_): MIS=a_; ARGS.remove(a_)
-if not ARGS: die('Usage: python update_inbound.py <daily_file.xlsx> [MRP.xlsx] [MIS_RM_Dashboard.xlsx] [output.xlsx]')
-if len(ARGS)>=2 and os.path.exists(ARGS[0]) and os.path.exists(ARGS[1]):      # accept the daily file and the MRP workbook in either order
-    n0,n1=_sheetnames(ARGS[0]),_sheetnames(ARGS[1])
-    if not (_WSA_MARK&set(n0)) and _is_mrp(ARGS[0]) and _WSA_MARK&set(n1): ARGS[0],ARGS[1]=ARGS[1],ARGS[0]
-SRC=ARGS[0]
-if not os.path.exists(SRC): die(f'File not found: {SRC}')
+for a_ in list(ARGS):                     # the old WSA file on the command line: ignored
+    if a_.lower().endswith('.xlsx') and os.path.exists(a_) and _is_wsa_file(a_):
+        print(f'NOTE: {os.path.basename(a_)} is NOT read - the run uses MIS, the PPC workbook and Settings only (WSA file dropped 4-Dec-2026)'); ARGS.remove(a_)
+SRC_DIR=os.path.dirname(os.path.abspath(ARGS[0])) if ARGS else (os.path.dirname(os.path.abspath(MIS)) if MIS else None)   # the run's folder: inputs + outputs
+if SRC_DIR is None:      # double-click / no file names: the current folder or the script's folder, whichever holds an MIS RM Dashboard
+    for _f in dict.fromkeys([os.getcwd(),os.path.dirname(os.path.abspath(sys.argv[0]))]):
+        if any(n_.lower().endswith('.xlsx') and not n_.startswith('~$') and ('mis' in n_.lower() or 'dashboard' in n_.lower()) and _is_mis(os.path.join(_f,n_)) for n_ in os.listdir(_f)): SRC_DIR=_f; break
+    SRC_DIR=SRC_DIR or os.getcwd()
 OUT=None
 def _mrp_readable(p):
     """MRP.xlsx FOUND but not an Excel file / cannot be opened = stop the run (rule 8, user 29-Nov-2026: was 'no MRP.xlsx' + MIS plan only)."""
@@ -874,11 +825,10 @@ def _is_user_mrp(p):
 if MRP and os.path.exists(MRP): _mrp_readable(MRP)
 USER_MRP=MRP if (MRP and os.path.exists(MRP)) else None     # your MRP workbook (BOM, Stock Count, Production Plan, Customer Supplier): read only
 MRP=None                                                      # the old By Week / MRP_<date> update is retired - 1_MRP is the output
-if len(ARGS)>1:
-    if os.path.exists(ARGS[1]) and USER_MRP is None and _is_user_mrp(ARGS[1]): USER_MRP=ARGS[1]
-    else: OUT=ARGS[1]
-if len(ARGS)>2 and OUT is None: OUT=ARGS[2]
-OUTDIR=os.environ['UPD_OUTDIR'] if os.environ.get('UPD_STAGE') and os.environ.get('UPD_OUTDIR') else os.path.dirname(os.path.abspath(SRC))   # step 2 of the alignment: the parent's output folder
+for a_ in ARGS:                       # what is left on the command line: your planning workbook (PPC with a Settings sheet / old MRP.xlsx) or an output name
+    if os.path.exists(a_) and USER_MRP is None and _is_user_mrp(a_): USER_MRP=a_
+    elif OUT is None: OUT=a_
+OUTDIR=SRC_DIR
 def _find_user_mrp():
     """MRP.xlsx next to the daily file (or in the current folder); else the newest MRP*.xlsx with BOM + Production Plan sheets."""
     folders=[OUTDIR]+([os.path.abspath(os.getcwd())] if os.path.abspath(os.getcwd())!=OUTDIR else [])
@@ -939,142 +889,6 @@ if not MIS: print('NOTE: no MIS RM Dashboard found (needs MB52 and Standard BOM 
 if not CHECK_ONLY: stage_start()                 # safe save: an open output file stops the run here; outputs are written into the staging folder
 OUT=OUT or os.path.join(out_dir(),outfile_name('inb','xlsx'))
 
-CODE=re.compile(r'^(JW)?RM[A-Z]{3,5}\d+$')
-LABELS={('Tapes',0):'Tapes - Cell Fixation',('Tapes',1):'Tapes - Perforated 500m',('Potting Material',0):'Potting Material - Part A',('Potting Material',1):'Potting Material - Part B'}
-SKIP={'Total_Plan_Req','Stock'}
-def _num(x): return float(x) if isinstance(x,(int,float)) and not isinstance(x,bool) else None
-def cv(rows,r,c):
-    if r<1 or c<1 or r>len(rows): return None
-    row=rows[r-1]; return row[c-1] if c<=len(row) else None
-
-_PARTS={}
-def typed_rows(path, sheet, col):
-    """Rows whose cell in column 'col' holds a typed number (not a formula), read straight from the sheet XML - much faster than
-       loading the whole workbook a second time just to see which balances are typed."""
-    import zipfile
-    from lxml import etree
-    M='{http://schemas.openxmlformats.org/spreadsheetml/2006/main}'
-    if path not in _PARTS:                 # sheet name -> xml part, read once per file
-        z=zipfile.ZipFile(path); wbx=etree.fromstring(z.read('xl/workbook.xml')); rels=etree.fromstring(z.read('xl/_rels/workbook.xml.rels'))
-        tg={r.get('Id'):r.get('Target') for r in rels}
-        _PARTS[path]=(z,{sh.get('name'):tg.get(sh.get('{http://schemas.openxmlformats.org/officeDocument/2006/relationships}id')) for sh in wbx.find(M+'sheets')})
-    z,pm=_PARTS[path]; tgt=pm.get(sheet)
-    if tgt is None: return set()
-    part=tgt.lstrip('/') if tgt.startswith('/') else 'xl/'+tgt
-    letter=L(col); out=set()
-    for _,c in etree.iterparse(z.open(part),tag=M+'c'):
-        ref=c.get('r') or ''
-        if ref.rstrip('0123456789')==letter and c.find(M+'f') is None and c.find(M+'v') is not None and c.get('t') in (None,'n'):
-            out.add(int(ref[len(letter):]))
-        c.clear()
-    return out
-
-def extract_fast(path, plan_end):
-    print(f'  [{time.time()-_T0:5.0f} s] reading the WSA planning file ...',flush=True)
-    wv=load_workbook(path,data_only=True,read_only=True)
-    groups=[]; skipped=[]
-    for sh in wv.sheetnames:
-        if sh in SKIP or sh==ARCHIVE_SHEET: continue
-        ws=wv[sh]
-        if ws.sheet_state!='visible': continue
-        head=[list(r) for r in ws.iter_rows(min_row=1,max_row=12,values_only=True)]
-        starts=[(r+1,c+1) for r,row in enumerate(head) for c,x in enumerate(row[:200]) if str(x).strip().startswith('Required Plant Date')]
-        if not starts: continue
-        rv=[list(r) for r in ws.iter_rows(values_only=True)]
-        maxc=max(len(r) for r in rv)
-        starts.sort(key=lambda x:x[1])
-        for bi,(hr,c0) in enumerate(starts):
-            c1=(starts[bi+1][1]-1) if bi+1<len(starts) else maxc
-            hdr={}
-            for c in range(c0,c1+1):
-                x=str(cv(rv,hr,c) or '').replace('\n',' ').strip().lower()
-                if x: hdr.setdefault(x,c)
-            def col(*ps):
-                for p in ps:
-                    for x,c in hdr.items():
-                        if x.startswith(p): return c
-                return None
-            FIELDS=[('balance',lambda h:h.startswith('balance')),('planned',lambda h:h.startswith('planned modules per day')),('demand',lambda h:h.startswith('demand')),
-                    ('actmod',lambda h:h.startswith('actual modules per day')),('actual',lambda h:h=='actual' or h.startswith('actual consum')),('mw',lambda h:h.startswith('mw per day')),
-                    ('actmw',lambda h:h.startswith('actual mw per day')),('plantdays',lambda h:h.startswith('plant days')),('plantport',lambda h:h.startswith('plant + port') and '(ppc' not in h),('delivered',lambda h:h.startswith('delivered')),
-                    ('ppcport',lambda h:h.startswith('plant + port days (ppc')),('ppcit',lambda h:h.startswith('ppc in transit') and 'supplier' not in h),
-                    ('vlock',lambda h:h.startswith('vendor rule: not usable'))]
-            fcols={k:next((c for h,c in hdr.items() if fn(h)),None) for k,fn in FIELDS}
-            def info(r): return {k:(_num(cv(rv,r,c)) if c else None) for k,c in fcols.items()}
-            cB=col('balance'); cDl=col('delivered'); cS=col('scheduled'); cPO=col('po'); cSh=col('shipper'); cRem=col('remarks'); cBk=col('booking approv'); cRd=col('readiness'); cETD=col('etd'); cBL=col('bl'); cVs=col('vessel')
-            if cB is None or cS is None: skipped.append(f'{sh} (no Balance / Scheduled Delivery column)'); continue
-            codes=set(); uom=''; mname=''
-            for r in range(1,hr):
-                for c in range(c0,c1+1):
-                    x=cv(rv,r,c)
-                    if isinstance(x,str):
-                        if CODE.match(x.strip()): codes.add(x.strip())
-                        if x.strip().startswith('Unit of Measurement'): uom=str(cv(rv,r,c+2) or '').strip()
-                        if x.strip().startswith('Supplier & Material'): mname=str(cv(rv,r,c+2) or '').strip()
-            uom,_=wsa_block_to_bom(rv,None,hr,{'bal':cB,'dem':fcols['demand'],'act':fcols['actual'],'dlv':cDl,'sch':cS,'ppcit':fcols['ppcit'],'vlock':fcols['vlock'],'ship':cSh},
-                                   sorted(codes),uom,sh,log=False)      # YOUR BOM unit (= 2_WSA `_wsa_read`; listed on Check once, from there)
-            rows=[(r,cv(rv,r,c0)) for r in range(hr+1,len(rv)+1) if isinstance(cv(rv,r,c0),dt.datetime)]
-            if not rows: skipped.append(f'{sh} (no dated rows)'); continue
-            last=None; typed=typed_rows(path,sh,cB)          # balances typed by the planner (not formulas) = real stock dates
-            for r,d in rows:
-                if r in typed and isinstance(cv(rv,r,cB),(int,float)) and not isinstance(cv(rv,r,cB),bool): last=(r,d)
-            if last is None: skipped.append(f'{sh} (no typed balance, so no stock date)'); continue
-            asof=last[1]; inbound=[]; last_rec=None
-            bal_by_date={d:_num(cv(rv,r,cB)) for r,d in rows if _num(cv(rv,r,cB)) is not None}
-            dem_by_date={d:info(r).get('demand') for r,d in rows if isinstance(info(r).get('demand'),(int,float))}
-            pdays_by_date={d:(info(r).get('plantdays'),info(r).get('plantport'),info(r).get('ppcport')) for r,d in rows}
-            ppcit_by_date={d:info(r).get('ppcit') for r,d in rows if info(r).get('ppcit')}
-            vlock_by_date={d:info(r).get('vlock') for r,d in rows if info(r).get('vlock')}     # Settings ALLOWED VENDORS (aligned file, column AK)
-            cU_=next((c for h,c in hdr.items() if h.startswith('ppc in transit (supplier')),None)
-            ppcsup_names={' '.join(n_.split()) for r,d in rows if cU_ and d>=asof for n_ in str(cv(rv,r,cU_) or '').split(' / ') if n_.strip()}
-            for r,d in rows:
-                if cDl:
-                    qd=_num(cv(rv,r,cDl))
-                    if qd and qd>0 and d<=asof: last_rec=(d,qd)
-                if d>plan_end: continue
-                q=_num(cv(rv,r,cS))
-                if q and q>0 and d>=asof-dt.timedelta(days=14):
-                    g=lambda c: cv(rv,r,c) if c else None
-                    inbound.append(dict(date=d,qty=q,row=r,remarks=str(g(cRem) or '').strip(),po=g(cPO),shipper=g(cSh),booking=g(cBk),readiness=g(cRd),etd=g(cETD),bl=g(cBL),vessel=str(g(cVs) or '').replace('\n',' ').strip(),info=info(r)))
-            label=LABELS.get((sh,bi)) or (sh if len(starts)==1 else f'{sh} - {mname[:18]}')
-            refs=[(cv(rv,r,cPO) if cPO else None,cv(rv,r,cBL) if cBL else None) for r,d in rows]     # PO + BL# of every row: In_Transit match
-            groups.append(dict(label=label,sheet=sh,block=bi,uom=uom,codes=sorted(codes),asof=asof,inbound=inbound,last_receipt=last_rec,asof_info=info(last[0]),bal_by_date=bal_by_date,dem_by_date=dem_by_date,pdays_by_date=pdays_by_date,ppcit_by_date=ppcit_by_date,vlock_by_date=vlock_by_date,ppcsup_names=ppcsup_names,
-                               refs=[t for t in refs if any(v not in (None,'') for v in t)]))
-    if ARCHIVE_SHEET in wv.sheetnames:          # aligned WSA file: the delivery records of the deleted rows (their PO + BL# count for the match too)
-        it_=wv[ARCHIVE_SHEET].iter_rows(values_only=True); h_=[_hnorm(v) for v in next(it_,())]
-        iS_,iP_,iB_=(h_.index(k) if k in h_ else None for k in ('planning sheet','po','bl#'))
-        byl_={g['label']:g for g in groups}
-        v_=lambda r,i: r[i] if (i is not None and i<len(r)) else None
-        if iS_ is not None:
-            for r in it_:
-                g=byl_.get(v_(r,iS_))
-                if g and (v_(r,iP_) not in (None,'') or v_(r,iB_) not in (None,'')): g['refs'].append((v_(r,iP_),v_(r,iB_)))
-    return groups,skipped
-
-def _sheet_pools(sheets):
-    """BW['sheets'] with the sheets that share a material merged (back glass 333 on 'Glass G12R Topcon SB Back' + 'Glass G12R Topcon
-       Subanci Back' = one MIS material): balance = total of the sheets (None if one has none), demand = total per date."""
-    labs=list(sheets); par={l:l for l in labs}
-    def root(l):
-        while par[l]!=l: par[l]=par[par[l]]; l=par[l]
-        return l
-    owner={}
-    for l in labs:
-        for m in sheets[l].get('members') or []:
-            if m in owner: par[root(l)]=root(owner[m])
-            else: owner[m]=l
-    grp={}
-    for l in labs: grp.setdefault(root(l),[]).append(l)
-    out={}
-    for ls in grp.values():
-        if len(ls)==1: out[ls[0]]=sheets[ls[0]]; continue
-        shs=[sheets[l] for l in ls]; dem={}
-        for sh in shs:
-            for d,v in (sh.get('dem') or {}).items(): dem[d]=dem.get(d,0.0)+(v or 0.0)
-        out[' + '.join(ls)]=dict(shs[0],members=sorted({m for sh in shs for m in sh.get('members') or []}),dem=dem,n=len(shs),
-                                bal=sum(float(sh['bal']) for sh in shs) if all(sh.get('bal') is not None for sh in shs) else None,
-                                sheet=' + '.join(sh['sheet'] for sh in shs),asof=max(sh['asof'] for sh in shs))
-    return out
 def below_zero_periods(g):
     """From the sheet stock date: the periods (from, to) where the sheet's Plant Days < 0 and where its Plant + Port Days (PPC In Transit) < 0.
        A day with no demand ('na') keeps the state of the day before (Plant Days: the sign of the Balance).
@@ -1104,14 +918,13 @@ def periods_text(per, most=4, end='end of sheet'):
     if not per: return 'none'
     t_='; '.join(f"{p['fr']:%d-%b-%y} \u2192 {p['to']:%d-%b-%y}"+(f' ({end})' if p['open'] else '') for p in per[:most])
     return t_+(f' ... +{len(per)-most} more (Below zero sheet)' if len(per)>most else '')
-def other_materials_calc(AD, covered):
-    """The WSA-sheet calculation for every MRP material WITHOUT a WSA planning sheet (nothing is written to the WSA file):
-       Balance(day) = stock today - demand of the days before; Plant Days = Balance / Demand;
+def materials_calc(AD):
+    """The planning-sheet calculation (Balance, Plant Days, Plant + Port Days) for EVERY MRP material from the run's own numbers - nothing is read from
+       any planning file (the WSA file was dropped 4-Dec-2026): Balance(day) = stock today - demand of the days before; Plant Days = Balance / Demand;
        Plant + Port Days (PPC In Transit) = (Balance + arrivals of the PPC In_Transit sheet up to that day) / Demand.
        Stock = the stock 1_MRP uses (MB52 / PPC count, JW at the OEM included), Demand = module plan x BOM (every line, OEM included)."""
     dates=AD['dates']; nd=len(dates); arr=(AD.get('ppc') or {}).get('arr') or {}; out=[]
     for m,b in AD['blocks'].items():
-        if m in covered: continue
         plan=b['plan']; st=float(b['stock'] or 0); a=arr.get(m) or [0.0]*nd
         bal=st; cum=0.0; pdd={}; bal_by={}
         for i,d in enumerate(dates):
@@ -1126,21 +939,18 @@ def other_materials_calc(AD, covered):
     first=lambda x: min([p['fr'] for p in x['per']['pi']]+[p['fr'] for p in x['per']['pd']]+[pd.Timestamp('2100-01-01')])
     return sorted(out,key=lambda x:(first(x),str(x['common'])))
 
-def add_other_materials(path, rows, ppc, wsa_of=None):
-    """Inbound: sheet 'Other materials' (one row per material), their periods added to 'Below zero', and sheet 'PPC In Transit'
-       (every line of your PPC In_Transit sheet: what it says, the BOM material it was traced to and why, where it is counted)."""
-    from openpyxl.styles import Border, Side
-    wb=load_workbook(path); AR='Calibri'
-    bf=Font(name=AR,size=10); hf=Font(name=AR,bold=True,color='FFFFFF',size=10)
+def write_inbound(path, rows, ppc):
+    """3_Inbound: sheets 'Materials' (one row per MRP material, `materials_calc`), 'Below zero' (every period from -> to where Plant Days or
+       Plant + Port Days (MIS In Transit) are below 0), 'PPC In Transit' (every MIS In Transit line, the BOM material it was traced to and why)
+       and 'Read me'. Was: Summary / Below zero from the aligned WSA plan + 'Other materials' (WSA file dropped 4-Dec-2026, one run, one source)."""
+    wb=Workbook(); AR='Calibri'; wb.remove(wb.active)
+    bf=Font(name=AR,size=10); hf=Font(name=AR,bold=True,color='FFFFFF',size=10); ttl=Font(name=AR,bold=True,size=12)
     hfill=PatternFill('solid',fgColor='1F3864'); ctr=Alignment(horizontal='center',vertical='center',wrap_text=True); dfy='dd-mmm-yy'
-    if 'Other materials' in wb.sheetnames: del wb['Other materials']
-    pos=(wb.sheetnames.index('Below zero')+1) if 'Below zero' in wb.sheetnames else 1
-    ws=wb.create_sheet('Other materials',pos); ws.sheet_view.showGridLines=False
-    ws['A1']='Other materials - the WSA calculation for the BOM materials that have no WSA planning sheet (calculated by the script, not written to the WSA file)'
-    ws['A1'].font=Font(name=AR,size=12,bold=True)
-    ws['A2']=('Same rules as the WSA sheets: Balance = stock today (MB52 / PPC count + JW at the OEM) minus the demand of the days before; '
+    ws=wb.create_sheet('Materials'); ws.sheet_view.showGridLines=False
+    ws['A1']='Materials - the planning-sheet calculation for every MRP material (calculated by the script from MIS, the PPC workbook and Settings)'; ws['A1'].font=ttl
+    ws['A2']=('Balance = stock today (MB52 / PPC count + JW at the OEM) minus the demand of the days before (it may go below 0 here, the cover calculations of the other outputs never do); '
               'Demand = module plan x BOM (every line, OEM included); Plant Days = Balance / Demand; Plant + Port Days (PPC In Transit) = (Balance + arrivals of your '
-              f"PPC In_Transit sheet up to that day) / Demand{(' - ' + ppc['src']) if ppc and ppc.get('src') else ' - no PPC In_Transit sheet found'}. "
+              f"MIS In Transit up to that day) / Demand{(' - ' + ppc['src']) if ppc and ppc.get('src') else ' - no MIS In Transit sheet found'}. "
               'Solar cells are not in the MRP, so they are not listed.'); ws['A2'].font=bf
     hd=['Material','Code','Type','UOM','Stock today','Demand next 7 days','Demand next 30 days','Plant Days today','Plant + Port Days (PPC In Transit) today',
         'Plant Days < 0 (from \u2192 to)','Plant + Port Days (PPC In Transit) < 0 (from \u2192 to)','PPC In Transit qty (all)','Next PPC arrival','Next PPC arrival qty']
@@ -1161,60 +971,49 @@ def add_other_materials(path, rows, ppc, wsa_of=None):
             ws.cell(r,j).font=Font(name=AR,size=10,color='C00000' if x['per'][k_] else '008000'); ws.cell(r,j).alignment=Alignment(wrap_text=True,vertical='top')
     for c_,w_ in zip('ABCDEFGHIJKLMN',[40,17,20,7,13,13,13,11,14,40,40,13,12,12]): ws.column_dimensions[c_].width=w_
     ws.freeze_panes='B5'; ws.auto_filter.ref=f'A4:N{4+max(1,len(rows))}'
-    if 'Below zero' in wb.sheetnames:                                  # their periods go to the Below zero list too
-        bz=wb['Below zero']; old=[]
-        for r in bz.iter_rows(min_row=5,max_col=13,values_only=True):
-            if r and r[0] and r[4]: old.append(tuple(r))
-        new=[]
-        for x in rows:
-            for key_,meas_ in (('pd','Plant Days < 0'),('pi','Plant + Port Days (PPC In Transit) < 0')):
-                for p_ in x['per'][key_]:
-                    pa=sorted((d_,q_) for d_,q_ in x['ppc_by'].items() if d_>=p_['fr'])
-                    new.append(('(no WSA sheet)',f"{x['common']} ({x['mat']})",x['uom'],x['asof'].to_pydatetime(),meas_,p_['fr'].to_pydatetime(),p_['to'].to_pydatetime(),
-                                (p_['to']-p_['fr']).days+1,p_['low'],'Yes' if p_['open'] else '',pa[0][0].to_pydatetime() if pa else None,pa[0][1] if pa else None,'PPC In Transit' if pa else ''))
-        allr=sorted(old+new,key=lambda t_:(pd.Timestamp(t_[5]),str(t_[4]),str(t_[0])))
-        for row_ in bz.iter_rows(min_row=5,max_row=max(bz.max_row,5)):
-            for c in row_: c.value=None
-        for i,t_ in enumerate(allr):
-            for j,v in enumerate(t_,1):
-                c=bz.cell(5+i,j,v); c.font=bf
-                if j in (4,6,7,11): c.number_format=dfy
-                elif j==9: c.number_format='0.0'
-                elif j in (8,12): c.number_format='#,##0'
-            if str(t_[4]).startswith('Plant + Port'): bz.cell(5+i,5).font=Font(name=AR,size=10,bold=True,color='C55A11' if 'PPC' in str(t_[4]) else 'C00000')
-        bz.auto_filter.ref=f'A4:M{4+max(1,len(allr))}'
+    bz=wb.create_sheet('Below zero'); bz.sheet_view.showGridLines=False
+    bz['A1']="Below zero - the dates (from \u2192 to) where a material's Plant Days or Plant + Port Days (PPC In Transit) are less than 0"; bz['A1'].font=ttl
+    bz['A2']=('Plant Days = Balance / Demand (stock only, no arrival counted). Plant + Port Days (PPC In Transit) = (Balance + MIS In Transit arrivals by that day) / Demand. '
+              'From today to the last plan date; a day with no demand keeps the state of the day before. Until end of plan = Yes: still below zero on the last plan date. Next arrival = MIS In Transit (PPC In Transit).'); bz['A2'].font=bf
+    for j,h in enumerate(['Material','Code','UOM','Stock date','Below zero','From','To','Days','Lowest days value','Until end of plan','Next arrival on / after From','Next arrival qty','Source'],1):
+        c=bz.cell(4,j,h); c.font=hf; c.fill=hfill; c.alignment=ctr
+    bz.row_dimensions[4].height=32
+    bzr=[]
+    for x in rows:
+        for key_,meas_ in (('pd','Plant Days < 0'),('pi','Plant + Port Days (PPC In Transit) < 0')):
+            for p_ in x['per'][key_]:
+                pa=sorted((d_,q_) for d_,q_ in x['ppc_by'].items() if d_>=p_['fr'])
+                bzr.append((x['common'],x['mat'],x['uom'],x['asof'].to_pydatetime(),meas_,p_['fr'].to_pydatetime(),p_['to'].to_pydatetime(),
+                            (p_['to']-p_['fr']).days+1,p_['low'],'Yes' if p_['open'] else '',pa[0][0].to_pydatetime() if pa else None,pa[0][1] if pa else None,'PPC In Transit' if pa else ''))
+    bzr.sort(key=lambda t_:(pd.Timestamp(t_[5]),str(t_[4]),str(t_[0])))
+    for i,t_ in enumerate(bzr):
+        for j,v in enumerate(t_,1):
+            c=bz.cell(5+i,j,v); c.font=bf
+            if j in (4,6,7,11): c.number_format=dfy
+            elif j==9: c.number_format='0.0'
+            elif j in (8,12): c.number_format='#,##0'
+        if str(t_[4]).startswith('Plant + Port'): bz.cell(5+i,5).font=Font(name=AR,size=10,bold=True,color='C55A11')
+    if not bzr: bz.cell(5,1,'No material goes below zero from today.').font=bf
+    for c_,w_ in zip('ABCDEFGHIJKLM',[40,17,8,13,34,12,12,7,12,11,16,14,14]): bz.column_dimensions[c_].width=w_
+    bz.freeze_panes='A5'; bz.auto_filter.ref=f'A4:M{4+max(1,len(bzr))}'
     lines=(ppc or {}).get('lines') or []; why_='; '.join((ppc or {}).get('why') or [])
+    tr=wb.create_sheet('PPC In Transit'); tr.sheet_view.showGridLines=False
     if lines:                                                          # the trace of every In_Transit line
-        if 'PPC In Transit' in wb.sheetnames: del wb['PPC In Transit']
-        tr=wb.create_sheet('PPC In Transit',wb.sheetnames.index('Other materials')+1); tr.sheet_view.showGridLines=False
-        tr['A1']="PPC In Transit - every line of your PPC In_Transit sheet traced to YOUR BOM material (supplier + description + RM Code + Final RM Code)"
-        tr['A1'].font=Font(name=AR,size=12,bold=True)
-        tr['A2']=('Your WSA first: the sheet where you typed this PO + BL# (HBLNo. / MBL; else the BL#, else the PO) gives the material when it fits the '
-                  'description. Else the Final RM Code is replaced only when the description (size, thickness, HS, GSM, front / back, product type) and the '
-                  'supplier clearly fit another code - usually the RM Code. Amber = traced to another code than Final RM Code; red = CHECK (your WSA sheet '
-                  'has the shipment as another size / HS) or not a BOM material (not counted). Late lines are counted on today. A supplier no customer '
+        tr['A1']="PPC In Transit - every line of the MIS In Transit sheet traced to YOUR BOM material (supplier + description + RM Code + Final RM Code)"; tr['A1'].font=ttl
+        tr['A2']=('The Final RM Code is replaced only when the description (size, thickness, HS, GSM, front / back, product type) and the supplier clearly fit another code - '
+                  'usually the RM Code. Amber = traced to another code than Final RM Code; red = not a BOM material (not counted). Late lines are counted on today. A supplier no customer '
                   'with demand may use (Settings ALLOWED VENDORS) is shown (physical arrival) but not counted in cover / stock-zero ("Shown on" says so), same as the 1_MRP ALERT.'); tr['A2'].font=bf
         if why_: tr['A3']='NOTE: '+why_; tr['A3'].font=Font(name=AR,size=10,bold=True,color='C00000')
         hd2=['Supplier','Invoice','PO','Description (In_Transit)','RM Code','Final RM Code','Traced to BOM code','BOM material description','BOM supplier',
-             'Description from','How it was traced','Pending qty','MRP code (after code conversion)','Qty in MRP unit','Plant arrival (Final AtA)','Counted on','Shown on',
-             'Your WSA sheet with this PO / BL#']
+             'Description from','How it was traced','Pending qty','MRP code (after code conversion)','Qty in MRP unit','Plant arrival (Final AtA)','Counted on','Shown on']
         for j,h in enumerate(hd2,1):
             c=tr.cell(4,j,h); c.font=hf; c.fill=hfill; c.alignment=ctr
         tr.row_dimensions[4].height=44
         amber=PatternFill('solid',fgColor='FFE699')
-        wsa_of=wsa_of or {}
         def shown(x):
             if not x.get('code'): return '-'
-            if wsa_put_of(x): return f"WSA sheet: {wsa_put_of(x)}"   # material on 2+ sheets: the sheet 2_WSA puts it on (`_wsa_shared`, customer goes with supplier)
-            ls_=wsa_of.get(x.get('mat'))
-            if isinstance(ls_,str): ls_=[ls_]
-            if ls_ and len(ls_)>1:                                     # a material on 2+ sheets: the sheet with this PO / BL#, else by supplier
-                t_=[l_ for l_ in ls_ if l_ in set(x.get('wsa_sheets') or [])]
-                return f"WSA sheet: {t_[0]}" if len(t_)==1 else 'WSA sheet: '+' or '.join(ls_)+' (by supplier - Settings ALLOWED VENDORS)'
-            if ls_: return f"WSA sheet: {ls_[0]}"
-            if x.get('in_mrp'): return 'Other materials'
-            return 'not in the MRP (no plan for it)'
-        order_=lambda x:(0 if (x.get('code') and x['code']!=x['final_code']) else (1 if 'CHECK' in str(x.get('how')) else (2 if not x.get('code') else 3)),str(x['supplier']),pd.Timestamp(x['date']) if x.get('date') is not None else pd.Timestamp('2100-01-01'))
+            return 'Materials' if x.get('in_mrp') else 'not in the MRP (no plan for it)'
+        order_=lambda x:(0 if (x.get('code') and x['code']!=x['final_code']) else (1 if not x.get('code') else 2),str(x['supplier']),pd.Timestamp(x['date']) if x.get('date') is not None else pd.Timestamp('2100-01-01'))
         def dead_(x):                                                  # Settings ALLOWED VENDORS: a supplier no customer with demand may use = shown, not counted (= 1_MRP ALERT, `vp_dead`)
             dn_=vp_dead(x['mat'])[2] if x.get('mat') and x.get('arrive') is not None else None
             return bool(dn_ and dn_(x.get('supplier')))
@@ -1223,32 +1022,27 @@ def add_other_materials(path, rows, ppc, wsa_of=None):
             vals=[x['supplier'],x['invoice'],x['po'],x['description'],x['rm_code'] or None,x['raw_code'] or None,x.get('code'),x.get('bom_desc') or None,x.get('bom_sup') or None,
                   x.get('src') or None,x.get('how'),x['qty'],x.get('mat'),x.get('qty_mrp'),x['date'].to_pydatetime() if x.get('date') is not None else None,
                   (x['arrive'].to_pydatetime() if x.get('arrive') is not None else None),
-                  (shown(x)+' - not counted in cover / stock-zero: no customer demand yet for this supplier (Settings ALLOWED VENDORS)' if dd_ else shown(x)),   # shown, not counted (user 28-Nov-2026)
-                  (f"{', '.join(x['wsa_sheets'])} ({x['wsa_how']})" if x.get('wsa_sheets') else '-')]
+                  (shown(x)+' - not counted in cover / stock-zero: no customer demand yet for this supplier (Settings ALLOWED VENDORS)' if dd_ else shown(x))]   # shown, not counted (user 28-Nov-2026)
             for j,v in enumerate(vals,1):
                 c=tr.cell(r,j,v); c.font=bf
                 if j in (12,14): c.number_format='#,##0.##'
                 elif j in (15,16): c.number_format=dfy
             if x.get('code') and x['code']!=x['final_code']:
                 for j in (7,11): tr.cell(r,j).fill=amber
-            if not x.get('code') or 'CHECK' in str(x.get('how')): tr.cell(r,11).font=Font(name=AR,size=10,color='C00000',bold='CHECK' in str(x.get('how')))
+            if not x.get('code'): tr.cell(r,11).font=Font(name=AR,size=10,color='C00000')
             if x.get('late'): tr.cell(r,16).font=Font(name=AR,size=10,color='C55A11')
             if dd_: tr.cell(r,17).font=Font(name=AR,size=10,color='C00000')
-        for c_,w_ in zip('ABCDEFGHIJKLMNOPQR',[30,13,12,46,15,17,15,36,26,10,48,11,15,12,12,12,30,34]): tr.column_dimensions[c_].width=w_
-        tr.freeze_panes='E5'; tr.auto_filter.ref=f'A4:R{4+len(lines)}'
-    else:                                                              # nothing read: say why (also in T3 of every WSA sheet)
-        if 'PPC In Transit' in wb.sheetnames: del wb['PPC In Transit']
-        tr=wb.create_sheet('PPC In Transit',(wb.sheetnames.index('Other materials')+1) if 'Other materials' in wb.sheetnames else len(wb.sheetnames))
-        tr.sheet_view.showGridLines=False
-        tr['A1']="PPC In Transit - NOTHING READ: column T 'PPC In Transit (arrivals)' of the WSA sheets is empty"; tr['A1'].font=Font(name=AR,size=12,bold=True,color='C00000')
-        tr['A3']='Why: '+(why_ or 'no PPC file with an In_Transit sheet'); tr['A3'].font=bf
-    if 'Summary' in wb.sheetnames:
-        c=wb['Summary']['D4']; c.value=f"Other BOM materials (no WSA sheet): {len(rows)} on the sheet 'Other materials'"; c.font=Font(name=AR,size=10,bold=True,color='C55A11')
-    if 'Read me' in wb.sheetnames:
-        rd_=wb['Read me']; r_=rd_.max_row+2
-        rd_.cell(r_,1,"Other materials - the WSA calculation (Balance, Plant Days, Plant + Port Days with your PPC In_Transit) for the BOM materials without a WSA planning sheet; their below-zero periods are on the Below zero sheet.").font=bf
-        rd_.cell(r_+1,1,"PPC In Transit - every line of your PPC In_Transit sheet, the BOM material it was traced to (your WSA PO + BL#, description, supplier, RM Code, Final RM Code), why, where it is counted, and your WSA sheet with that PO / BL#.").font=bf
+        for c_,w_ in zip('ABCDEFGHIJKLMNOPQ',[30,13,12,46,15,17,15,36,26,10,48,11,15,12,12,12,30]): tr.column_dimensions[c_].width=w_
+        tr.freeze_panes='E5'; tr.auto_filter.ref=f'A4:Q{4+len(lines)}'
+    else:                                                              # nothing read: say why
+        tr['A1']="PPC In Transit - NOTHING READ: no MIS In Transit line arrives in the plan"; tr['A1'].font=Font(name=AR,size=12,bold=True,color='C00000')
+        tr['A3']='Why: '+(why_ or 'no MIS RM Dashboard with an In Transit sheet'); tr['A3'].font=bf
+    rd=wb.create_sheet('Read me'); rd.column_dimensions['A'].width=160
+    for i,t in enumerate(['Inbound workbook - what each sheet means','',
+         "ETD alert  - open PO lines (PPC PR_PO) whose ETD has passed or is close (same sheet as 1_MRP).",
+         'Materials  - per material: stock today, demand, Plant Days and Plant + Port Days (with MIS In Transit) today and the below-zero periods (the planning-sheet calculation, from the run\'s own numbers).',
+         'Below zero - one row per period (from \u2192 to) where Plant Days or Plant + Port Days (PPC In Transit) are below 0, with the next MIS In Transit arrival.',
+         "PPC In Transit - every MIS In Transit line, the BOM material it was traced to (description, supplier, RM Code, Final RM Code), why, and where it is counted.",'',
+         'Since 4-Dec-2026 the run reads no WSA file: the sheets Summary / Other materials (planning-sheet rows) are now ONE sheet, Materials. Retired 3-Dec-2026: Inbound, To chase, By Week, Changes.']):
+        rd.cell(1+i,1,t).font=ttl if i==0 else bf
     wb.save(path)
-
-
-

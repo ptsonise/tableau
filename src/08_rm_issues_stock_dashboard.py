@@ -180,7 +180,7 @@ def add_stock_check_sheet(path, AL_ORDER, d0, mlog=None):
         r_=rs_[0]; w_=r_.get('why') or {}; t=ALERT_CLS[r_['cls']][0]
         if r_.get('first') is not None: t+=f" {r_['first']:%d-%b}"
         elif r_['cls']==3 and w_.get('below') is not None: t+=f" from {w_['below']:%d-%b}"
-        return t+(f" ({r_['where']})" if r_.get('where') else ''),r_['cls']
+        return t,r_['cls']
     r=5; nsup=0
     for x in base:
         b=x['b']; m=b['mat']; e=STOCK_EST.get(m) or {}; ri=risk_info(x,d0); ss=stock_src(b)
@@ -560,10 +560,10 @@ def add_stock_mgmt_dashboard(path, AL_ORDER, mlog, ships, d0, mis_path):
     # sheets can never disagree (before: Under-21-days used another rule, back glass 333 was one row here and one row per WSA sheet there).
     CLS_={0:'ALERT',1:'Short later',2:'Under lead time',3:'Under lead time later',4:'OK',5:'No demand'}
     def _from_alert(ar, i_, x_=None):
-        nm=str(ar['name'])+(f"\n(WSA sheet: {ar['where']})" if ar.get('where') else '')
+        nm=str(ar['name'])
         k_=ar.get('k0'); need_=float(ar['need'] or 0.0)
         return dict(i=i_,code=ar['code'],it=float(ar.get('it') or 0.0),nxt=(pd.Timestamp(ar['nx'][0]) if ar.get('nx') else None),
-                    ovd=(ar.get('ovd') if ar.get('ovd') is not None else (x_['ovd'] if x_ else 0.0)),ovd_txt=("in today's arrivals" if (ar.get('where') and ar.get('ovd') is None) else None),
+                    ovd=(ar.get('ovd') if ar.get('ovd') is not None else (x_['ovd'] if x_ else 0.0)),
                     name=nm,cat=item_category(ar['code']),uom=ar.get('uom'),op=stock_show(ar),sin=0.0,sout=0.0,close=stock_show(ar),
                     rop=float(ar['rop']),need=need_,status=ar['status'],hold=float(ar.get('hold') or 0.0),last=(x_['last'] if x_ else None),
                     dos=(float(ar['days']) if ar['days'] is not None else None),mv=CLS_[ar['cls']],val=(float(ar['days_it']) if ar['days_it'] is not None else None),k=k_,lt=int(ar['lt'] or 0),ar=ar)
@@ -572,7 +572,7 @@ def add_stock_mgmt_dashboard(path, AL_ORDER, mlog, ships, d0, mis_path):
     new_rows=[]
     for x in rows:
         ars=AR.get(x['code']) or []
-        if len(ars)>1 or (ars and ars[0].get('where')):               # split per WSA sheet (back glass 333): same rows as the ALERT
+        if len(ars)>1:                                                 # several ALERT rows of one material: same rows as the ALERT
             for ar in ars: new_rows.append(_from_alert(ar,0,x))
         elif ars:                                                      # same material, same numbers as the ALERT row
             new_rows.append(_from_alert(ars[0],0,x))
@@ -591,9 +591,9 @@ def add_stock_mgmt_dashboard(path, AL_ORDER, mlog, ships, d0, mis_path):
     # group member shown with its own stock -> its own; back glass 333 per WSA sheet -> the suppliers of that sheet, else '-').
     byb_={x['b']['mat']:x['b'] for x in base}
     for y in rows:
-        ar_=y.get('ar'); y['nosrc']=False
+        ar_=y.get('ar')
         if ar_ is not None:
-            y['sap']=ar_.get('sap'); y['cnt']=ar_.get('cnt'); y['nosrc']=bool(ar_.get('where') and ar_.get('sups') is None)
+            y['sap']=ar_.get('sap'); y['cnt']=ar_.get('cnt')
         else:
             ss_=stock_src(byb_[y['code']]) if y['code'] in byb_ else dict(sap=None,cnt=None)
             y['sap']=ss_['sap']; y['cnt']=ss_['cnt']
@@ -615,7 +615,7 @@ def add_stock_mgmt_dashboard(path, AL_ORDER, mlog, ships, d0, mis_path):
     r=3; uoms=[]
     for x in rows:
         uoms.append(x.get('uom'))
-        vals=[x['i'],x['code'],x['name'],None,x['cat'],round(x['close']),(round(x['sap']) if x.get('sap') is not None else '-'),(round(x['cnt']) if x.get('cnt') is not None else ('-' if x.get('nosrc') else 'no counting')),round(x['it']),(x['nxt'].to_pydatetime() if x['nxt'] is not None else 'none'),(x.get('ovd_txt') or (round(x['ovd']) if x['ovd'] else '-')),round(x['rop']),round(x['need'],1),
+        vals=[x['i'],x['code'],x['name'],None,x['cat'],round(x['close']),(round(x['sap']) if x.get('sap') is not None else '-'),(round(x['cnt']) if x.get('cnt') is not None else 'no counting'),round(x['it']),(x['nxt'].to_pydatetime() if x['nxt'] is not None else 'none'),(x.get('ovd_txt') or (round(x['ovd']) if x['ovd'] else '-')),round(x['rop']),round(x['need'],1),
               x['status'],round(x['hold']) if x['hold'] else '-',((d0+pd.Timedelta(days=x['k'])).to_pydatetime() if x['k'] is not None else 'none'),(round(x['dos']) if x['dos'] is not None else '-'),x['mv'],(round(x['val']) if x['val'] is not None else '-')]
         fmts=[None,None,None,None,None,'#,##0','#,##0','#,##0','#,##0','dd-mmm','#,##0','#,##0','#,##0.0',None,'#,##0','dd-mmm-yy','0',None,'0']
         for j,(v,fm) in enumerate(zip(vals,fmts),1):
@@ -726,34 +726,14 @@ def _sup_short(n):
     t=' '.join(str(n or '').split())
     t=re.sub(r'[,.]?\s*(CO\.?,?\s*(LTD|LIMITED)\.?|COMPANY LIMITED|LIMITED|LTD\.?|SDN\.?\s*BHD\.?|INC\.?|LLC|CORP(ORATION)?\.?)\s*$','',t,flags=re.I)
     return t.strip(' ,.') or '?'
-def it_sup_text(codes, sheet=None):
+def it_sup_text(codes):
     """In transit by supplier of a 4_Status row (user, Nov 2026: "Add in transit supplier name in all sheet of daily material
-       status"): 'SUPPLIER qty; ...' (largest first). A material on 2+ WSA sheets (333) with its sheet = the PPC In_Transit lines of the
-       suppliers shown in that sheet's column U (= the sheet's 'In transit'); else the PPC In_Transit shipments of the code (substitute
-       group row: every member, in this code's unit; any other row: the code only) = the 'In transit' column."""
+       status"): 'SUPPLIER qty; ...' (largest first) = the MIS In Transit shipments of the code (substitute group row: every member,
+       in this code's unit; any other row: the code only) = the 'In transit' column."""
     by={}
-    if sheet:
-        g=next((g_ for g_ in (WSA_REFS[0] or []) if sheet in (g_.get('sheet'),g_.get('label'))),None)
-        nm=(g or {}).get('ppcsup_names') or set()
-        for x in ((CAP[0] or {}).get('ppc') or {}).get('rows') or []:
-            sn=' '.join(str(x.get('supplier') or '').split())
-            if x.get('mat') in codes and sn in nm and x.get('qty_mrp'): by[sn]=by.get(sn,0.0)+float(x['qty_mrp'])
-    else:
-        for c in codes:
-            for s_ in SHIPS_.get(c,[]):
-                if s_.get('qty') and s_['qty']>0: by[s_.get('sup') or '?']=by.get(s_.get('sup') or '?',0.0)+float(s_['qty'])
+    for c in codes:
+        for s_ in SHIPS_.get(c,[]):
+            if s_.get('qty') and s_['qty']>0: by[s_.get('sup') or '?']=by.get(s_.get('sup') or '?',0.0)+float(s_['qty'])
     agg={}
     for n,q in by.items(): agg[_sup_short(n)]=agg.get(_sup_short(n),0.0)+q
     return '; '.join(f"{n} {q:,.0f}" for n,q in sorted(agg.items(),key=lambda t:-t[1]) if q>0.5) or 'none'
-    try:
-        raw_=open(f_,'rb').read()
-        try: txt_=raw_.decode('utf-8-sig')
-        except UnicodeDecodeError: txt_=raw_.decode('cp1252',errors='replace')     # saved by Notepad as ANSI
-        for ln_ in txt_.splitlines():
-            ln_=ln_.strip()
-            if not ln_ or ln_.startswith('#') or ':' not in ln_: continue
-            k_,v_=ln_.split(':',1); k_=k_.strip().lower(); v_=v_.strip()
-            if k_ in ('to','cc'): v_=', '.join(a_.strip() for a_ in re.split(r'[;,]',v_) if a_.strip())
-            if k_ in ('to','cc') and v_: cfg[k_]=v_
-    except Exception as ex_: print(f'NOTE: {EMAIL_CFG} not read ({type(ex_).__name__}: {ex_})')
-    return cfg

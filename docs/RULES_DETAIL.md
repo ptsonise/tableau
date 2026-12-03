@@ -13,7 +13,7 @@ Trimmed Nov 2026: this file holds the rules that apply TODAY. Change history, pr
 
 | Input | Used for |
 |---|---|
-| `WSA - Raw Material planning per day.xlsx` | Planner's sheets per material: deliveries (PO, BL, ETD/ETA, status), WSA demand/balance |
+| `WSA - Raw Material planning per day.xlsx` | NOT READ since 4-Dec-2026 (frozen, dropped) |
 | `MRP.xlsx` -> **PPC file** (user 1-Dec-2026 'moved all sheets from MRP to PPC, i will delete MRP input') | Settings, Index, Common Name, Material Group, Batch Master are now sheets of the PPC workbook. src/02: a PPC file with a 'Settings' sheet = `USER_MRP` (every reader of these sheets unchanged; `_RedirWB` base = the PPC file itself); an MRP.xlsx still in the folder is NOT read (NOTE); no Settings in PPC = old MRP.xlsx search. Input check opens the PPC file once (book shared for key 'MRP'). Test 1-Dec-2026: old code + MRP.xlsx vs new code without MRP.xlsx = same numbers in every output (only the 'Read this run from' / note texts differ). Old text: Planner's workbook: **Settings** sheet (targets, OEM customers, substitutes, ALLOWED VENDORS, transit lead times) + **Index** sheet (table 'Customer \| OA \| Module Model' = plan customer -> Module Model, `index_models`, 1-Dec-2026). Settings only is valid (`_is_user_mrp`) |
 | `MIS RM Dashboard - WSA.xlsx` | MIS: Total Plan Req, Standard BOM, In Transit, RM Status (OEM JW), master data |
 | PPC sheet `MB52` (else `MB52.xlsx`) | SAP stock (Unrestricted + Quality Inspection). User 20-Nov-2026: "Find MB52 sheet from PPC from now on" (`ppc_mb52_sheet`, `USER_MB52_SHEET`); MB52.xlsx only when the PPC file has no MB52 sheet. MIS MB52 gives names/keys only |
@@ -21,33 +21,10 @@ Trimmed Nov 2026: this file holds the rules that apply TODAY. Change history, pr
 
 Outputs: `1_MRP_<date>.xlsx`, `3_Inbound_<date>.xlsx`, `4_Status_<date>.xlsx`, `4b_Status_L1-4_<date>.xlsx`,
 `6_Email_<date>.html`, `7_Summary_<date>.txt`, `5_Web_<date>.html` (the ONLY web page). Run: `python update_inbound.py` (Python 3.9+, pandas, openpyxl, lxml),
-~50-100 s. Every run aligns the WSA planning sheets in a TEMPORARY copy (step 1 = calculation + `align_wsa(src, AD, dest)` into a
-`wsa_work_` temp folder, step 2 = normal run on that copy, then the copy is deleted; `--no-align` skips = numbers differ, `--keep-old` keeps older outputs). Last console line: 'Timing: ...'.
+~50-100 s (ONE run since 4-Dec-2026: no aligned WSA copy). `--keep-old` keeps older outputs; `--no-align` is an old flag, ignored. Last console line: 'Timing: ...'.
 
-**THE PLANNER'S WSA FILE IS NEVER CHANGED** (user 11-Nov-2026, option A; frozen since 3-Dec-2026). **2_WSA OUTPUT RETIRED** (user 3-Dec-2026
-'Step 3: retire the 2_WSA output', WSA frozen step 3): the aligned copy is no longer saved; 'wsa' is in `RETIRED_KINDS` (an older 2_WSA file goes
-to `backup/` at the next good run), `commit_outputs(['inb','mrp'])`. Deleted with it: `sort_wsa_dashboard` / `_wsa_dashboard_to` / `DASH_MAP` /
-`DASH_CODES` / `CAT_COL` (Dashboard sort of the 2_WSA file), `_ref_formula_counts` (#REF! check), `_wsa_tidy` / `WSA_OLD_DIR` (leftovers of older
-versions), the 'WSA DAILY BUILT' console lines; check_align '2_WSA row 4 vs MRP Daily' check. Test 3-Dec-2026 (regress, real inputs): 1_MRP,
-4_Status, 5_Web, 6_Email SAME; 3_Inbound only '02 Summary'!B4 Source file ('2_WSA_<date>.xlsx' -> your WSA file name); 7_Summary without the
-2_WSA lines. Why step 2 still runs on the aligned copy: `--no-align` (your frozen file as it is) changed 283k cells of 1_MRP (333 split per
-sheet, stock, usage, in transit) - open point.
-
-**ONE LOGIC, TWO PLACES (standing rule; was 'two daily outputs' until 2_WSA was retired 3-Dec-2026).** The aligned WSA plan (internal step-2 input -> 3_Inbound) and 1_MRP must tell the same story.
-Every calculation / mapping rule asked for one is applied to BOTH in the SAME change, without being asked; say in the reply how, and
-show both in the before/after comparison. Only presentation choices the user placed on one sheet stay there. If a rule cannot apply to
-the other output, say why and ask. Shared logic (one source, check both when changing):
-
-| Logic | Aligned WSA plan (internal) | 1_MRP |
-|---|---|---|
-| Stock = MB52 + PPC count rolled forward + JW at the OEM | Balance on today's row (`align_capture`) | `b['stock']` |
-| Demand = module plan x BOM, every line (OEM included) | `PPC_Plan_Req` SUMIFS | `b['plan']` |
-| In transit = PPC In_Transit ONLY, pending qty, plant arrival date (late lines on today) | PPC In_Transit -> column T | PPC In_Transit via `ppc_it_rows` (`ships`) |
-| Material of a shipment = your WSA PO + BL# first, then description + supplier + RM Code | `ppc_arrivals` / `read_ppc_in_transit` | `normalize_in_transit` (both use `map_in_transit`) |
-| Front / back glass = two materials | one sheet per glass (`_glass_split`) | per material |
-| Supplier <-> customer = Settings ALLOWED VENDORS; stock by supplier = MB52 batches / count by supplier | 333 on 2 sheets (`_wsa_shared`) | supplier rows, `allocate_lines` |
-| ALLOWED VENDORS on the projection (`vendor_pools`) | AK / AL columns, V subtracts the lock | `_mrp_vendor_pools` -> `x['S']` minus lock |
-| ALERT list (`alert_eval`, `alert_why`, `build_alert_rows`, built ONCE) | NO ALERT sheets in Inbound (user 21-Nov-2026: "Daily inbound, delete all sheet alert"; `add_alert_inbound` adds only 'ETD alert') | first tab 'ALERT' (`write_alert_sheet`) |
+**WSA FILE DROPPED** (user 4-Dec-2026, WSA frozen step 4; 3-Dec-2026 steps 1-3: open PO from PPC PR_PO, lead-time log, 2_WSA output and WSA delivery rows retired). No step reads it; there is no aligned copy. See 'WSA frozen step 4' below.
+Standing rule (was 'one logic, two places' while the aligned plan existed): a calculation / mapping rule lives ONCE (`check_align.py` proves the same value in every output); show 1_MRP + 3_Inbound in the before/after of a change.
 
 ## Key rules (how the numbers should behave)
 
@@ -294,68 +271,15 @@ the other output, say why and ask. Shared logic (one source, check both when cha
   wrapped text, every row 15 high except header row 4, one width per day column, supplier column capped at 48. Do not add frozen panes /
   wrap back. (`_fix_views` in `_safe_save` drops selections of panes that do not exist - Excel 'Repaired Records'.)
 
-### Aligned WSA plan (internal temp file since 3-Dec-2026, was the 2_WSA output; `align_wsa`)
-- Every visible planning block -> one sheet in ONE layout (`WSA_FIX1` + `WSA_SLOTS`=8 customer columns + `WSA_FIX2`): rows 1-6 info (A2
-  stock, A3 'Supplier & Material', A4 unit, A5 codes, A6 totals), header row `WSA_HDR`=7, one row per day from the 1st of the current month
-  (`keep_from`) to 31-Mar-27. Columns A..E Date / Day / Balance / Planned / Demand; F..M customers; N..S Actual modules, Actual, MW, Actual
-  MW, Plant Days, Plant + Port Days (S); T 'PPC In Transit (arrivals)', U supplier name, V 'Plant + Port Days (PPC In Transit)';
-  W Delivered, X Scheduled Delivery .. AF Vessel ETA, AG Status, AH Invoice, AI Reference, AJ Remarks 2, AK 'Vendor rule: not usable', AL own
-  balance per vendor (by header: `XL(k)`; with 9+ customers V moves right). Opens at today's row, frozen D8, autofilter row 7, red < 0.
-  Two-block sheets split (`WSA_SPLIT_NAMES`); 'Stock' and 'Total_Plan_Req' sheets dropped (`WSA_DROP_SHEETS`); recognised by
-  Total_Plan_Req OR PPC_Plan_Req (`_WSA_MARK`); no Total_Plan_Req -> plan end / names / codes / UOM from MIS 'Total Plan Req'.
-- Rows before today = copied values; today and later = formulas. Balance today = typed own stock; C(r) = C(r-1) - Actual(r-1) + Delivered(r-1).
-  D / E / customers / MW = SUMIFS on `PPC_Plan_Req`. Plant Days = C/E. Plant + Port Days = (C + Scheduled row 2 + SUMPRODUCT(open
-  Scheduled, remarks without 'canc', Delivered blank)) / E. V = IFERROR((C + SUM(T today..r)) / E, "na"). X2 = SUMIFS(Archive, State 'Not
-  delivered'). Archive sheet accumulates (deduped). Every formula has its cached value (mirrored in Python); calcChain removed; before
-  replacing anything the file must read back (ZIP + XML parse) or the run reports 'ERROR aligning ... nothing was replaced'.
-- **Front / back glass on their own sheets** (`_glass_split`, side by `_glass_side`): '<sheet> Front' + '<sheet> Back' (280 / 268; SB
-  312 / 333; Subanci 356 / 333); quantities split by the BL#'s PPC In_Transit lines (`_it_bl_index`), else 1:1; marker in A1 = never split
-  again. **One material on 2+ sheets** (`_wsa_shared`, today back glass 333): each customer on its own sheet (customers = labels with
-  numbers from the 1st of the month; supplier goes to the sheet whose customers have it as FIRST allowed vendor; other stock -> any-vendor
-  customers (Encap), else first sheet; PPC arrivals by the PO + BL# the planner typed if allowed, else by supplier). An aligned file of
-  the older merged version is detected by its A1 notes -> WARNING: run on the planner's own WSA file.
-- **PPC In Transit** (`read_ppc_in_transit`, `ppc_arrivals`): reads PPC sheet `In_Transit` (stops after 500 empty rows); qty = Final Pending
-  Qty (else Final Qty - GRN), date = Final ATA2 / Final AtA. Robust reading (`_it_sheet` name variants, header row = first row with 2+
-  known headers, text numbers / dates). When nothing arrives `ppc['why']` explains in T3 of every sheet, Inbound 'PPC In Transit' and a
-  last WARNING line. `_hdr_role` 'ppcsup' is checked before 'ppcit'.
-- **MATERIAL of a shipment = traced to your BOM** (`map_in_transit`, `in_transit_catalog`): your WSA FIRST (`wsa_ref_index` / `wsa_find`:
-  PO + HBLNo./MBL suffix match > BL > PO; codes of the matched sheets that fit the description decide), else scoring by description + supplier
-  (`SUPPLIER_ALIAS`) + RM Code evidence; Final RM Code replaced only when another code is 2+ points better; 'not a BOM material' for weak
-  matches; CHECK (red) only when the WSA sheet has the same part in another size / HS. 1_MRP uses the same tracing (`IT_FIX` -> Check
-  'MIS Final RM Code does not match the shipment - traced code used'). Inbound sheet 'PPC In Transit' = the trace of every line.
-  **Copied description = the unit price decides** (user 21-Nov-2026 'go'): 2+ lines of ONE invoice with the SAME description but
-  DIFFERENT 'Unit Rate', each price with its own Final RM Code -> Final RM Code used, before the WSA / description step (`map_in_transit`
-  step 0, `IT_COPIED`, console NOTE). 21-Nov: Kibing KB-WSA-260716B-5 / -6 (both lines 'HTAR', 4.02 = 312 front, 4.07 = 333 back) ->
-  36,000 front + 36,000 back (was 72,000 front).
-- **IN TRANSIT = MIS 'In Transit' ONLY since 30-Nov-2026** (user: "from now on, get data from sheet In Transit of MIS"): `it_src()` = the MIS file,
-  ONE source for 1_MRP (`ppc_it_rows` now filters the MIS rows `_CachedWB` hands it) and 2_WSA (`ppc_arrivals` -> `read_ppc_in_transit` on the MIS
-  file, sheet found by `_it_sheet`). Every rule below (date, ETD + ETA + BL# + AtA gate, quantity, 5 A) is unchanged; PPC In_Transit is no
-  longer read and INPUT_SPEC checks MIS 'In Transit'. On 30-Nov the two sheets held the same 299 lines (only 1_MRP '06 Transit' ETD / ATD / ETA
-  now show as dates: MIS saves real dates, PPC saved serial numbers). Labels / column names still say 'PPC In Transit' (formulas find them by name).
-  History - **was PPC In_Transit ONLY** (user 21-Nov-2026: "Script find in transit from PPC only. Ignore mis in transit"): `_CachedWB`
-  hands every reader of the MIS 'In Transit' sheet the PPC 'In_Transit' rows (`ppc_it_rows`, same columns as MIS): 1_MRP projection,
-  ALERT, dashboards, email, Check, In Transit Status, received since count (PPC GRN / GR. Date), glass split by BL#, ETD alert. Same rules as
-  WSA column T (`read_ppc_in_transit`, mirrored exactly; date = `_ppc_it_date` for both): Final ATA2 ONLY when Final AtA holds a date too
-  (PPC fills ATA2 with the file date when AtA is blank), else Revised ETA Port + 5; NO date = the pending line is NOT counted until a date
-  is entered (user 21-Nov-2026 answer '1c'; console NOTE lists them - 21-Nov: RTV 006 air invoices HT-WRE-20261113-15..18, 4 x 16 DR
-  'At ORIGIN'); quantity = Final Pending Qty., else Final Qty. - PPC GRN (text numbers read).
-  **A pending line counts only with ETD + ETA (Revised ETA Port, else ETA as Per Booking) + BL# (HBLNo. or MBL) + Final AtA** (user 21-Nov-2026:
-  "must be enough information: ETD, ETA, shipping documents, ATA"; `_ppc_it_missing` / `PPC_IT_NEED`, same gate in `ppc_it_rows` and
-  `read_ppc_in_transit`; missing lines in the console NOTE with the missing fields; a column missing from the sheet = not checked + WARNING).
-  Lines with ETD / ATD after the file date (not departed, 'AT ORIGIN') still count when all 4 are filled (user 21-Nov-2026: "Keep them in" - do not ask again).
-  No PPC In_Transit = no in transit + WARNING (MIS is NOT a fallback). Console 'IN TRANSIT = <PPC file> sheet In_Transit ONLY (N lines ...)'.
-  Labels say 'PPC In_Transit' (sheet name 'RM Material Dashboard - MIS' kept). Function / variable names with 'mis' stay (MISBL,
-  `_mis_date_of`, `build_mis_intransit`): they now read PPC rows. MIS is still read for plan, BOM, master data, MB52 names, RM Status.
-- **PPC In_Transit dates are the latest**: the planner's typed WSA rows can be older and the script does NOT move them (offer only if
-  asked): 1_MRP Check 'Same shipment, different arrival date' ("PPC In_Transit is the latest: move the WSA row to dd-mmm"); Inbound
-  column AQ + 'To chase' reason when PPC is 3+ days off - both RETIRED 3-Dec-2026 (WSA frozen step 3; `_mis_date_of` deleted).
-- **Other BOM materials** (no WSA sheet): `CAP[0]` = `align_capture`; `other_materials_calc()` + `add_other_materials()` -> Inbound sheet
-  'Other materials' + 'Below zero' rows. Solar cells are not in the MRP. Pine wood pallets stock 0 = a real count.
-- **Inbound 'Below zero'** (`below_zero_periods()`): periods where Plant Days < 0 / Plant + Port Days < 0; Summary R/S + sheet. Glass 333
-  deliveries of both sheets = 'G12R Back Glass' (`grp_mats`, `name2grps`, `pool_g`; 1_MRP Check `_sheet_pools`).
-- **ETD alert** (`ETD_LATE`, `write_etd_late_sheet`, sheet 'ETD alert' in BOTH Inbound and 1_MRP): every open WSA delivery row (not
-  cancelled; + Archive 'Not delivered') with an ETD whose BL# is not on PPC In_Transit. `_etd_flag`: ARRIVES AFTER STOCK-OUT > ETD PASSED
-  > SHIPS WITHIN `ETD_SOON` (7) DAYS > ON PLAN. A date in the BL# column = no BL# (`_bl_txt`). In no projection.
+### WSA frozen step 4 - WSA file dropped (user 4-Dec-2026; replaces 'Aligned WSA plan', `align_wsa`, deleted)
+ONE run (`src/15`): no step 1 capture, no aligned temp copy, no child process, no `--no-align` (old flag ignored). Nothing reads the frozen WSA file.
+- 333 back glass = ONE pooled material row + FLAT / KIBING supplier sub-rows (`vp_subs`, per-supplier calculation of the 'Supplier sub-rows' rule). Each sub-row reproduces the old WSA sheet row (FLAT = 'Subanci Back', KIBING = 'SB Back'). 280 / 268 stay own codes.
+- Lead time chain: Settings TRANSIT LEAD TIME > MIS receipt log `lead_time_history.csv` (2+ shipments) > fallback 49 RM / 14 CS-PM. Lead-time std = same log. (Tape RMTAP00000018: old WSA median 45 -> fallback 49.)
+- Shipment tracing (`map_in_transit(lines, cat)`): copied-description (unit price) step, then description + supplier + RM Code / Final RM Code. The WSA PO + BL# step is gone (EPE 420 / 480 invoice MSBV260239-1: MIS Final RM Code decides).
+- 3_Inbound = ETD alert, Materials, Below zero, PPC In Transit, Read me (`materials_calc`, `write_inbound`, src/02). Summary / Other materials sheets and the Check 'Stock vs WSA balance' / 'MIS plan vs WSA sheet demand' rows are deleted (do not rebuild).
+- src/14 is now `14_vendor_pools.py` (vendor pools, arrival text helpers only).
+- 4b_Status KIBING sub-row: the old value repeated the all-lines stock-zero date (19-Jan); the new one follows the Lines 1-4 plan (01-Feb).
+Before / after (inputs of 3-Dec-2026): run time ~65 s -> ~42 s script (step 1 12 s + align 7 s + step 2 44 s before).
 
 ### Daily email (`write_daily_email`, `6_Email_<date>.html` only) - the email the user sends
 Layout = the user's 18-Nov-2026 sample: Dear all, intro (sources + base date), (no 'Needs attention' block since 3-Dec-2026),

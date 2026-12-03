@@ -57,9 +57,9 @@ def vp_subs(r):
        vendor_pools, no new calculation"). = the Action List supplier rows of the material (AL_ORDER_ 'sup_row', built in build_new_mrp from
        vendor_pools: own stock, own PPC arrivals, own projection). User 2-Dec-2026 "I want calculation for each supplier, not combine": every
        sub-row also has its OWN Usage/Day (the customers whose first allowed vendor it is, src/12), days of cover, class, stock-zero (ev).
-       [] for a row per WSA sheet (333: that row is already one supplier) or a material with one supplier / no rule."""
+       [] for a material with one supplier / no rule."""
     m=str(r.get('code') or '').strip()
-    if r.get('where') or m not in VP_MRP: return []
+    if m not in VP_MRP: return []
     d0=ALERT_D0[0]; out=[]
     for px in AL_ORDER_ or []:
         if not px.get('sup_row') or px['b']['mat']!=m: continue
@@ -102,7 +102,7 @@ def sup_ata(x, ships, d0):
 def vp_sub_name(s):
     """Item name of a supplier sub-row: '↳ <supplier> · <customers allowed>'."""
     return f"   ↳ {s['sup']} · {s['custs']}"
-def alert_eval(name, code, uom, stock, S, T, need, lt, tr_tot, d0, where=None, sup=None, why=None, ata=None):
+def alert_eval(name, code, uom, stock, S, T, need, lt, tr_tot, d0, sup=None, why=None, ata=None):
     """ONE rule for the ALERT sheet of both daily outputs (user request Nov 2026: 'list of less than 21 days inventory, how many days
        stock zero within transit lead time and zero from - to; the other sheets are too complicated - one simple sheet, strong alert'):
        days of stock = stock / Usage/Day (module plan, average per production day over the transit lead time);
@@ -112,7 +112,7 @@ def alert_eval(name, code, uom, stock, S, T, need, lt, tr_tot, d0, where=None, s
        Listed when days of stock < the lead time or a stock-zero day falls inside the transit lead time; None = not listed."""
     if not need:                                                  # no demand: still listed (class 5), no days of stock
         nx=next(((k_,T[k_]) for k_ in range(min(len(S),len(T or []))) if T[k_]>0),None)      # its own next arrival (a substitute without own plan, EPE 480)
-        return dict(cls=5,code=code,name=name,where=where,uom=str(uom or ''),stock=stock,need=0.0,days=None,days_it=None,days_nx=None,lt=int(lt or 0),zin=0,
+        return dict(cls=5,code=code,name=name,uom=str(uom or ''),stock=stock,need=0.0,days=None,days_it=None,days_nx=None,lt=int(lt or 0),zin=0,
                     first=None,first_in=False,per='none in the plan',nx=(d0+pd.Timedelta(days=nx[0]),nx[1]) if nx else None,sup=sup,act='No demand in the plan',k0=None,
                     why=dict(t=None,below=None,cause=None,late=None,detail=''),ata=ata,S=list(S),tr_tot=tr_tot)
     nd=len(S); lt=int(lt or 0); wins=floor_wins(S,stock)                  # stock never below 0 (user 23-Nov-2026)
@@ -130,7 +130,7 @@ def alert_eval(name, code, uom, stock, S, T, need, lt, tr_tot, d0, where=None, s
     if why.get('detail'): act+='\n'+why['detail']
     nx=next(((k_,T[k_]) for k_ in range(min(nd,len(T))) if T[k_]>0),None)
     days_nx=max(0.0,stock+(nx[1] if nx else 0.0))/need            # Inv. Days incl. the NEXT arrival only (web pages + chat pictures, user 21-Nov-2026); presentation only
-    return dict(cls=cls,code=code,name=name,where=where,uom=str(uom or ''),stock=stock,need=need,days=days,days_it=days_it,days_nx=days_nx,lt=lt,zin=zin,
+    return dict(cls=cls,code=code,name=name,uom=str(uom or ''),stock=stock,need=need,days=days,days_it=days_it,days_nx=days_nx,lt=lt,zin=zin,
                 first=D(k0) if k0 is not None else None,first_in=(k0 is not None and k0<lt),per=per or 'none in the plan',
                 nx=(D(nx[0]),nx[1]) if nx else None,arr=[(D(k_),T[k_]) for k_ in range(min(nd,len(T))) if T[k_]>0],
                 sup=sup,act=act,k0=k0,why=why,ata=ata,S=list(S),tr_tot=tr_tot)
@@ -142,31 +142,12 @@ def nx_after(r, day):
     return next(((a_,q_) for a_,q_ in (r.get('arr') or []) if pd.Timestamp(a_).normalize()>d_),None)
 def build_alert_rows(A, d0, nd):
     """The ALERT list, built ONCE (1_MRP first tab = Inbound first tab). One row per material with demand from the Action List
-       projection (stock + PPC in transit by arrival date - module plan; a Settings substitute = its own row, own numbers, right under its material - sub_cover). A material that the
-       WSA daily splits by customer project and supplier (on 2+ WSA sheets: back glass 333 = SB Back + Subanci Back) gets one row
-       per sheet from that sheet's stock, demand and PPC arrivals - the same rule on the numbers of the sheet."""
-    on={}
-    for g in WSA_REFS[0] or []:
-        for c in g.get('codes') or []: on.setdefault(c,[]).append(g)
-    dts=[(d0+pd.Timedelta(days=k)).to_pydatetime() for k in range(nd)]; out=[]
+       projection (stock + PPC in transit by arrival date - module plan; a Settings substitute = its own row, own numbers, right under its material - sub_cover).
+       Back glass 333 (was one row per WSA sheet until 3-Dec-2026) = ONE row + FLAT / KIBING supplier sub-rows like every Settings ALLOWED VENDORS material."""
+    out=[]
     for x in A:
         b=x['b']; m=b['mat']
         lt=b.get('lt_used')
-        shs=[g for g in on.get(m,[]) if g.get('dem_by_date')]
-        if len(shs)>1 and not SCEN_L14[0]:                   # one row per customer project (WSA sheet); 4b_Status_L1-4: the sheets' demand is the aligned 2_WSA (all lines) = not the scenario -> the material row (module plan L1-4 + vendor rules)
-            for g in shs:
-                bb=g.get('bal_by_date') or {}; st=bb.get(dts[0])
-                if st is None: st=bb.get(g['asof'])
-                st=float(st or 0.0)
-                P=[float((g.get('dem_by_date') or {}).get(d) or 0.0) for d in dts]; T=[float((g.get('ppcit_by_date') or {}).get(d) or 0.0) for d in dts]
-                cur=st; S=[]; VL_=[float((g.get('vlock_by_date') or {}).get(d) or 0.0) for d in dts]   # Settings ALLOWED VENDORS (WSA column AK)
-                for k in range(nd): cur=cur-P[k]+T[k]; S.append(cur-VL_[k])
-                nd_=usage_day(P,lt_of(b))                     # Usage/Day over the transit lead time
-                fut=[(dts[k],T[k]) for k in range(nd) if T[k]>0]
-                ata='\n'.join('   |   '.join(f"{d_:%a %d-%b}: {q_:,.0f}" for d_,q_ in fut[i_:i_+2]) for i_ in range(0,min(len(fut),ATA_SHOW),2)) or None
-                r=alert_eval(b.get('common') or m,m,b.get('uom'),st,S,T,nd_,lt,sum(T),d0,where=g['sheet'],why=alert_why(S,nd_,d0,lt,T=T),ata=ata)
-                if r: r.update(P=list(P),Tp=list(T),vlock=(VL_ if any(VL_) else None),up=usage_parts(P,lt_of(b))); out.append(r)   # up = the parts of Usage/Day (4_Status)
-            continue
         nx=x.get('nx') or {}
         dst_,dT_,dn_=vp_dead(m)                                          # Settings ALLOWED VENDORS: stock / arrivals no customer may use are out
         sh_=[s_ for s_ in SHIPS_.get(m,[]) if s_.get('raw') is not None and not (dn_ and dn_(s_.get('sup')))]       # = cover_watch (Action List module-plan columns)
@@ -193,10 +174,6 @@ def build_alert_rows(A, d0, nd):
     except Exception as ex_: import traceback; traceback.print_exc(); print(f'NOTE: ALERT SAP stock / physical count not filled ({type(ex_).__name__}: {ex_})')
     try: alert_lines(out,A,d0,nd)                                     # plan / arrival lines behind P / Tp (ALERT (formulas) SUMIFS)
     except Exception as ex_: import traceback; traceback.print_exc(); print(f'NOTE: ALERT lines not built ({type(ex_).__name__}: {ex_})')
-    for c in {r['code'] for r in out if r.get('where')}:              # 333 per WSA sheet: on-hold stock (blocked + QI) sits with the stock -
-        rs=[r for r in out if r['code']==c and r.get('where')]           # the sheet that holds the supplier's stock (by stock share; none: 1st)
-        tot=sum(max(0.0,float(r['stock'] or 0)) for r in rs); h=rs[0]['hold']
-        for i,r in enumerate(rs): r['hold']=(h*max(0.0,float(r['stock'] or 0))/tot) if tot>0 else (h if i==0 else 0.0)
     out.sort(key=lambda r:(r['cls'],r['k0'] if r['k0'] is not None else (r['why']['t'] or 0),r['days_it'] if r['days_it'] is not None else 1e9,str(r['name'])))   # high to low risk
     try: out=sub_cover(out,d0)                                        # Settings SUBSTITUTES: who covers when, how much; substitute row under its material
     except Exception as ex_: import traceback; traceback.print_exc(); print(f'NOTE: substitute cover not built ({type(ex_).__name__}: {ex_})')
@@ -209,7 +186,7 @@ def sub_cover(rows, d0):
        (factor = main units per 1 substitute unit; Use from / Use until respected). Sets on the main row and on the substitute row:
        r['subcov'] = full text (days of cover per code, periods + quantities per code, stock zero with the substitute) and r['subnote'] =
        short note under the item name. The substitute row is moved right under its main material. Presentation only."""
-    by={r['code']:r for r in rows if not r.get('where')}
+    by={r['code']:r for r in rows}
     D=lambda k_: f"{(d0+pd.Timedelta(days=int(k_))):%d-%b}"
     q=lambda v_: f"{v_:,.0f}"
     def segs(use):
@@ -345,24 +322,13 @@ def alert_lines(rows, A, d0, nd):
     for r in rows:
         m=r['code']; P=list(r.get('P') or [0.0]*nd)[:nd]; T=list(r.get('Tp') or [0.0]*nd)[:nd]
         P+= [0.0]*(nd-len(P)); T+=[0.0]*(nd-len(T))
-        if r.get('where'):                                               # 333 per WSA sheet: the customers / POs of this sheet
-            pl_all=plines(m,1.0); al_all=alines(m,1.0)
-            byc={}
-            for l_ in pl_all: byc.setdefault(l_['cu'],[]).append(l_)
-            sub=_subset_match({c_:daysum(v_,pq,pk) for c_,v_ in byc.items()},P,0.01)
-            pls=[l_ for c_ in (sub or []) for l_ in byc[c_]] if sub is not None else None
-            byp={}
-            for l_ in al_all: byp.setdefault(l_['po'] or l_['src'],[]).append(l_)
-            sub=_subset_match({c_:daysum(v_,aq,ak) for c_,v_ in byp.items()},T,0.01)
-            als=[l_ for c_ in (sub or []) for l_ in byp[c_]] if sub is not None else None
-        else:
-            pls=plines(m,1.0); als=alines(m,1.0)
+        pls=plines(m,1.0); als=alines(m,1.0)
         if r.get('cls')==5: pls=[]                                        # no demand: no plan lines
         if pls is None or any(abs(a-b)>tol(b) for a,b in zip(daysum(pls,pq,pk),P)):
-            bad.append(f"{m}{' ('+r['where']+')' if r.get('where') else ''} plan")
+            bad.append(f"{m} plan")
             pls=[dict(code=m,k=k,cu='(projection value - lines do not add up)',ln=None,src='ALERT projection',mods=P[k],rate=1.0,f=1.0) for k in range(nd) if P[k]]
         if als is None or any(abs(a-b)>tol(b) for a,b in zip(daysum(als,aq,ak),T)):
-            bad.append(f"{m}{' ('+r['where']+')' if r.get('where') else ''} arrivals")
+            bad.append(f"{m} arrivals")
             als=[dict(code=m,sup='(projection value - lines do not add up)',po='',bl='',raw=d0+pd.Timedelta(days=k),qty=T[k],f=1.0,src='ALERT projection') for k in range(nd) if T[k]]
         r['plan_l']=pls; r['arr_l']=als
     n_p=sum(len(r['plan_l']) for r in rows); n_a=sum(len(r['arr_l']) for r in rows)
@@ -389,7 +355,7 @@ def alert_stock_fields(r, d0):
     m=r['code']; hold=mb52_hold(MIS_PATH_[0])
     hq=float(hold.get(m) or 0)
     ovd_m=sum(s_['qty'] for s_ in SHIPS_.get(m,[]) if s_.get('raw') is not None and s_['raw']<d0)     # material total, shown (physical: no-demand supplier included, user 28-Nov-2026)
-    ovd=None if r.get('where') else ovd_m                             # per WSA sheet: overdue lines are in today's PPC arrivals
+    ovd=ovd_m
     it=float(r.get('tr_tot') or 0.0)+float((r.get('nc') or {}).get('it') or 0.0)    # In transit SHOWN = physical; 'Days of cover (+ all in transit)' uses tr_tot (counted)
     sr=ss_rop(m,r['need'],r['lt']); rop=sr['rop']; st=float(r['stock'] or 0.0)   # service-level safety stock (user 28-Nov-2026, `ss_rop`)
     status='Out of Stock' if st<=0 else ('Below reorder' if st<rop else 'Above reorder')
@@ -443,14 +409,6 @@ def alert_stock_src(rows, A):
     for r in rows:
         m=r['code']; b=byb.get(m); r['sap']=r['cnt']=None; r['sups']=None
         if b is None: continue
-        if r.get('where'):
-            sp=sup_split(b) or []; st=float(r['stock'] or 0.0)
-            sub=_subset_match({o['name']:[o['est']] for o in sp},[st],max(1.0,0.002*abs(st))) if sp else None
-            if sub is not None:
-                r['sups']=list(sub); hit=[o for o in sp if o['name'] in sub]
-                r['sap']=sum(o['sap'] or 0.0 for o in hit) if any(o['sap'] is not None for o in sp) else None
-                r['cnt']=sum(o['cnt'] or 0.0 for o in hit) if any(o['cnt'] is not None for o in sp) else None
-            continue
         ss_=stock_src(b); r['sap']=ss_['sap']; r['cnt']=ss_['cnt']      # physical: a supplier no customer with demand may use is shown too (user 28-Nov-2026)
 ALERT_CHIP=[('FADBD8','C0392B'),('FDEBD0','B9770E'),('FCF3CF','9A7D0A'),('EAF2F8','1F618D'),('E3F4EC','1E8449'),('F2F4F6','8A949E')]   # ALERT status chips (Material Status colours)
 def alert_label(code, ri=None):
@@ -465,7 +423,7 @@ def alert_label(code, ri=None):
         t=ALERT_CLS[r['cls']][0]; w_=r.get('why') or {}
         if r.get('first') is not None: t+=f" {r['first']:%d-%b}"
         elif r['cls']==3 and w_.get('below') is not None: t+=f" from {w_['below']:%d-%b}"
-        return t+(f" ({r['where']})" if r.get('where') and len(rows)>1 else '')
+        return t
     return '\n'.join(one(r) for r in rows),min(r['cls'] for r in rows)
 def write_alert_sheet(wb, rows, d0, where):
     """The ALERT sheet = ALERT + Material Status in ONE sheet (user, Nov 2026: "combine alert and stock management into 1 sheet,
@@ -526,7 +484,7 @@ def write_alert_sheet(wb, rows, d0, where):
     ALERT_POS.clear(); rr=HR; SUBR=[]; SUBV=[]
     for i,r in enumerate(rows):
         rr+=1; ALERT_POS.append(rr); lab=ALERT_CLS[r['cls']][0]; w_=r.get('why') or {}
-        nm=r['name']+(f"\n(WSA sheet: {r['where']})" if r.get('where') else '')+(f"\n({r['subnote']})" if r.get('subnote') else '')
+        nm=r['name']+(f"\n({r['subnote']})" if r.get('subnote') else '')
         nx=f"{r['nx'][0]:%d-%b}: {r['nx'][1]:,.0f}"+(f" ({str(r['sup'])[:22]})" if r.get('sup') else '') if r.get('nx') else 'none'
         ovd=r.get('ovd'); hold=r.get('hold') or 0
         ata_=ata_show(r.get('ata'),[r['code']],r.get('need'),r.get('uom') or '')             # ONE arrival text for every output (user 26-Nov-2026)
@@ -599,8 +557,8 @@ def write_alert_sheet(wb, rows, d0, where):
             c=ws.cell(rr,j,v)
             if isinstance(v,str): c.font=F(size=9,italic=True,color=MUTED)
     for i,r in enumerate(rows):
-        rr=ALERT_POS[i]; one=r.get('where') and r.get('sups') is None          # 333 sheet row whose suppliers were not found: '-'
-        for j,v in ((8,(r['sap'] if r.get('sap') is not None else '-')),(9,(r['cnt'] if r.get('cnt') is not None else ('-' if one else 'no counting')))):
+        rr=ALERT_POS[i]
+        for j,v in ((8,(r['sap'] if r.get('sap') is not None else '-')),(9,(r['cnt'] if r.get('cnt') is not None else 'no counting'))):
             c=ws.cell(rr,j,v); c._style=_cp(ws.cell(rr,7)._style)
             if isinstance(v,str): c.font=F(size=10,color=MUTED)
     # ---------- no INVENTORY / QUALITY on the ALERT (user, Nov 2026: "Alert sheet, delete quality and inventory"): M Reorder level, N Status, O On hold ----------
@@ -768,7 +726,7 @@ def write_alert_formulas(wb, rows, d0):
         for q,ln in enumerate(LINES):
             rr=b0+q
             ln_=(ln+' - Settings ALLOWED VENDORS: minus stock / arrivals no short customer may use' if (q==2 and r.get('vlock')) else ln)
-            for j,v_ in enumerate([i+1,r['code'],r['name']+(f" ({r['where']})" if r.get('where') else ''),ln_],1):
+            for j,v_ in enumerate([i+1,r['code'],r['name'],ln_],1):
                 c=cs.cell(rr,j,v_ if (q==0 or j==4 or (j==1 and q==1)) else None); c.font=F(size=9,bold=(j==4 and q==2),color=INK); c.alignment=Alignment(vertical='center')
             if q==0:
                 c=cs.cell(rr,5,f"='{ALERT_FX}'!G{fr}"); c.number_format='#,##0'; c.font=F(size=9,color=INK)
@@ -814,7 +772,7 @@ def write_alert_formulas(wb, rows, d0):
         PL=f"'{ALERT_CALC}'!$F${b0}:${LC}${b0}"; AR=f"'{ALERT_CALC}'!$F${b0+1}:${LC}${b0+1}"; SR=f"'{ALERT_CALC}'!$F${b0+2}:${LC}${b0+2}"
         ZR=f"'{ALERT_CALC}'!$F${b0+3}:${LC}${b0+3}"; BR=f"'{ALERT_CALC}'!$F${b0+4}:${LC}${b0+4}"
         ovd=r.get('ovd')
-        f_={1:i+1,3:r['code'],4:r['name']+(f"\n(WSA sheet: {r['where']})" if r.get('where') else ''),5:item_category(r['code']),6:r['uom'],
+        f_={1:i+1,3:r['code'],4:r['name'],5:item_category(r['code']),6:r['uom'],
             7:float(r['stock'] or 0.0),11:float(r.get('hold') or 0.0),14:int(r['lt'] or 0),
             21:f'=SUMIFS({ALQ},{ALK},$A{n},{ALD},"<="&\'{ALERT_CALC}\'!${LC}$3)',
             23:("in today's arrivals" if ovd is None else float(ovd or 0.0)),
@@ -908,7 +866,6 @@ def _etd_arow(r):
     mrp_m={str(x_['b']['mat']).strip() for x_ in (AL_ORDER_ or []) if not x_.get('sup_row')}
     for c_ in ([c_ for c_ in r['codes'] if c_ in mrp_m] or list(r['codes'])):
         al=[a_ for a_ in ALERT_ROWS if a_['code']==c_]
-        if len(al)>1: al=[a_ for a_ in al if a_.get('where')==r['sheet']] or al
         if al: return al[0]
     return None
 def _etd_alert(r):
@@ -917,7 +874,6 @@ def _etd_alert(r):
     cs=[c_ for c_ in r['codes'] if c_ in mrp_m] or list(r['codes'])
     for c_ in cs:
         al=[a_ for a_ in ALERT_ROWS if a_['code']==c_]
-        if len(al)>1: al=[a_ for a_ in al if a_.get('where')==r['sheet']] or al
         if al:
             a_=al[0]
             return c_,str(a_['name']).split('\n')[0],a_['cls'],(a_['first'] if a_.get('first') is not None else None),(a_.get('uom') or r.get('uom'))
@@ -1164,9 +1120,9 @@ def add_cover_heatmap(path, rows, d0, nd, items=None):
             for cc in range(1,cS+NW): fill(ws.cell(rr,cc),DASH_BAND)      # band from column A (Code column; checker finding)
             ws.row_dimensions[rr].height=16; continue
         _ROW_LT[0]=r.get('lt')                               # this row's colours: amber below / blue from its lead time
-        nm=str(r['name'])+(f" ({str(r['where']).replace('Glass G12R Topcon ','')})" if r.get('where') else '')    # full item name (= ALERT; checker finding)
+        nm=str(r['name'])    # full item name (= ALERT; checker finding)
         c=ws.cell(rr,1,r.get('code')); c.font=F(size=8,color=MUT); c.alignment=Alignment(horizontal='left',indent=1)
-        HEAT_MS_ROWS.append((rr,str(r.get('code') or '').strip(),r.get('where')))
+        HEAT_MS_ROWS.append((rr,str(r.get('code') or '').strip()))
         HEAT_NEED[(str(r.get('code') or '').strip().upper(),nm)]=r.get('need'); HEAT_NEED.setdefault((str(r.get('code') or '').strip().upper(),None),r.get('need'))
         c=ws.cell(rr,cL,nm); c.font=F(size=9,color=TXT); c.alignment=Alignment(horizontal='right',indent=1)
         c=ws.cell(rr,cK,item_category(r.get('code'))); c.font=F(size=8,color=MUT); c.alignment=Alignment(horizontal='left',indent=1)
@@ -1198,7 +1154,7 @@ def add_cover_heatmap(path, rows, d0, nd, items=None):
 HEAT_MS_COLS=[('Stock',11),('SAP stock (MB52)',11),('Physical count',11),('In transit',11),('Next arrival',9),('Usage/Day',9),('Short from',10),('Days of cover (stock only)',8),('Days of cover (+ all in transit)',9)]
 HEAT_NEED={}        # (code, item name) / (code, None) -> Usage/Day of a BOM Weekly row (add_cover_heatmap -> ata_days in the DMS 'Arrival at plant' column)
 HEAT_SUBNOTE={}     # (code, item name, week index) -> note of a week cell that includes a substitute's cover (add_cover_heatmap -> DMS comment)
-HEAT_MS_ROWS=[]     # (row, code, WSA sheet) of the weekly dashboard - filled from the Material Status sheet by _heat_ms_fill
+HEAT_MS_ROWS=[]     # (row, code) of the weekly dashboard - filled from the Material Status sheet by _heat_ms_fill
 def _heat_ms_fill(wb):
     """BOM Material Dashboard - Weekly columns E..J = the Material Status values of the row's material (user, Nov 2026: "Add these from
        material status sheet into bom material dashboard: In transit, Next arrival, Usage/Day, Short from, Inv. Days, Days incl. in
@@ -1216,8 +1172,8 @@ def _heat_ms_fill(wb):
         m_=re.search(r'\(WSA sheet: ([^)]+)\)',str(ms.cell(r_,jn).value or '') if jn else '')
         src.setdefault((c_,m_.group(1).strip() if m_ else None),r_); src.setdefault((c_,None),r_)
     F=lambda **k: Font(name='Calibri',**k); TXT=DASH_TXT; n_=0
-    for rr,code,where in HEAT_MS_ROWS:
-        r_=src.get((code,str(where).strip() if where else None)) or src.get((code,None))
+    for rr,code in HEAT_MS_ROWS:
+        r_=src.get((code,None))
         if r_ is None: continue
         n_+=1
         for j_,(h_,w_) in enumerate(HEAT_MS_COLS):

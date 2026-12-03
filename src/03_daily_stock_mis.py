@@ -28,7 +28,7 @@ def tape_info(desc):
 
 
 # ===================== MIS without 'Total Plan Req' / 'Daily Dashboard': rebuilt in memory =====================
-CODE_SWAP_F={}     # your BOM code -> factor (1 roll of the MIS code = f rolls of yours), for the planner's typed WSA quantities
+CODE_SWAP_F={}     # your BOM code -> factor (1 roll of the MIS code = f rolls of yours), (roll lengths of the tape swap)
 def _SWP_INV(): return {o_:(n_,CODE_SWAP_F.get(n_,1.0)) for n_,o_ in CODE_SWAP.items()}   # MIS code -> (your BOM code, factor)
 def _bom_code_of(code, mis_path=None):
     """Your BOM code of a MIS tape code (CODE_SWAP rule, usable before prepare_mis): the code itself when it is in your BOM or is no tape;
@@ -1190,7 +1190,7 @@ def graft_sheet(pkg_path, src_xlsx, sheet_name, cache=None, hidden=False, tab_co
     try: _mv(tmp,pkg_path)
     except PermissionError: os.remove(tmp); die(f'Could not save {pkg_path} - is it open in Excel? Close it and run again.')
 
-def attach_wsa(DS, extra=()):
+def attach_suppliers(DS, extra=()):
     """Adds the glass supplier detail to the MIS-based blocks (Open PO by day = PPC PR_PO, `attach_prpo`, user 3-Dec-2026). Returns n_glass."""
     d0=DS['dates'][0]; nd=len(DS['dates'])
     for b in DS['blocks']: b['openpo']=[0.0]*nd

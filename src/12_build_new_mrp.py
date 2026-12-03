@@ -1,4 +1,4 @@
-# ===================== NEW MRP workbook (built from MIS + WSA only) =====================
+# ===================== NEW MRP workbook (built from MIS + PPC + Settings only; the WSA file is not read since 4-Dec-2026) =====================
 CAP_DOC=999
 def is_unlimited(b):
     t=f"{b.get('desc') or ''} {b.get('common') or ''}".lower()
@@ -14,7 +14,7 @@ def is_unlimited(b):
 LT_LOG_FILE='lead_time_history.csv'   # in the output folder; kept between runs (not an output kind: never moved to backup)
 LT_LOG_HDR=['Material','Invoice','PO','Supplier','ETD','Final AtA','Days','Recorded on','Evidence']
 LT_LOG=[]          # the whole log after this run (written by `lt_log_save` only when the run's outputs were committed)
-LT_LOG_MIN=2       # shipments a material needs in the log before the log is its lead time history (else the frozen WSA history)
+LT_LOG_MIN=2       # shipments a material needs in the log before the log is its lead time history (else the fallback)
 LT_LOG_NOTE=[False]
 def lt_log_update(d0, alias):
     """Transit lead time log (user 3-Dec-2026, WSA frozen step 2, option 'build own log'): MIS 'In Transit' has no history (fully received lines
@@ -48,7 +48,7 @@ def lt_log_update(d0, alias):
     if not LT_LOG_NOTE[0]:
         LT_LOG_NOTE[0]=True
         print(f"Lead time log {LT_LOG_FILE}: {len(LT_LOG)} shipments ({n_new} new this run); a material uses it from {LT_LOG_MIN} shipments on, "
-              f"else the frozen WSA history: {', '.join(sorted(c_ for c_,v_ in out.items() if len(v_)>=LT_LOG_MIN)) or 'none yet'}",flush=True)
+              f"else the fallback: {', '.join(sorted(c_ for c_,v_ in out.items() if len(v_)>=LT_LOG_MIN)) or 'none yet'}",flush=True)
     return out
 def lt_log_save():
     """After the outputs were committed: write the log (temp file + `_mv`). A failure is a WARNING (the outputs are already saved)."""
@@ -60,7 +60,7 @@ def lt_log_save():
             w_=csv.DictWriter(h_,fieldnames=LT_LOG_HDR,extrasaction='ignore'); w_.writeheader(); w_.writerows(LT_LOG)
         _mv(t_,p_)
     except Exception as e_: print(f'WARNING: lead time log {LT_LOG_FILE} not saved ({type(e_).__name__}: {e_}) - close it in Excel; the next run adds these shipments again',flush=True)
-def build_new_mrp(DS, BW, mis_path, out_path, prev_path=None, TD=None, old_mrp=None):
+def build_new_mrp(DS, mis_path, out_path, prev_path=None, TD=None, old_mrp=None):
     """1_MRP_<date>.xlsx: ALERT, MRP Daily, MRP by Line, MRP Weekly, Check, No Demand, Settings (see the sheet list printed at the end)
        (+ hidden: Line Run Days, Module Plan, BOM, Stock Count, How it works, Movement Log, MIS Layout).
        Target: every material covered for its own target days (Settings: A / B / C / packaging, + Z extra); TD = default for anything unclassified."""
@@ -105,7 +105,7 @@ def build_new_mrp(DS, BW, mis_path, out_path, prev_path=None, TD=None, old_mrp=N
     if SET_CUSTSUP: maprows=[dict(r_) for r_ in SET_CUSTSUP]; map_master=SETTINGS_SRC[0]
     else: maprows=read_supplier_map(map_master) if map_master else read_supplier_map(prev_path)
     mapped_codes={str(r['Code'] or '').strip() for r in maprows if r.get('Supplier')}
-    if mapped_codes: attach_wsa(DS,extra=mapped_codes)       # supplier detail also for mapped non-glass materials
+    if mapped_codes: attach_suppliers(DS,extra=mapped_codes)       # supplier detail also for mapped non-glass materials
     global SC_COL
     SC_COL=L(count_qty_idx(cnt_hdr)+1) if cnt_hdr else 'C'     # MRP Daily reads this column of its Stock Count sheet
     DS_mis=DS                                                     # MIS plan kept for the Check comparisons
@@ -164,41 +164,26 @@ def build_new_mrp(DS, BW, mis_path, out_path, prev_path=None, TD=None, old_mrp=N
             grp=it_status_group(r[22]),
             shipped=bool(isinstance(r[27],(dt.datetime,dt.date)) or (isinstance(r[26],(dt.datetime,dt.date)) and pd.Timestamp(r[26]).normalize()<=d0)
                          or (r[23] or r[24]) or it_status_group(r[22]) in ('In transit','At port (POD)','Held (customs / issue)','Partly received - rest pending / in transit','Transloaded at warehouse'))))
-    lead={}                                                       # frozen WSA ETD -> plant history (per WSA material name)
-    for x in BW.get('deliv',[]):
-        etd=x.get('etd')
-        if hasattr(etd,'year') and hasattr(x['date'],'year'): lead.setdefault(x['name'],[]).append((x['date']-etd).days)
-    lead_mis=lt_log_update(d0,DS.get('alias') or {})             # own MIS receipt log (user 3-Dec-2026, step 2): first when 2+ shipments
+    lead_mis=lt_log_update(d0,DS.get('alias') or {})             # own MIS receipt log (user 3-Dec-2026): the lead time history
     LT_TABLE[:]=[]; SS_STATS.clear()
-    _sdf=os.path.join(os.environ.get('WSA_ROWS_CACHE') or '','lt_sd.json') if os.environ.get('WSA_ROWS_CACHE') else None
-    _sd1={}                                # step 2: the lead-time std of step 1 (your own WSA file) -> 2_WSA and 1_MRP use ONE value (checker finding)
-    if _sdf and not ALIGN_MODE[0] and os.path.exists(_sdf):
-        try: _sd1=json.load(open(_sdf))
-        except Exception as _e_: _swallow(9301,_e_)
     for b_ in DS['blocks']:                # transit lead time = target days of the material (user rule, Nov 2026: Settings rows 6-19 -> lead time)
-        hm_=lead_mis.get(str(b_['mat']).upper()) or []; src_h='MIS log' if len(hm_)>=LT_LOG_MIN else 'WSA history'
-        h_=hm_ if len(hm_)>=LT_LOG_MIN else (lead.get(b_['common']) or []); lt_h=int(statistics.median(h_)) if h_ else None
-        yo_=LT_OVERRIDE.get(str(b_['mat']).upper())          # Settings TRANSIT LEAD TIME 'Your lead time' > MIS receipt log (2+) > frozen WSA history > fallback
+        hm_=lead_mis.get(str(b_['mat']).upper()) or []
+        h_=hm_ if len(hm_)>=LT_LOG_MIN else []; lt_h=int(statistics.median(h_)) if h_ else None
+        yo_=LT_OVERRIDE.get(str(b_['mat']).upper())          # Settings TRANSIT LEAD TIME 'Your lead time' > MIS receipt log (2+ shipments) > fallback (the frozen WSA history was dropped 4-Dec-2026)
         fb_=LEAD_TIME_CSPM if b_.get('count_stock') else LEAD_TIME_RM
-        b_['lt_used']=yo_ or lt_h or fb_; b_['td']=tgt_days(b_['lt_used']); b_['lt_hist']=lt_h; b_['lt_sd']=_sd1[str(b_['mat']).upper()] if str(b_['mat']).upper() in _sd1 else ((lambda s_: s_ if s_>=1 else None)(statistics.pstdev(h_)) if len(h_)>=2 else None); b_['lt_n']=len(h_); b_['lt_your']=yo_; LT_BY_CODE[str(b_['mat']).upper()]=b_['lt_used']
+        b_['lt_used']=yo_ or lt_h or fb_; b_['td']=tgt_days(b_['lt_used']); b_['lt_hist']=lt_h; b_['lt_sd']=(lambda s_: s_ if s_>=1 else None)(statistics.pstdev(h_)) if len(h_)>=2 else None; b_['lt_n']=len(h_); b_['lt_your']=yo_; LT_BY_CODE[str(b_['mat']).upper()]=b_['lt_used']
         LT_TABLE.append((b_['mat'],(b_.get('desc') if b_.get('count_stock') else b_.get('common')) or b_.get('desc'),'Packaging / CS' if b_.get('count_stock') else 'Raw material',
-                         lt_h,len(h_) or None,yo_,b_['lt_used'],'Your lead time' if yo_ else (src_h if lt_h else f"Fallback ({'packaging' if b_.get('count_stock') else 'RM'})"),
+                         lt_h,len(h_) or None,yo_,b_['lt_used'],'Your lead time' if yo_ else ('MIS log' if lt_h else f"Fallback ({'packaging' if b_.get('count_stock') else 'RM'})"),
                          round(b_['lt_sd'],1) if b_.get('lt_sd') is not None else None))
-    if _sdf and ALIGN_MODE[0]:
-        try: json.dump({str(b_['mat']).upper():b_.get('lt_sd') for b_ in DS['blocks']},open(_sdf,'w'))
-        except Exception as _e_: _swallow(9302,_e_)
-    for b in DS['blocks']:            # safety stock inputs (`ss_rop`) - before the step-1 capture, so 2_WSA gets them too (OEM plan counts, user 1-Dec-2026)
+    for b in DS['blocks']:            # safety stock inputs (`ss_rop`) - (OEM plan counts, user 1-Dec-2026)
         SS_STATS[str(b['mat']).upper()]=dict(cv=demand_cv(b.get('plan') or [],lt_of(b)),sd_lt=b.get('lt_sd'),n_lt=b.get('lt_n') or 0,
                                              cls='PM' if b.get('abc')=='PM' else f"{b.get('abc') or 'C'}{b.get('xyz') if b.get('xyz') in ('X','Y','Z') else 'Z'}")
     try:
-        CAP[0]=align_capture(DS,pp_rows,dates)                 # numbers for the WSA planning sheets and the Inbound 'Other materials' sheet
-        if ALIGN_MODE[0]: ALIGN[0]=CAP[0]
-    except Exception as ex_: print(f'NOTE: WSA numbers not captured ({type(ex_).__name__}: {ex_})')
-    if ALIGN_MODE[0] and ALIGN[0] is not None: raise _CaptureDone()   # step 1 of the alignment needs only these numbers: the 1_MRP it
-                                                                     # would write goes to a temp folder and is thrown away (speed, Nov 2026)
+        CAP[0]=capture_run(DS,pp_rows,dates)                   # plan / stock / traced In Transit lines per material: Inbound 'Materials' + PPC In Transit, 4_Status helpers
+    except Exception as ex_: print(f'NOTE: run numbers not captured ({type(ex_).__name__}: {ex_})')
     read_pr_po(mis_path,BOM_ALIAS[0],BOM_ALIAS[1])                   # open PO / PR lines: before the first 'Arrival at plant' text (ata_show); needs the traced PPC lines of CAP[0]
     attach_prpo(DS)                                                   # Open PO by day = PPC PR_PO (user 3-Dec-2026: the WSA file is frozen), RM and CS / PM
-    for b_ in DS['blocks']:                                           # item name of a swapped tape = YOUR BOM code's roll (after the WSA capture: names link sheets there)
+    for b_ in DS['blocks']:                                           # item name of a swapped tape = YOUR BOM code's roll 
         n_=swap_name(b_)
         if n_: b_['common']=n_
     # ---- SUBSTITUTES between two MRP materials (Settings SUBSTITUTES, all lines): NOT pooled (user 25-Nov-2026: "EPE 480 and EPE 420 SEPARATELY on
@@ -219,12 +204,9 @@ def build_new_mrp(DS, BW, mis_path, out_path, prev_path=None, TD=None, old_mrp=N
         S=[]; cur=stk_
         for k in range(nd): cur=cur-P[k]+T[k]; S.append(cur)
         vp_=None; S_pool=list(S)
-        if any(k_[1]==b['mat'] for k_ in VR_):     # Settings ALLOWED VENDORS: same rule as the WSA planning sheet
+        if any(k_[1]==b['mat'] for k_ in VR_):     # Settings ALLOWED VENDORS
             try:
-                sh_=_wsa_sheet_series(b['mat'],d0,nd)
-                # on 2+ WSA sheets (333): the sheets ARE the split by customer + supplier (Settings ALLOWED VENDORS, _wsa_shared) -
-                # take it from them (checker finding: the PPC In_Transit shipments alone gave Encap's FLAT HK glass to Subanci)
-                vp_=_vp_from_sheets(S,sh_) if len(sh_)>1 else _mrp_vendor_pools(b,P,T,stk_,VR_,ships,d0,nd)
+                vp_=_mrp_vendor_pools(b,P,T,stk_,VR_,ships,d0,nd)
                 if vp_: VP_MRP[b['mat']]=vp_; S=[S[k]-vp_['lock'][k] for k in range(nd)]
                 if vp_ and vp_.get('dead'): O=b['openpo']=prpo_by_day([b['mat']],d0,nd,drop_dead=True)   # open PO of a supplier no customer may use: shown (ETD alert), not counted
             except Exception as ex_: stop_run(f"applying Settings ALLOWED VENDORS to {b['mat']} (dead supply would be counted)",ex_,file=SETTINGS_SRC[0],sheet='Settings')
@@ -258,7 +240,7 @@ def build_new_mrp(DS, BW, mis_path, out_path, prev_path=None, TD=None, old_mrp=N
             same=[s_ for s_ in nxt if s_['date']==nxt[0]['date']]
             nx=dict(date=nxt[0]['date'],qty=sum(s_['qty'] for s_ in same),n=len(same),sup=', '.join(dict.fromkeys(s_['sup'] for s_ in same)))
         nopo=next(((d0+pd.Timedelta(days=k)),O[k]) for k in range(nd) if O[k]>0) if any(O) else None
-        lt=b.get('lt_your') or b.get('lt_hist')           # your Settings lead time, else the WSA ETD history (None = fallback below)
+        lt=b.get('lt_your') or b.get('lt_hist')           # your Settings lead time, else the MIS receipt log (None = fallback below)
         cust=b.get('cust_plan') or {}
         clines={}                                 # customer -> {line: qty}  (which line makes it for which customer)
         if b.get('cust_line') and UCMAP:          # your customer names: MIS customer + line -> the customer(s) on that line in your Production Plan
@@ -290,7 +272,7 @@ def build_new_mrp(DS, BW, mis_path, out_path, prev_path=None, TD=None, old_mrp=N
             mods_[nm_]=mods_.get(nm_,0.0)+sum(v_)
         mods_txt='\n'.join(f'{m_} {q_/ct:.0%}' for m_,q_ in sorted(mods_.items(),key=lambda kv:-kv[1]) if q_>0) if ct else ''
         dt_=lambda k: (d0+pd.Timedelta(days=k)) if k is not None and k<nd else None
-        LT=lt or (LEAD_TIME_CSPM if b.get('count_stock') else LEAD_TIME_RM)     # lead time: WSA ETD history, else Settings
+        LT=lt or (LEAD_TIME_CSPM if b.get('count_stock') else LEAD_TIME_RM)     # lead time: MIS receipt log, else Settings
         status=material_status(cov,TDm,below,LT)                               # the one status rule (top of the script)
         if status=='CRITICAL':
             need=dt_(below3) or d0; etd_=(need-pd.Timedelta(days=lt)) if lt else None
@@ -359,7 +341,7 @@ def build_new_mrp(DS, BW, mis_path, out_path, prev_path=None, TD=None, old_mrp=N
                       below3=dt_(below3),
                       doc=(S[0]/(sum(P[:TDm])/len(P[:TDm])) if sum(P[:TDm]) else float(CAP_DOC)),S_pool=S_pool))   # MRP Daily 'Inv. Days' on day 1 (own target window)
     A.sort(key=lambda x:(STATUS_ORDER[x['status']],x.get('exg',9),x['cov'][1],x['cov'][2],bool(x['b'].get('count_stock'))))   # most urgent first (status, exception, days)
-    if VP_MRP: print('Settings ALLOWED VENDORS - projection by allowed vendor (same rule as the WSA sheets): '+vp_console(VP_MRP,d0),flush=True)
+    if VP_MRP: print('Settings ALLOWED VENDORS - projection by allowed vendor (one rule for every output): '+vp_console(VP_MRP,d0),flush=True)
     # ---------- base workbook: Action List (the old Dashboard was removed: headline / top risks -> ALERT) ----------
     wb=Workbook(); al=wb.active; al.title='Action List'
     al.sheet_properties.tabColor='C00000'; set_print(al,'Action List')
@@ -716,19 +698,16 @@ def build_new_mrp(DS, BW, mis_path, out_path, prev_path=None, TD=None, old_mrp=N
             vpx_=VP_MRP.get(b['mat']); pv_=None
             if vpx_:                                                     # vendor rule: the supplier row is not the pooled (locked) projection (checker finding)
                 Sv_=x.get('S_pool') or x.get('S') or []
-                if vpx_.get('sheets'):                                   # 2+ WSA sheets: the sheet holding this supplier's stock
-                    hit_=[sv[1] for sv in vpx_['sheets'].values() if abs(sv[0]-st_)<0.5]
-                    if len(hit_)==1: Sv_=hit_[0]
-                if vpx_.get('dead') and not (vpx_.get('sheets') and len(hit_)==1) and not vp_dead(b['mat'])[2](v_):   # pooled minus the supply no customer may use (= ALERT)
+                if vpx_.get('dead') and not vp_dead(b['mat'])[2](v_):   # pooled minus the supply no customer may use (= ALERT)
                     Sv_=[s_-(vpx_['dead_cum'][k] if k<len(vpx_.get('dead_cum') or []) else 0.0) for k,s_ in enumerate(Sv_)]
-                if not vpx_.get('sheets') and not vpx_.get('dead'):      # vendor_pools own balance of this supplier (RTV DOW used first, then HU; user 23-Nov-2026)
+                if not vpx_.get('dead'):      # vendor_pools own balance of this supplier (RTV DOW used first, then HU; user 23-Nov-2026)
                     pv_=next((V_ for V_ in vpx_.get('tied') or [] if _vend_hit(V_,v_)),None)
                     if pv_ is not None:                                  # + its JW stock (in the pooled projection it sits in the unknown-vendor pool)
                         fc_=0.0; Sv_=[]
                         for k2_,v2_ in enumerate(vpx_['pools'][pv_]):        # - its share of the customers WITHOUT a vendor rule = the same plan as its Usage/Day (`Ps_`, user 3-Dec-2026: RTV HU showed no stock-zero day)
                             fc_+=(free_[k2_] if k2_<nd else 0.0)*sh_; Sv_.append(v2_+jq_-fc_)
                         px['pool']=pv_
-                px['S_stk']=(st_+(jq_ if pv_ is not None else 0.0) if ((vpx_.get('sheets') and len(hit_)==1) or pv_ is not None) else x.get('stk0'))
+                px['S_stk']=(st_+(jq_ if pv_ is not None else 0.0) if (pv_ is not None) else x.get('stk0'))
                 wv_=floor_wins(Sv_,px['S_stk'])
                 px['S']=list(Sv_); px['wins']=wv_
             px['ata_txt']=_ata_text([s_ for s_ in ships.get(b['mat'],[]) if _vend_hit(v_,s_.get('sup'))],d0)   # each supplier row = its OWN arrivals (user 26-Nov-2026 'Own')
@@ -854,7 +833,7 @@ def build_new_mrp(DS, BW, mis_path, out_path, prev_path=None, TD=None, old_mrp=N
     make_segment_xlsx(DS,sec('sg'))
     if not SCEN_L14[0]: build_etd_late(DS)                         # ETD alert = PPC PR_PO open PO lines (after the vendor pools: dead supplier known); before the Check rows
     try:
-        iss=build_checks(DS_mis,BW,mis_path,None,LIMIT_DAYS=30)+cspm_checks(bom,cnt_rows,modplan,mis_names,d0)+bom_rate_checks(mis_path,bom,DS_mis,TD)+map_issues+pp_issues+unit_issues+mis_usage_check(mis_path,DS_mis)+ml_iss+list(ADVICE_ISSUES)+ubom_checks(SETTINGS_SRC[0],mis_path)+unit_bom_checks()
+        iss=build_checks(DS_mis,mis_path,None,LIMIT_DAYS=30)+cspm_checks(bom,cnt_rows,modplan,mis_names,d0)+bom_rate_checks(mis_path,bom,DS_mis,TD)+map_issues+pp_issues+unit_issues+mis_usage_check(mis_path,DS_mis)+ml_iss+list(ADVICE_ISSUES)+ubom_checks(SETTINGS_SRC[0],mis_path)+unit_bom_checks()
         iss+=[dict(area='In transit',check='PPC Final RM Code does not match the shipment - traced code used',sev='High' if (f['qty'] or 0)>0 else 'Low',
                    material=f['desc'][:60],code=f"{f['shipped']} (MIS: {f['mis']})",a_lab='Pending qty',a=round(f['qty'] or 0),b_lab='',b=None,diff=None,
                    detail=f"Shipment '{f['desc'][:60]}' matches {f['shipped']} ({f['cd_s'][:40]}) not {f['mis']} ({f['cd_m'][:40]}); PO {f['po']}, {str(f['sup'] or '')[:25]}; how: {f.get('how','')[:90]}",
@@ -875,7 +854,7 @@ def build_new_mrp(DS, BW, mis_path, out_path, prev_path=None, TD=None, old_mrp=N
         lines=[('How this MRP works (current logic - details per header on the Definitions sheet)',True),('',False),
             ('Inputs (put them in the folder each day, then run the script)',True),
             ('- MIS RM Dashboard: SAP stock (MB52), JW stock at OEM, in transit (Final Pending Qty, Final AtA, PPC GRN), Standard BOM.',False),
-            ('- PPC PR_PO (SAP): open PO lines not shipped yet (Open PO row, ETD alert). WSA planning file (frozen): supplier / PO / ETD history (lead times, unless you typed one on Settings TRANSIT LEAD TIME).',False),
+            ('- PPC PR_PO (SAP): open PO lines not shipped yet (Open PO row, ETD alert). Lead times: Settings TRANSIT LEAD TIME, else the MIS receipt log (lead_time_history.csv), else the fallback.',False),
             ('- PPC file sheet MB52 (else your MB52.xlsx): the stock quantities (Unrestricted + Quality Inspection); MIS MB52 only adds plant name, final material code, dashboard key, company and categories.',False),
             ('- Your MRP.xlsx (read only): Settings, Material Group, Batch Master. Module plan, BOM and Stock Count come from the PPC workbook (sheets WSA_Arizona_OEM Prod Plan, BOM, Count) when it is in the folder; MRP.xlsx Production Plan / BOM only without a PPC file.',False),
             ('- RM Issues (sheet 05 of 1_MRP): one issue per raw material at risk (required date, qty, supplier / PO / ETA, delay, MW impact); your Owner / Status / Date Closed / Action are kept run to run.',False),
@@ -886,7 +865,7 @@ def build_new_mrp(DS, BW, mis_path, out_path, prev_path=None, TD=None, old_mrp=N
             ('- OEM lines (Imperial, Runergy): their plan and the JW stock at the OEM COUNT in every calculation (user 1-Dec-2026). Only the Action List also shows a without-OEM scenario (USA Lines 1-4, plant stock only).',False),
             ('- In transit: each shipment is matched to its material by Description + Supplier + RM Code + Final RM Code + PO-line codes (busbar / ribbon width included); changes are listed on Check.',False),
             ('- Usage/Day = average plan per production day over the material\'s transit lead time; Inv. Days = stock ÷ Usage/Day (MRP Daily / Weekly: projected stock ÷ Usage/Day from that day) - see Definitions.',False),
-            ('- Data dates (MIS, WSA, counts) are shown on the dashboards, red when older than 2 days. Stock Check sheet shows SAP vs count vs estimate per material.',False),
+            ('- Data dates (MIS, counts) are shown on the dashboards, red when older than 2 days. Stock Check sheet shows SAP vs count vs estimate per material.',False),
             ('',False),('Demand',True),
             ('- Plan demand per day = Production Plan modules x usage per module: MIS Standard BOM first (the BOM Name of that line); your BOM only for parts MIS does not have (an alternative listed next to its standard code carries no demand).',False),
             ('- Substitutes (Settings SUBSTITUTES) between two MRP materials (EPE 420 <- EPE 480): each code is planned SEPARATELY on every sheet - own stock, plan, in transit and arrivals (a substitute code is never folded into the other code). The ALERT note / 4_Status column \'Covered by substitute\' / email / web page tell when and how much the substitute covers.',False),
@@ -978,41 +957,5 @@ def build_new_mrp(DS, BW, mis_path, out_path, prev_path=None, TD=None, old_mrp=N
     return dict(n=n,crit=sum(1 for x in A if x['status']=='CRITICAL'),risk=sum(1 for x in A if x['status']=='AT RISK'),
                 watch=sum(1 for x in A if x['status']=='WATCH'),ok=sum(1 for x in A if x['status']=='OK'),nodem=sum(1 for x in A if x['status']=='NO DEMAND'),check=cnt,cs=len(cs),bom_rows=len(bom),bom_src=bom_src)
 
-# ===================== WSA alignment: rebuild the planning sheets of the WSA file =====================
-# Runs on every run of the script (python update_inbound.py); --no-align skips it.
-# Output = your WSA file, updated in place (no backup folder; older '(aligned <date>)' files deleted); then the Inbound and
-# 1_MRP files are built from it. Every planning sheet gets ONE standard layout - the same header row and the same columns:
-#   rows 1-6 material info (title, stock, supplier & material, unit, codes, totals), row 7 headers, one row per day from the
-#   1st of the current month (older rows are deleted - their delivery records go to the Archive sheet) to the last plan date.
-#   Columns: A Date, B Day, C Balance, D Planned modules, E Demand, F.. customer columns (the same customers in the same order
-#   on every sheet), Actual modules, Actual, MW, Actual MW, Plant Days, Plant + Port Days, Delivered, Scheduled Delivery, PO,
-#   Shipper, Remarks, Booking Approval Date, Readiness, ETD, BL#, Vessel ETA, Status, Invoice, Reference, Remarks 2.
-# From today the planning columns are LIVE formulas on the PPC_Plan_Req sheet (module plan x BOM); Balance = stock typed on
-# today's row, then previous Balance - Actual + Delivered. Rows before today keep the numbers they had (values).
-# Delivered and the columns after it are copied as they are (the planner's own formulas such as =10000*4 or =A747-40 are kept).
-# A sheet with two materials side by side (Potting Material, Tapes) becomes two sheets. The Dashboard's lookup column index is
-# set to the new Plant + Port Days column. Edited at XML level: every other sheet, pivot, query and format stays as it is.
-ALIGN_MODE=[False]
-ALIGN=[None]
-ALIGN_SHEET='PPC_Plan_Req'   # the plan table the rebuilt columns read (added to the aligned WSA file)
-ARCHIVE_SHEET='Archive'      # delivery records of the deleted rows (before the 1st of the current month)
-WSA_HDR=7                    # header row of every planning sheet
-WSA_SLOTS=8                  # customer columns on every planning sheet (at least)
-WSA_SPLIT_NAMES={'Potting Material':'Potting Material B','Tapes':'Tapes Perforated'}   # 2nd material of a two-material sheet
-LABELS.update({('Potting Material B',0):'Potting Material - Part B',('Tapes Perforated',0):'Tapes - Perforated 500m'})
-ALIGN_COLS=['Date','Production line','Plan customer','MIS customer','WSA planning sheet','WSA column','Counted in Balance',
-            'Modules','Qty per module','Requirement','MW','Unit','Material code(s)','Qty source']
-ARCH_COLS=['Planning sheet','Required Plant Date','Delivered','Scheduled Delivery','PO','Shipper','Remarks','Booking Approval Date',
-           'Readiness','ETD','BL#','Vessel ETA','Invoice','Reference','State']
-WSA_FIX1=[('date','Required Plant Date',12),('day','Day',6),('bal','Balance',12),('plan','Planned modules per day',11),('dem','Demand',12)]
-WSA_FIX2=[('actmod','Actual modules per day',10),('act','Actual',11),('mw','MW per day',9),('actmw','Actual MW per day',9),
-          ('pdays','Plant Days',9),('pport','Plant + Port Days ETA +5 Days',11),('ppcit','PPC In Transit (arrivals)',11),('ppcsup','PPC In Transit (Supplier Name)',30),
-          ('ppcpp','Plant + Port Days (PPC In Transit)',12),('dlv','Delivered',11),('sch','Scheduled Delivery',12),
-          ('po','PO',13),('ship','Shipper',16),('rem','Remarks',22),('book','Booking Approval Date',12),('ready','Readiness',11),
-          ('etd','ETD',11),('bl','BL#',18),('vessel','Vessel ETA',26),('status','Status',11),('inv','Invoice',13),('ref','Reference',13),
-          ('rem2','Remarks 2',18),('vlock','Vendor rule: not usable (Settings ALLOWED VENDORS)',14),('vpool','Vendor rule: stock + arrivals - demand by allowed vendor (up to that day)',46)]
-_ALIGN_SFX=re.compile(r'\s*\(aligned \d{4}-\d{2}-\d{2}\)$')
-
-WSA_REFS=[None]              # the WSA planning blocks of this run (PO + BL# of every row): PPC In_Transit lines are matched to them
-ALIGN_STAT={}                # align_wsa: ppc_sheets = [planning sheets with PPC arrivals, planning sheets]
-CAP=[None]                   # align_capture of this run (every run with 1_MRP): Inbound 'Other materials' + PPC In Transit
+# The aligned WSA plan (internal copy of the frozen WSA file) was deleted 4-Dec-2026 (WSA frozen step 4): one run, every number from MIS / PPC / Settings.
+CAP=[None]                   # capture_run of this run: Inbound 'Materials' + PPC In Transit, 4_Status helpers
