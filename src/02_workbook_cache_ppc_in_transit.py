@@ -391,6 +391,14 @@ def _gr_double_index():
         t_=sum(u_ for d_,q_,u_ in ps_ if d_<=mb_)
         if abs(t_)>1e-9: idx[k_]=t_
     _GR_IDX[0]=(idx,cnt,mb_,uns,root,mroot); return _GR_IDX[0]
+def _lt_ship(vessel, hbl):
+    """Shipment of a MIS In Transit line for the lead time log (one consignment): a ship name (a word of 4+ letters or 2 of 3+, e.g. 'MSC AMEERA III
+       V.HV638R') = 'VESSEL ' + its letters / digits without 'V' / 'VOY' ('V.HV638R' = 'V. HV638R', 'COSCO ITALY 085 E' = 'COSCO ITALY V. 085E');
+       a flight number ('CA1187') or '-' is no ship -> 'HBL ' + house BL (air); neither = '' (caller: PO + ETD)."""
+    t_=[w_ for w_ in re.split(r'[^0-9A-Z]+',str(vessel or '').upper()) if w_ and w_ not in ('V','VOY')]
+    if any(re.fullmatch(r'[A-Z]{4,}',w_) for w_ in t_) or sum(1 for w_ in t_ if re.fullmatch(r'[A-Z]{3,}',w_))>=2: return 'VESSEL '+''.join(t_)
+    b_=_bl_set(hbl)
+    return ('HBL '+' '.join(sorted(b_))) if b_ else ''
 GR_POST=[None]     # every PPC GR posting {(invoice key, SAP material): [(posting date, qty)]} (`_gr_double_index`)
 def gr_first_date(invoice, codes):
     """First SAP GR posting date (qty > 0, on / before the MB52 date) of this invoice group + material = the real receipt date of a MIS
@@ -535,7 +543,7 @@ def ppc_it_rows(mis_rows):
         if rd_ is not None:
             LT_RCV.append(dict(inv=str(g_(iInv) or '').strip(),po=str(g_(iPO_) or '').strip(),desc=' '.join(str(g_(iDs) or '').split()),
                                code=str(g_(iFC) or g_(iRC) or '').strip().upper(),sup=' '.join(str(g_(iSu_) or '').split()),
-                               etd=_date_cell(g_(iETD)),rcv=pd.Timestamp(rd_).normalize(),ev=ev_,ship=('VESSEL '+' '.join(str(g_(iVs_)).upper().split())) if iVs_ is not None and str(g_(iVs_) or '').strip() else (('HBL '+' '.join(sorted(_bl_set(g_(iHB))))) if _bl_set(g_(iHB)) else '')))
+                               etd=_date_cell(g_(iETD)),rcv=pd.Timestamp(rd_).normalize(),ev=ev_,ship=_lt_ship(g_(iVs_) if iVs_ is not None else None,g_(iHB))))
         d_=_ppc_it_date(g_(iA2),g_(iA),g_(iE),iA2 is not None,iA is not None)    # = read_ppc_in_transit (WSA column T)
         mi_=_ppc_it_missing(g_(iETD),g_(iE),g_(iEB),g_(iHB),g_(iMB),g_(iA),has_)   # raw cells, before Final AtA is overwritten below
         if iA is not None: r[iA]=d_.to_pydatetime() if d_ is not None else None

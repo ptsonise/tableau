@@ -183,12 +183,13 @@ the other output, say why and ask. Shared logic (one source, check both when cha
   material on / before the MB52 date (`gr_first_date`, src/02, same invoice match as `gr_in_stock`, postings kept in `GR_POST`), else MIS 'GR. Date'
   when PPC GRN > 0 (INPUT_SPEC warn column). `ppc_it_rows` checks EVERY raw MIS line before any line is dropped -> `LT_RCV`; `normalize_in_transit`
   keeps the traced code per (invoice, PO, description) in `LT_TRACE`; `lt_log_update` (src/12) reads OUTDIR/lead_time_history.csv (found but
-  unreadable = `stop_run`), adds new keys (code + invoice + PO; receipt <= stock date, days > 0; columns Material | Invoice | PO | Supplier | ETD |
-  Received | Days | Recorded on | Evidence) and returns {code: days per CONSIGNMENT} (material + 'Shipment' = one consignment: vessel / voyage, air = house BL, none = PO + ETD; first receipt:
+  unreadable = `stop_run`), adds new keys (code + invoice + PO; receipt <= stock date, days > 0; columns Material | Invoice | PO | Supplier | Shipment |
+  ETD | Received | Days | Recorded on | Evidence) and returns {code: days per CONSIGNMENT} (material + 'Shipment' = one consignment, `_lt_ship`: ship name without 'V' / spaces / dots ('V.HV638R' = 'V. HV638R'),
+  a flight number / '-' = no ship -> house BL (air), none = PO + ETD; first receipt:
   invoices of one shipment count once; round-3 checker: RTV air HBL PVG009098 = 4 invoices with own MBL + ETD 22 / 23-Nov; FLAT 81118798 / 801 = one vessel, own HBL). Order per material: Settings 'Your lead time' > log median (`LT_LOG_MIN` = 2 consignments, DEFAULT) >
   frozen WSA median > fallback; `lt_sd` from the same source (Source column 'MIS log' / 'WSA history'). `lt_log_save` (src/15, after `commit_outputs`
   True and `STAGE['done']`: not the alignment child, not a failed run) writes it (temp + `_mv`; failure = WARNING, temp removed). Settings TRANSIT
-  LEAD TIME columns D / E / I = 'History ...' / 'Shipments in history' / 'History std'. First run (3-Dec-2026 inputs): 10 receipts = 7 consignments
+  LEAD TIME columns D / E / I = 'History ...' / 'Shipments in history' / 'History std'. First run (3-Dec-2026 inputs; before the 244 invoice fix): 10 receipts = 7 consignments
   (206 68 d, 244 52 d: MIS GR. Date 28-Nov; 356 + 333 FLAT one vessel 54 / 58 d -> 54; 312 + 333 Kibing 68 d; RTV 006 air one HBL 9 / 10 d -> 9);
   only 333 has 2 consignments (54 / 68): std 5.5 -> 7 -> its safety stock / reorder point (1_MRP + 2_WSA row 4); used lead time unchanged ('Your lead
   time'; Source shows '(history: MIS log)'). Open (round-3 checker): Kibing 68 d includes ~36 d in the LA warehouse; invoice spelling gap
