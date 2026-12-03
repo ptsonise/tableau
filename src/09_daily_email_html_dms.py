@@ -1,4 +1,5 @@
 PER_HEAD='Stock zero from → to (⚠ = starts inside the transit lead time)'
+EMAIL_CUST_FILLER={'llc','inc','corp','co','ltd','solar','farm','energy','g12r','clenera','cleanera','sabanci','subanci'}   # words dropped from a customer name in the email (short name)
 def write_daily_email(rows, d0, out_dir, attach=None):
     """Daily email to top management, written from the ALERT rows (the same rows as the ALERT of 1_MRP / Inbound /
        4_Status) in the layout of the email the user sends (18-Nov-2026 sample): Dear all, intro, Needs attention, lead-in line, '1. Critical' + one line with '1.1 Raw Materials' / '1.2 Packaging' / '1.3 Consumables' tables (stock-out inside
@@ -66,11 +67,14 @@ def write_daily_email(rows, d0, out_dir, attach=None):
         # user 3-Dec-2026 'first 3 periods plus +N more': the ALERT's own period lines (r['per'], one per line), email shows the first 3
         l_=[x_ for x_ in str(v_ or '-').split('\n') if x_.strip()] or ['-']
         return '\n'.join(l_[:3]+([f"+{len(l_)-3} more"] if len(l_)>3 else []))
+    def cust_short(nm_):
+        # user 3-Dec-2026 'find short name for customer': drop company filler words ('Pepper Solar Farm LLC' = Pepper, 'Sabanci-Lucky 7 Solar' = Lucky 7,
+        # 'Clenera Crimson' = Crimson, 'SB Energy G12R' = SB, 'Banita (Encap)' = Banita); nothing left = the full name. Presentation only (email), no calculation.
+        w_=[x_ for x_ in re.split(r'[\s\-_/]+',re.sub(r'\([^)]*\)','',str(nm_))) if x_ and x_.lower().strip('.,') not in EMAIL_CUST_FILLER]
+        return ' '.join(w_) or str(nm_)
     def cl_cell(m_):
-        # ONE column 'Customer: line' (user 3-Dec-2026): one text line per group of customers that use the same lines, 'customer, customer: line, line'
-        g_={}
-        for c_ in sorted(m_): g_.setdefault(', '.join(dict.fromkeys(sorted(m_[c_]))),[]).append(c_)
-        return '\n'.join(f"{', '.join(cs_)}: {ln_}" for ln_,cs_ in g_.items()) or '-'
+        # ONE column 'Customer' (user 3-Dec-2026: production line removed from the email tables): short names, comma separated
+        return ', '.join(dict.fromkeys(sorted(cust_short(c_) for c_ in m_))) or '-'
     def egrp(code):                                          # 0 raw material, 1 packaging, 2 consumable (the dashboards' RM / PM / CS groups)
         c_=str(code or '').upper(); it_=str(count_item_of(code) or '').strip().lower()
         if it_.startswith('consum'): return 2
@@ -140,7 +144,7 @@ def write_daily_email(rows, d0, out_dir, attach=None):
         head_('Critical','Materials will run out of stock within the transit lead time. '+ACT_)
         # the two columns = the ALERT's own text (user, 18-Nov-2026): 'Stock zero from → to (⚠ ...)' = r['per'], 'Arrival at plant
         # (Final AtA)' = `ata_show` (ONE rule for every output, user 26-Nov-2026: same as 4_Status and 1_MRP)
-        hd=['Material','Customer: line','Cover',PER_HEAD,'Situation']; k_=0
+        hd=['Material','Customer','Cover',PER_HEAD,'Situation']; k_=0
         for pk_,gl_ in GRP_:
             body=[([mat(r),cl_cell(cust_line(r)),cover(r.get('days')),per_short(r.get('per')),note(r)],3) for r in crit if egrp(r['code'])==pk_]
             if not body: continue
@@ -152,7 +156,7 @@ def write_daily_email(rows, d0, out_dir, attach=None):
         for pk_,gl_ in GRP_:
             body=[([t_['name'],cl_cell(t_['cl']),f"{t_['n']} / {t_['qty']:,.0f} {t_['uom']}".strip(),D(t_['etd0']),D(t_['pl0'])],-1) for t_ in futl if t_['pk']==pk_]
             if not body: continue
-            k_+=1; sub_(k_,gl_); H.append(table(['Material','Customer: line','Deliveries / quantity','Next ETD','WSA plant date'],body))
+            k_+=1; sub_(k_,gl_); H.append(table(['Material','Customer','Deliveries / quantity','Next ETD','WSA plant date'],body))
             T+=[f"- {b_[0][0]} ({b_[0][1].replace(chr(10),'; ')}): {b_[0][2]}, next ETD {b_[0][3]}, WSA plant date {b_[0][4]}" for b_ in body]
     notes=subs+([f"Full details: the attached {os.path.basename(attach)} (BOM Material Dashboard – Weekly = every material in risk order)."] if attach else [])
     if notes:
