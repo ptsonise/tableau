@@ -56,7 +56,7 @@ def build_new_mrp(DS, BW, mis_path, out_path, prev_path=None, TD=None, old_mrp=N
     if SET_CUSTSUP: maprows=[dict(r_) for r_ in SET_CUSTSUP]; map_master=SETTINGS_SRC[0]
     else: maprows=read_supplier_map(map_master) if map_master else read_supplier_map(prev_path)
     mapped_codes={str(r['Code'] or '').strip() for r in maprows if r.get('Supplier')}
-    if mapped_codes: attach_wsa(DS,BW,extra=mapped_codes)       # supplier detail also for mapped non-glass materials
+    if mapped_codes: attach_wsa(DS,extra=mapped_codes)       # supplier detail also for mapped non-glass materials
     global SC_COL
     SC_COL=L(count_qty_idx(cnt_hdr)+1) if cnt_hdr else 'C'     # MRP Daily reads this column of its Stock Count sheet
     DS_mis=DS                                                     # MIS plan kept for the Check comparisons
@@ -146,6 +146,7 @@ def build_new_mrp(DS, BW, mis_path, out_path, prev_path=None, TD=None, old_mrp=N
     if ALIGN_MODE[0] and ALIGN[0] is not None: raise _CaptureDone()   # step 1 of the alignment needs only these numbers: the 1_MRP it
                                                                      # would write goes to a temp folder and is thrown away (speed, Nov 2026)
     read_pr_po(mis_path,BOM_ALIAS[0],BOM_ALIAS[1])                   # open PO / PR lines: before the first 'Arrival at plant' text (ata_show); needs the traced PPC lines of CAP[0]
+    attach_prpo(DS)                                                   # Open PO by day = PPC PR_PO (user 3-Dec-2026: the WSA file is frozen), RM and CS / PM
     for b_ in DS['blocks']:                                           # item name of a swapped tape = YOUR BOM code's roll (after the WSA capture: names link sheets there)
         n_=swap_name(b_)
         if n_: b_['common']=n_
@@ -174,6 +175,7 @@ def build_new_mrp(DS, BW, mis_path, out_path, prev_path=None, TD=None, old_mrp=N
                 # take it from them (checker finding: the PPC In_Transit shipments alone gave Encap's FLAT HK glass to Subanci)
                 vp_=_vp_from_sheets(S,sh_) if len(sh_)>1 else _mrp_vendor_pools(b,P,T,stk_,VR_,ships,d0,nd)
                 if vp_: VP_MRP[b['mat']]=vp_; S=[S[k]-vp_['lock'][k] for k in range(nd)]
+                if vp_ and vp_.get('dead'): O=b['openpo']=prpo_by_day([b['mat']],d0,nd,drop_dead=True)   # open PO of a supplier no customer may use: shown (ETD alert), not counted
             except Exception as ex_: stop_run(f"applying Settings ALLOWED VENDORS to {b['mat']} (dead supply would be counted)",ex_,file=SETTINGS_SRC[0],sheet='Settings')
         cO=[]; acc=0.0
         for k in range(nd): acc+=O[k]; cO.append(acc)
@@ -245,7 +247,7 @@ def build_new_mrp(DS, BW, mis_path, out_path, prev_path=None, TD=None, old_mrp=N
                    (f"; to arrive in time it must ship by {etd_:%d-%b} (typical lead {lt} d)" if etd_ is not None else '')+
                    ('  - already too late by sea, consider air / transfer' if etd_ is not None and etd_<d0 else ''))
         elif status=='AT RISK':
-            action=("Confirm vessel for the Open PO"+(f" ({nopo[1]:,.0f} {b['uom']}, plant date {nopo[0]:%d-%b})" if nopo else '')+
+            action=("Confirm the ship date of the Open PO (PPC PR_PO)"+(f" ({nopo[1]:,.0f} {b['uom']}, delivery date {nopo[0]:%d-%b})" if nopo else '')+
                     (f"; without it stock runs out {dt_(cov[1]):%d-%b}" if dt_(cov[1]) else ''))
         elif status=='WATCH' and cov[0]<TDm:
             action="Covered only if in-transit arrives on time"+(f" - next: {nx['qty']:,.0f} on {nx['date']:%d-%b} ({nx['sup'][:25]})" if nx else '')
@@ -577,7 +579,7 @@ def build_new_mrp(DS, BW, mis_path, out_path, prev_path=None, TD=None, old_mrp=N
           (f'Below Lead Time From (module plan)',lambda x:_cwv(x,'below','cw_p'),'dd-mmm-yy',12,False),
           ('Days Late (module plan)',lambda x:_cwv(x,'late','cw_p'),'0',9,False),
           ('In transit (total qty, WSA RM Planning)',lambda x:round(x['wsa_it']) if x.get('wsa_it') else None,'#,##0',12,False),
-          ('Open PO qty (WSA RM Planning)',lambda x:round(x.get('op_tot') or 0),'#,##0;-#,##0;"-"',12,False),
+          ('Open PO qty (PPC PR_PO)',lambda x:round(x.get('op_tot') or 0),'#,##0;-#,##0;"-"',12,False),
           ('Alternative BOM (yours): code - stock - customers',alt_txt,None,46,True)]
     from openpyxl.styles import Side as _Sd
     AL_INK='1F2D3D'; al_hb=Border(bottom=_Sd(style='medium',color='C9D2DC')); al_rb=Border(bottom=_Sd(style='thin',color='E3E8EE'))
@@ -742,7 +744,7 @@ def build_new_mrp(DS, BW, mis_path, out_path, prev_path=None, TD=None, old_mrp=N
         if rm:
             c0,ndx=rm['C0'],rm['ND']; a_,z_=L(c0),L(c0+ndx-1)
             al[f'{H_}{rr}']=f"=SUM('MRP Daily'!${a_}${rm['rt']}:${z_}${rm['rt']})"
-            al[f"{cl_('Open PO qty (WSA RM Planning)')}{rr}"]=(f"=SUM('MRP Daily'!${a_}${rm['ro']}:${z_}${rm['ro']})" if rm.get('ro') else 0)
+            al[f"{cl_('Open PO qty (PPC PR_PO)')}{rr}"]=(f"=SUM('MRP Daily'!${a_}${rm['ro']}:${z_}${rm['ro']})" if rm.get('ro') else 0)
             bal=f"'MRP Daily'!${a_}${rm['rs']}:${z_}${rm['rs']}"; f0=f'MATCH(TRUE,INDEX({bal}<0,0),0)'
             g0=f'MATCH(TRUE,INDEX(INDEX({bal},{f0}):INDEX({bal},{ndx})>=0,0),0)'                       # (INDEX:INDEX ranges, not volatile OFFSET)
             more=f'IF({f0}+{g0}-1>{ndx},"",IF(COUNTIF(INDEX({bal},MIN({ndx},{f0}+{g0}-1)):INDEX({bal},{ndx}),"<0")>0,"; more later",""))'
@@ -818,6 +820,7 @@ def build_new_mrp(DS, BW, mis_path, out_path, prev_path=None, TD=None, old_mrp=N
     except Exception as ex_:
         print(f'WARNING: MIS layout check skipped ({type(ex_).__name__}: {ex_})'); ml_iss,ml_rows=[],[]
     make_segment_xlsx(DS,sec('sg'))
+    if not SCEN_L14[0]: build_etd_late(DS)                         # ETD alert = PPC PR_PO open PO lines (after the vendor pools: dead supplier known); before the Check rows
     try:
         iss=build_checks(DS_mis,BW,mis_path,None,LIMIT_DAYS=30)+cspm_checks(bom,cnt_rows,modplan,mis_names,d0)+bom_rate_checks(mis_path,bom,DS_mis,TD)+map_issues+pp_issues+unit_issues+mis_usage_check(mis_path,DS_mis)+ml_iss+list(ADVICE_ISSUES)+ubom_checks(SETTINGS_SRC[0],mis_path)+unit_bom_checks()
         iss+=[dict(area='In transit',check='PPC Final RM Code does not match the shipment - traced code used',sev='High' if (f['qty'] or 0)>0 else 'Low',
@@ -840,7 +843,7 @@ def build_new_mrp(DS, BW, mis_path, out_path, prev_path=None, TD=None, old_mrp=N
         lines=[('How this MRP works (current logic - details per header on the Definitions sheet)',True),('',False),
             ('Inputs (put them in the folder each day, then run the script)',True),
             ('- MIS RM Dashboard: SAP stock (MB52), JW stock at OEM, in transit (Final Pending Qty, Final AtA, PPC GRN), Standard BOM.',False),
-            ('- WSA planning file: Open PO lines without vessel, supplier / PO / ETD history (lead times, unless you typed one on Settings TRANSIT LEAD TIME).',False),
+            ('- PPC PR_PO (SAP): open PO lines not shipped yet (Open PO row, ETD alert). WSA planning file (frozen): supplier / PO / ETD history (lead times, unless you typed one on Settings TRANSIT LEAD TIME).',False),
             ('- PPC file sheet MB52 (else your MB52.xlsx): the stock quantities (Unrestricted + Quality Inspection); MIS MB52 only adds plant name, final material code, dashboard key, company and categories.',False),
             ('- Your MRP.xlsx (read only): Settings, Material Group, Batch Master. Module plan, BOM and Stock Count come from the PPC workbook (sheets WSA_Arizona_OEM Prod Plan, BOM, Count) when it is in the folder; MRP.xlsx Production Plan / BOM only without a PPC file.',False),
             ('- RM Issues (sheet 05 of 1_MRP): one issue per raw material at risk (required date, qty, supplier / PO / ETA, delay, MW impact); your Owner / Status / Date Closed / Action are kept run to run.',False),

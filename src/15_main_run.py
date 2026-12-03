@@ -48,7 +48,7 @@ def make_status_l14(mis, bw, prev):
         with contextlib.redirect_stdout(buf_):
             ADDED_MATS.clear()                                       # the first resolve_substitutes of the main run saw none (it fills them later in build_daily_stock)
             prepare_mis(mis,USER_MRP,prev); SUBS_ISSUES[:]=resolve_substitutes(mis) if SUBS else []
-            ds_=build_daily_stock(mis); attach_wsa(ds_,bw)
+            ds_=build_daily_stock(mis); attach_wsa(ds_)
             build_new_mrp(ds_,bw,mis,out_,prev_path=prev,TD=LEAD_TIME_RM,old_mrp=USER_MRP)
         f_=os.path.join(tmp_,outfile_name('dms','xlsx'))
         if not os.path.exists(f_): raise RuntimeError('the scenario run wrote no 4_Status file: '+' | '.join(l_ for l_ in buf_.getvalue().splitlines() if 'NOTE' in l_ or 'ERROR' in l_)[-400:])
@@ -159,45 +159,6 @@ if __name__=='__main__':
         dd_=(md_-pd.Timestamp(x['date']).normalize()).days if md_ is not None else None
         e['mis_date'],e['misdiff']=(md_,dd_) if (dd_ is not None and abs(dd_)>=3) else (None,None)
         e['chase']=0 if e['cancelled'] else int(e['stage']=='Past due' or bool(e['missing']) or e['etdpassed'] or e['datecheck']=='Short lead' or e['misdiff'] is not None)
-    # ETD alert (user, Nov 2026: "My WSA have ETD that not in transit yet. I want alert how late those etd" + "ETD in the future also needed
-    # alert"): every open WSA delivery row (not cancelled) with an ETD whose BL# is not on PPC In_Transit = not shipped yet as far as PPC In_Transit knows
-    ETD_LATE.clear(); gby={g_['label']:g_ for g_ in G}; base_=pd.Timestamp(STOCK_DATE).normalize()
-    arch_=[]                                                                     # open deliveries of rows the redesign moved to the Archive sheet
-    try:                                                                         # (State 'Not delivered' - the sheet still counts them in X2; checker finding)
-        if ARCHIVE_SHEET in wb_ro(SRC).sheetnames:
-            bys_={g_['sheet']:g_ for g_ in G}; AR_=list(wb_ro(SRC)[ARCHIVE_SHEET].iter_rows(values_only=True))
-            hh_=[' '.join(str(v_ or '').split()).lower() for v_ in (AR_[0] if AR_ else [])]
-            col_=lambda n_: hh_.index(n_) if n_ in hh_ else None
-            iS,iD,iQ,iPO,iSh,iR,iE,iB,iSt=(col_(n_) for n_ in ('planning sheet','required plant date','scheduled delivery','po','shipper','remarks','etd','bl#','state'))
-            for r_ in AR_[1:]:
-                if not r_ or None in (iS,iD,iQ,iE,iSt) or str(r_[iSt] or '').strip()!='Not delivered': continue
-                g_=bys_.get(str(r_[iS] or '').strip())
-                if not g_ or not isinstance(r_[iQ],(int,float)) or r_[iQ]<=0 or not hasattr(r_[iD],'year'): continue
-                rm_=str((r_[iR] if iR is not None else '') or '').strip()
-                arch_.append(dict(g=g_['label'],sheet=g_['sheet'],cancelled='canc' in rm_.lower(),arch=True,
-                                  x=dict(date=r_[iD],qty=r_[iQ],po=(r_[iPO] if iPO is not None else None),shipper=(r_[iSh] if iSh is not None else None),
-                                         remarks=rm_,etd=r_[iE],bl=(r_[iB] if iB is not None else None))))
-    except Exception as ex_: print(f'NOTE: Archive sheet not read for the ETD alert ({type(ex_).__name__}: {ex_})')
-    def _bl_txt(v_):                                                             # a date in the BL# column (planner formula =A95-42) is no BL# (checker finding)
-        if v_ is None or hasattr(v_,'year') or isinstance(v_,(int,float)): return ''
-        t_=' '.join(str(v_).split())
-        return '' if re.fullmatch(r'\d{4}-\d{2}-\d{2}( \d{2}:\d{2}:\d{2})?',t_) else t_
-    for e in deliveries+arch_:
-        x=e['x']
-        if e['cancelled'] or not hasattr(x['etd'],'year'): continue
-        if _mis_date_of(x['bl'],MISBL) is not None: continue                     # shipped: its BL# is on PPC In_Transit
-        g_=gby.get(e['g']) or {}; etd_=pd.Timestamp(x['etd']).normalize(); pd_=pd.Timestamp(x['date']).normalize()
-        tr_=max(0,(pd_-etd_).days); passed=etd_<base_; blt_=_bl_txt(x['bl']); hasbl=bool(blt_)
-        eta_=(base_+pd.Timedelta(days=tr_)) if passed else pd_                   # ETD passed: earliest arrival if it ships today; else the WSA plant date
-        ETD_LATE.append(dict(sheet=e['sheet'],label=e['g'],codes=list(g_.get('codes') or []),uom=g_.get('uom'),po=(int(x['po']) if isinstance(x['po'],float) and x['po']==int(x['po']) else x['po']),
-                             shipper=x['shipper'],qty=x['qty'],etd=etd_,late=(base_-etd_).days,passed=passed,plant=pd_,transit=tr_,eta_now=eta_,
-                             delay=(eta_-pd_).days,bl=blt_,remarks=(('[Archive] ' if e.get('arch') else '')+str(x['remarks'] or '')).strip() or None,
-                             status=(('BL# not on PPC In_Transit (received? BL# typo? check)' if hasbl else 'Not shipped (no BL#)') if passed else
-                                     ('BL# on WSA, not on PPC In_Transit yet' if hasbl else 'Not shipped yet (no BL#)')),base=base_))
-    if ETD_LATE:
-        np_=sum(1 for r_ in ETD_LATE if r_['passed']); nf_=len(ETD_LATE)-np_; old_=max((r_['late'] for r_ in ETD_LATE if r_['passed']),default=None)
-        print(f"ETD alert (WSA deliveries not on PPC In_Transit): {len(ETD_LATE)} row(s) - ETD passed {np_}"+(f" (oldest {old_} days ago)" if old_ is not None else '')
-              +f", ETD to come {nf_} ({sum(1 for r_ in ETD_LATE if not r_['passed'] and -r_['late']<=ETD_SOON)} within {ETD_SOON} days) - sheet '{ETD_SHEET}' in Inbound and 1_MRP",flush=True)
     rows=[]
     for k,e in enumerate(deliveries):
         for n in e['mats']: rows.append((n,e['g'],e,1.0/len(e['mats']),n==e['mats'][0]))
@@ -497,18 +458,11 @@ if __name__=='__main__':
     wk.add_chart(ch1,f'A{t3+4}')
     # ---------- By Week numbers as plain values (for the MRP workbook) ----------
     def compute_byweek():
-        data={'all':{},'transit':{},'open':{}}; tot={k:[0]*NW for k in data}; meta={}; open_daily={}; open_sup={}
+        data={'all':{},'transit':{},'open':{}}; tot={k:[0]*NW for k in data}; meta={}
         for n,g,e,sh,first in rows:
             meta.setdefault(n,dict(uom=uom_name.get(n,ginfo[g]['uom']),asof=e['asof'],g=g))
             for k in data: data[k].setdefault(n,[0.0]*NW)
             if e.get('placeholder') or e['stage'] not in ('In transit','Open PO'): continue
-            if e['stage']=='Open PO':        # by plant date, for the Daily Stock sheet
-                d_=pd.Timestamp(e['x']['date']).normalize(); open_daily.setdefault(n,{}); open_daily[n][d_]=open_daily[n].get(d_,0.0)+e['x']['qty']*sh
-                sp_=' '.join(str(e['x'].get('shipper') or '').split()) or '(no supplier)'
-                po_=str(e['x'].get('po') or '').strip()
-                if po_.endswith('.0'): po_=po_[:-2]
-                sp_=f'{po_}|{sp_}'                  # PO is used to find the supplier name (shipper may be a vendor code)
-                od_=open_sup.setdefault(n,{}).setdefault(sp_,{}); od_[d_]=od_.get(d_,0.0)+e['x']['qty']*sh
             x=e['x']; dd=pd.Timestamp(x['date']); mon=(dd-pd.Timedelta(days=dd.weekday())).to_pydatetime(); k=(mon-w0).days//7
             if not (0<=k<NW): continue
             q=x['qty']*sh; key='transit' if e['stage']=='In transit' else 'open'
@@ -531,7 +485,7 @@ if __name__=='__main__':
         sheets={lab:dict(asof=g_['asof'],bal=g_['bal_by_date'].get(g_['asof']),dem=g_.get('dem_by_date',{}),uom=g_['uom'],
                          plantdays=(g_.get('asof_info') or {}).get('plantdays'),plantport=(g_.get('asof_info') or {}).get('plantport'),pdays=g_.get('pdays_by_date') or {},
                          members=sorted(grp_mats.get(lab) or []) or [lab],sheet=g_['sheet']) for lab,g_ in ginfo.items()}
-        return dict(data=data,tot=tot,meta=meta,open_daily=open_daily,open_sup=open_sup,deliv=deliv,sheets=sheets,weeks=[w0+dt.timedelta(days=7*k) for k in range(NW)],hdr1=BALHDR,hdr2=BALHDR2)
+        return dict(data=data,tot=tot,meta=meta,deliv=deliv,sheets=sheets,weeks=[w0+dt.timedelta(days=7*k) for k in range(NW)],hdr1=BALHDR,hdr2=BALHDR2)
     BW=compute_byweek()
     # ================= Changes =================
     ch['A1']='Changes since the previous Inbound file'; ch['A1'].font=ttl
@@ -608,7 +562,7 @@ if __name__=='__main__':
             outn=MRP_DAILY_OUT; prev=PREV_MRP                         # Settings were already read at the start of the run
             prepare_mis(MIS,USER_MRP,prev)                             # MIS without Total Plan Req / Daily Dashboard: rebuilt from your plan + Standard BOM
             SUBS_ISSUES[:]=resolve_substitutes(MIS) if SUBS else []
-            MIS_PATH_[0]=MIS; DSn=build_daily_stock(MIS); attach_wsa(DSn,BW)
+            MIS_PATH_[0]=MIS; DSn=build_daily_stock(MIS); attach_wsa(DSn)
             rn=build_new_mrp(DSn,BW,MIS,outn,prev_path=prev,TD=LEAD_TIME_RM,old_mrp=USER_MRP)
             if CAP[0]:                                         # the WSA calculation for the BOM materials without a WSA sheet -> Inbound
                 try:
@@ -634,14 +588,6 @@ if __name__=='__main__':
                 dir_=os.path.dirname(os.path.abspath(outn)); dms_=os.path.join(dir_,outfile_name('dms','xlsx'))
                 write_daily_email(ALERT_ROWS,ALERT_D0[0],dir_,dms=dms_ if os.path.exists(dms_) else None)
             except Exception as ex_: import traceback; traceback.print_exc(); print(f'NOTE: daily email not written ({type(ex_).__name__}: {ex_})')
-            _wsh=[]                                                  # the WSA daily web page (user, 21-Nov-2026 'Do all': the two web pages line up)
-            try:                                                     # - only when this run reads a 2_WSA file (step 2)
-                _wsh=wsa_alert_match(wsa_open_deliveries(SRC,ALERT_D0[0]),_heat_expand(ALERT_ROWS,ALERT_D0[0])) if ALERT_D0[0] is not None else []
-            except Exception as ex_: _wsh=[]; print(f'NOTE: WSA web page not built ({type(ex_).__name__}: {ex_})')
-            WSA_DLV.clear()
-            for _s in _wsh:                                          # open WSA deliveries for the detail panel of the other two web pages (user 22-Nov-2026)
-                _a=_s.get('_a')
-                if _a: WSA_DLV.setdefault(str(_a.get('where') or _a.get('code') or '').strip(),(_s.get('dlv') or [],_s.get('nd') or 0))
             try: write_material_daily_update(ALERT_ROWS,ALERT_D0[0],os.path.dirname(os.path.abspath(outn)))     # 5_Web (+ 'Review' tab = old 8_Review, user 29-Nov-2026)
             except Exception as ex_: print(f'NOTE: Material Daily Update not written ({type(ex_).__name__}: {ex_})')
             try: print(f'4b_Status_L1-4 saved (USA Lines 1-4 only, no JW stock at the OEM): {make_status_l14(MIS,BW,prev)} ALERT rows',flush=True)                      # 4b_Status_L1-4: the same run for USA Lines 1-4 without JW stock at the OEM (user 2-Dec-2026)
