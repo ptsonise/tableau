@@ -221,7 +221,6 @@ PPC_IT_NOTE=[False]
 LT_RCV=[]          # MIS In Transit lines with RECEIPT evidence this run (PPC GRN > 0 or SAP GR posted) -> lead time log (`lt_log_update`, src/12)
 LT_TRACE={}        # (invoice, PO, description) -> traced material code (`normalize_in_transit`), so the log uses the same code as in transit
 PPC_NODATE=[]      # read_ppc_in_transit: pending lines with no arrival date (not counted)
-IT_COPIED={}       # map_in_transit: invoice -> text, lines with a copied description told apart by unit price (console NOTE once)
 def _ppc_it_date(ata2, ata, eta, has_ata2, has_ata):
     """Plant arrival date of a PPC In_Transit line - ONE rule for WSA column T and 1_MRP: Final ATA2 (PPC's date) only when Final AtA
        holds a date too (PPC fills ATA2 with the file date when AtA is blank - user, 21-Nov-2026, answer 1c), else Revised ETA Port + 5;

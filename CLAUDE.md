@@ -71,7 +71,7 @@ back through `old_names_copy`. New sheet = add it to the table.
 - **In transit = MIS 'In Transit' ONLY** (user 30-Nov-2026, was PPC In_Transit; PPC In_Transit not read; `it_src`; labels still say 'PPC In Transit'). A line counts only with ETD + ETA + BL# + Final AtA; qty = Final Pending Qty;
   date = Final ATA2 only when Final AtA has a date. In Transit dates are the latest.
 - **Material of a shipment**: supplier + description first (PPC Final RM Code overridden + CHECK if it doesn't fit);
-  same description with different unit prices -> unit price + Final RM Code decide.
+  same PO + same description on 2+ codes (EPE 420 / 480) = UNCLEAR: a unit price does NOT identify a material (user 3-Dec-2026); MIS Final RM Code kept + WARNING; the planner answers in **Settings SHIPMENT CODE** (Invoice / PO / Unit price, blank = any | Use code; first match beats MIS + description; `ship_code_of`).
 - **Substitutes = separate materials everywhere** (own stock / plan / transit); substitute cover shown as presentation only (`sub_cover`).
   Still folded: busbar 016/032/005/033, tape roll lengths (CODE_SWAP, BOM code = the material), CS/PM '_Alt' lines.
 - **Settings ALLOWED VENDORS in every projection** (`vendor_pools`); customer goes with supplier at the SOURCE of every list;
