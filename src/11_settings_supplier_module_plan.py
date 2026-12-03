@@ -18,7 +18,7 @@ ADV_ROWS=[('ABC: A = top % of value','ABC_A_PCT','80'),('ABC: B = up to % of val
           ('Lead-time variation for safety stock when the WSA history has under 2 deliveries or a std under 1 day (% of lead time)','SS_LT_SD_PCT','25')]
 SETTING_ROWS=BASIC_ROWS+ADV_ROWS
 SUBS_X=[]          # substitutes of this run, one per substitute code ('A or B' split), resolved to material codes
-SHIP_CODE=[]       # Settings SHIPMENT CODE rows: dict(inv, po, price, code) - blank = any (user 3-Dec-2026)
+DESC_CODE=[]       # Settings DESCRIPTION CODE rows: dict(sup, text, code) - Supplier blank = any (user 3-Dec-2026)
 SUBS=[]            # substitutes from the Settings sheet: dict(mrp, sub, factor, lines(set or None), fr, to, order) - text as typed
 def _date(x):
     try: return pd.Timestamp(x).normalize() if x not in (None,'') else None
@@ -37,11 +37,11 @@ def read_settings(paths):
         if not sn_: continue
         rows=[list(r)+[None]*8 for r in w[sn_].iter_rows(values_only=True)]
         key={a.lower():b for a,b,_ in SETTING_ROWS}
-        unl=set(); words=[]; rank={}; rmat={}; lhdr=None; cs_=[]; subs=[]; sec=None; vhdr=None; lo={}; ltg={}; bsp={}; ct_=[]; lto={}; ssl={}; bsw=[]; shp=[]
+        unl=set(); words=[]; rank={}; rmat={}; lhdr=None; cs_=[]; subs=[]; sec=None; vhdr=None; lo={}; ltg={}; bsp={}; ct_=[]; lto={}; ssl={}; bsw=[]; dc_=[]
         for r in rows:
             a=str(r[0] or '').strip(); al=a.lower()
             if al.startswith('line ranking'): lhdr=None
-            for t,sc in (('shipment code','sh'),('mis link','k'),('unlimited materials','u'),('allowed vendors','c'),('customer supplier','c'),('substitutes','s'),('pack conversions','p'),
+            for t,sc in (('description code','dc'),('mis link','k'),('unlimited materials','u'),('allowed vendors','c'),('customer supplier','c'),('substitutes','s'),('pack conversions','p'),
                          ('line ranking','l'),('bom swap','w'),('vendor priority','v'),('batch supplier codes','b'),('customer daily target','t'),('transit lead time','lt'),('safety stock','ss'),('holidays','h'),('advanced','x'),('basic','x')):
                 if al.startswith(t): sec=sc; vhdr=None; break
             else:
@@ -64,12 +64,10 @@ def read_settings(paths):
                     v_=r[5] if len(r)>5 else None
                     if a and not al.startswith('code') and isinstance(v_,(int,float)) and not isinstance(v_,bool) and v_>0: lto[a.upper()]=int(round(float(v_)))
                     continue
-                if sec=='sh':                 # SHIPMENT CODE: invoice (blank = any) | PO (blank = any) | unit price (blank = any) | code to use | note
-                    if a.lower().startswith(('invoice','po ')) or not (r[3] not in (None,'')): continue
-                    try: pr_=float(r[2]) if r[2] not in (None,'') else None
-                    except (TypeError,ValueError): pr_=None
-                    cd_=str(r[3]).strip().upper()
-                    if (a or r[1] not in (None,'') or pr_ is not None) and re.match(r'^[A-Z]{2}[A-Z0-9]{6,}$',cd_): shp.append(dict(inv=a,po=str(r[1] or '').strip(),price=pr_,code=cd_))
+                if sec=='dc':                 # DESCRIPTION CODE: supplier (blank = any) | description (text or its distinctive part) | code to use | what the script did
+                    cd_=str(r[2] or '').strip().upper()
+                    if a.lower().startswith('supplier') or not re.match(r'^[A-Z]{2}[A-Z0-9]{6,}$',cd_) or r[1] in (None,''): continue
+                    dc_.append(dict(sup=a,text=_dnorm(r[1]),code=cd_))
                     continue
                 if sec=='w':                  # BOM SWAP: customer | line (blank = all) | PPC BOM code | MIS BOM code | Use (MIS / PPC / a code)
                     if a and not al.startswith('customer') and r[2] not in (None,''):
@@ -124,7 +122,7 @@ def read_settings(paths):
                                 subs.append(dict(mrp=a,sub=str(r[2] or a),factor=1.0,lines={_line_key(vhdr[j])},fr=None,to=None,order=r[j]))
         if unl or words: g['UNLIMITED_CODES']=unl; g['UNLIMITED_WORDS']=tuple(words)     # empty Settings section = keep the script list (523 / 338, user rule)
         g['LINE_RANK']=rank; g['LINE_RANK_MAT']=rmat
-        LINE_TARGET.clear(); LINE_TARGET.update(ltg); BATCH_SUP.clear(); BATCH_SUP.update(bsp); LT_OVERRIDE.clear(); LT_OVERRIDE.update(lto); SS_SL.update(ssl); BOM_SWAP[:]=bsw; SHIP_CODE[:]=shp
+        LINE_TARGET.clear(); LINE_TARGET.update(ltg); BATCH_SUP.clear(); BATCH_SUP.update(bsp); LT_OVERRIDE.clear(); LT_OVERRIDE.update(lto); SS_SL.update(ssl); BOM_SWAP[:]=bsw; DESC_CODE[:]=dc_
         # no CUSTOMER DAILY TARGET section: each customer takes its LINE's daily target from Settings (e.g. USA Line 1 = 4,000)
         CUST_TARGET[:]=ct_ or [(c_,l_,((ltg.get(_line_key(l_)) or (None,None))[1] or t_),o_) for c_,l_,t_,o_ in CUST_TARGET_DEFAULT]
         g['SET_CUSTSUP']=[x for x in cs_ if x.get('Customer')]; g['SUBS']=subs; LINK_OVERRIDE.clear(); LINK_OVERRIDE.update(lo); src=pth; break
@@ -258,12 +256,11 @@ def make_settings_sheet(path, src=None):
     bs_rows=[[x['cust'],', '.join(sorted(LINE_DISP.get(l_,l_) for l_ in x['lines'])) if x['lines'] else None,x['frm'],x['mis'] or None,x['use'] or None,x.get('note')] for x in BOM_SWAP]
     bs_rows+=[[e_['cust'],e_['line'] or None,e_['frm'],e_['mis'],None,'DIFFERENCE: '+e_['text']] for e_ in BOM_QUESTIONS]
     r=table(r,['Customer','Line (blank = all)','PPC BOM code','MIS BOM code','Use (MIS / PPC / code)','Note'],bs_rows,[4],2)+1
-    r=title(r,'SHIPMENT CODE (which material is a MIS In Transit shipment)','Use it when MIS Final RM Code is wrong or the description cannot tell two codes apart (EPE 420 / EPE 480: same text, only the unit price differs). '
-            'Fill any of Invoice / PO / Unit price (a blank = any) and the material code to use; the first matching row counts and beats MIS and the description. '
-            'Rows with an empty Use code = the PO + unit price groups of this run that sit on 2+ codes (MIS Final RM Code shown): type the code if MIS is wrong.')
-    sh_rows=[[x['inv'] or None,x['po'] or None,x['price'],x['code'],'your row'] for x in SHIP_CODE]
-    sh_rows+=[[None,q_['po'],q_['price'],None,f"MIS Final RM Code = {q_['code']} · {q_['qty']:,.0f} · {q_['desc']}"] for q_ in IT_PRICE_Q]
-    r=table(r,['Invoice (blank = any)','PO (blank = any)','Unit price (blank = any)','Use code','Note'],sh_rows,[0,1,2,3],3)+1
+    r=title(r,'DESCRIPTION CODE (which material is a MIS In Transit description)','Use it when the script cannot find the right code from the Description (EPE 420 / 480: same text; no BOM material). Type the code in Use code: every shipment whose description '
+            'contains the Description text (and, if filled, the Supplier) gets that code - it beats MIS Final RM Code and the scoring. Rows with an empty Use code = what the script could not decide this run.')
+    dc_rows=[[x['sup'] or None,x['text'],x['code'],'your row'] for x in DESC_CODE]
+    dc_rows+=[[q_['sup'],q_['desc'],None,f"{q_['qty']:,.0f} · {q_['why']}"] for q_ in IT_DESC_Q]
+    r=table(r,['Supplier (blank = any)','Description (text, or its distinctive part)','Use code','Note'],dc_rows,[0,1,2],3)+1
     r=title(r,'MIS LINK (Production Plan customer -> MIS plan / BOM)','How each customer of your Production Plan is linked to the MIS plan (for raw-material usage). '
             'Found by the script: same day + same production line in both plans (no names needed). Only if it is wrong: type the MIS BOM Name (and MIS customer) in the yellow cells')
     lk_rows=[[cu,L_.get('mis'),L_.get('bom'),(f"{L_['how']}"+(f" ({L_['conf']:.0%})" if L_.get('conf') is not None else '')),

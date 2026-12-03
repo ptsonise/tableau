@@ -55,19 +55,17 @@ def _bl_set(v):
     if v in (None,''): return set()
     if isinstance(v,float) and v.is_integer(): v=int(v)
     return {t for t in re.split(r'[^A-Z0-9]+',str(v).upper().replace('﻿','')) if len(t)>=6 and sum(ch.isdigit() for ch in t)>=4}
-IT_PRICE_Q=[]      # (PO, unit price, code) groups of one PO + description on 2+ codes (the description cannot tell them apart) - written to Settings SHIPMENT CODE as rows to answer
-IT_SHIP_BAD=set()  # Settings SHIPMENT CODE codes that are not a BOM material of this run (row not used, WARNING)
-def _po_key(v):
-    """PO number as text without '.0' (the MIS cell is a number or text)."""
-    return re.sub(r'\.0+$','',str(v if v is not None else '').strip())
-def ship_code_of(x):
-    """Settings SHIPMENT CODE (user 3-Dec-2026 'settings table so that I can update for those case', EPE 420 vs 480: same description, only the unit price differs): the code of a
-       MIS In Transit line = the first row whose filled cells all match (Invoice via `_inv_key`, PO, Unit price within 0.005; a blank cell = any). Row order = priority; None = no row."""
-    for s_ in SHIP_CODE:
-        if s_['inv'] and not (set(_inv_ids(x.get('invoice')))&set(_inv_ids(s_['inv']))): continue
-        if s_['po'] and _po_key(x.get('po'))!=_po_key(s_['po']): continue
-        if s_['price'] is not None and not (x.get('price') and abs(float(x['price'])-s_['price'])<=0.005): continue
-        return s_['code']
+IT_DESC_Q=[]       # descriptions of this run the script cannot map to ONE code (no BOM material / the same text on 2+ codes) - listed on Settings DESCRIPTION CODE
+IT_DESC_BAD=set()  # Settings DESCRIPTION CODE codes that are not a BOM material of this run (row not used, WARNING)
+def _dnorm(t):
+    """Description / supplier text for matching: upper case, single spaces."""
+    return ' '.join(str(t or '').upper().split())
+def desc_code_of(x):
+    """Settings DESCRIPTION CODE (user 3-Dec-2026 'deep dive into Description ... settings table for those'): the code of a MIS In Transit line = the first row whose Description
+       text is IN the line's description (a row text = the whole description or its distinctive part) and whose Supplier (blank = any) fits; None = no row."""
+    d_=_dnorm(x.get('description')); st_=_sup_tokens(x.get('supplier'))
+    for s_ in DESC_CODE:
+        if s_['text'] and s_['text'] in d_ and (not s_['sup'] or (_sup_tokens(s_['sup'])&st_)): return s_['code']
     return None
 def map_in_transit(lines, cat):
     """Each line -> the best material of the catalog.
@@ -76,10 +74,8 @@ def map_in_transit(lines, cat):
           the supplier (your BOM supplier, or the codes this supplier ships on the same sheet), RM Code (shipped) > Final RM Code
           (PO) > Match / PO-wise codes. The Final RM Code is replaced only when another code is clearly better (2+ points); a line
           with no code at all needs a strong, specific description match, else it stays unmapped.
-       0) Settings SHIPMENT CODE (invoice / PO / unit price -> code) = the planner's word, first. Same PO + same description on 2+ codes (EPE 420 / 480): nothing in
-          the description tells them apart and a unit price is NOT a material (user 3-Dec-2026, replaces 'unit price + Final RM Code decide'): lines of one invoice with
-          that description and different Final RM Codes (Kibing 21-Nov) keep the MIS Final RM Code (same numbers as before), the line says UNCLEAR; every PO with this
-          pattern = one WARNING + rows on Settings SHIPMENT CODE to answer."""
+       0) Settings DESCRIPTION CODE (description text -> code) = the planner's word, first. Same invoice + same description on 2+ Final RM Codes (Kibing 21-Nov): the MIS
+          Final RM Code is kept (a unit price does NOT identify a material, user 3-Dec-2026) and the line says UNCLEAR."""
     CODE_=re.compile(r'^(RM|PM|CS)[A-Z0-9\-]{6,}$')
     grp_={}                                                        # same invoice + same description on 2+ lines whose Final RM Codes differ (as before 3-Dec-2026): the description cannot tell them apart
     for x in lines:
@@ -90,15 +86,7 @@ def map_in_transit(lines, cat):
         fcs={x['final_code'] for x in xs}
         if len(fcs)>=2 and all(c in cat for c in fcs) and all(len({y['final_code'] for y in xs if y.get('price')==x.get('price')})==1 for x in xs):
             for x in xs: same_desc[id(x)]=inv_
-    IT_SHIP_BAD.clear(); IT_PRICE_Q.clear()                                             # same PO, same description, 2+ unit prices on 2+ codes: the planner decides (Settings SHIPMENT CODE)
-    pp_={}
-    for x in lines:
-        if x.get('po') not in (None,'') and x.get('price') and x['description']:
-            pp_.setdefault((_po_key(x['po']),x['description'].upper()),{}).setdefault(round(x['price'],4),[]).append(x)
-    for (po_,_d),pr_ in sorted(pp_.items()):
-        if len(pr_)>=2 and len({x['final_code'] for xs in pr_.values() for x in xs})>=2:
-            for pr1,xs in sorted(pr_.items()):
-                IT_PRICE_Q.append(dict(po=po_,price=pr1,code=xs[0]['final_code'],qty=sum(x['qty'] for x in xs),desc=xs[0]['description'][:40]))
+    IT_DESC_BAD.clear()
     sheet_sup={}
     for x in lines:
         for c in (x['rm_code'],x['final_code']):
@@ -134,14 +122,14 @@ def map_in_transit(lines, cat):
             return any(ka[f] and kb[f] and (ka[f]-kb[f]) and (kb[f]-ka[f]) for f in ('dim','th','hs','wd','gsm','len'))
         x['score']=None; x['final_score']=sc.get(x['final_code']); x['bom_desc']=''; x['bom_sup']=''; x['src']=''
         fc=x['final_code']
-        ov_=ship_code_of(x)                                            # Settings SHIPMENT CODE (invoice / PO / unit price -> code): the planner's word beats MIS and the description
+        ov_=desc_code_of(x)                                            # Settings DESCRIPTION CODE (description text -> code): the planner's word beats MIS and the scoring
         if ov_ and ov_ in cat:
-            best=ov_; sc.setdefault(best,0.0); how=f"Settings SHIPMENT CODE: {ov_} (Final RM Code {fc or '-'})"
-        elif ov_: IT_SHIP_BAD.add(ov_); ov_=None
+            best=ov_; sc.setdefault(best,0.0); how=f"Settings DESCRIPTION CODE: {ov_} (Final RM Code {fc or '-'})"
+        elif ov_: IT_DESC_BAD.add(ov_); ov_=None
         if ov_: pass
         elif id(x) in same_desc:                               # same PO + same description on 2+ codes: the description (and the unit price) cannot say which one is right
             best=fc; sc.setdefault(best,0.0)
-            how=f"UNCLEAR: invoice {same_desc[id(x)]} has this description on 2+ codes - MIS Final RM Code {fc} kept (a unit price does not identify a material). Wrong? Settings SHIPMENT CODE"
+            how=f"UNCLEAR: invoice {same_desc[id(x)]} has this description on 2+ codes - MIS Final RM Code {fc} kept (a unit price does not identify a material). Wrong? Settings DESCRIPTION CODE"
         else:                                                          # 1) description + supplier + codes
             if not sc: x['code']=None; x['how']='not a BOM material (no code, no matching supplier / description)'; continue
             order=sorted(sc,key=lambda c:-sc[c]); best=order[0]
@@ -159,8 +147,17 @@ def map_in_transit(lines, cat):
             else: how=f"mapped by description + supplier (Final RM Code {fc or '-'}, RM Code {x['rm_code'] or '-'})"
         x['code']=best; x['how']=how; x['score']=sc[best]
         x['bom_desc']=cat[best]['desc']; x['bom_sup']=' / '.join(sorted(cat[best]['sup'])); x['src']=cat[best]['src']
-    if IT_PRICE_Q: print(f"WARNING: {len({q_['po'] for q_ in IT_PRICE_Q})} PO(s) have the same description on 2+ material codes (the description cannot tell them apart): "+', '.join(sorted({q_['po'] for q_ in IT_PRICE_Q}))+' - MIS Final RM Code kept; answer on Settings SHIPMENT CODE',flush=True)
-    if IT_SHIP_BAD: print('WARNING: Settings SHIPMENT CODE: '+', '.join(sorted(IT_SHIP_BAD))+' is not a BOM material of this run - row not used',flush=True)
+    IT_DESC_Q.clear(); byd_={}
+    for x in lines:
+        if x['description']: byd_.setdefault(x['description'],[]).append(x)
+    for d_,xs in sorted(byd_.items()):
+        if desc_code_of(xs[0]): continue
+        cs_=sorted({x['code'] for x in xs if x.get('code')}); q_=sum(x['qty'] for x in xs); sp_=' / '.join(sorted({x['supplier'] for x in xs}))
+        if not cs_: IT_DESC_Q.append(dict(sup=sp_,desc=d_,qty=q_,why='no BOM material found - not counted'))
+        elif len(cs_)>=2: IT_DESC_Q.append(dict(sup=sp_,desc=d_,qty=q_,why=f"the same text is on {len(cs_)} codes ({', '.join(cs_)}): the description cannot tell them apart - MIS Final RM Code used"))
+    n2_=sum(1 for q_ in IT_DESC_Q if q_['why'].startswith('the same text'))
+    if n2_: print(f"WARNING: {n2_} In Transit description(s) sit on 2+ material codes (the description cannot tell them apart) - MIS Final RM Code used; answer on Settings DESCRIPTION CODE",flush=True)
+    if IT_DESC_BAD: print('WARNING: Settings DESCRIPTION CODE: '+', '.join(sorted(IT_DESC_BAD))+' is not a BOM material of this run - row not used',flush=True)
     return lines
 
 IT_HDR_KEYS=('final pending qty.','final pending qty','final rm code','rm code','final qty.','final ata2','final ata','revised eta port','supplier name','ppc grn')
