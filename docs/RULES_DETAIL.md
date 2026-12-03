@@ -673,6 +673,11 @@ Effect 3-Dec-2026 inputs: in transit 333 -21,780, 356 -21,780 (81118798: 9,180 o
 Same day: supplier sub-row projection (src/12, `pv_` branch) subtracts its share of the customers WITHOUT a vendor rule (`free_` x share) = the plan of its Usage/Day
 (RTV Huitian: 'no stock-zero day' -> 12-Mar; Banita has no RTV rule). PPC BOM '-DCR' WARNING moved to `bom_unplanned_warn` (src/06, after the MIS BOM is read): only when a plan
 customer would take that part from YOUR BOM (no MIS BOM / MIS BOM without its code or group) - the 10 PGR codes were covered by MIS (no warning now).
+Checker round 1 (3-Dec-2026): 4_Status 'ETA - PO' showed the received glass again as open PO 'No date' (+21,780 on 356 / 333): the PPC PO sheet was pulled before the 02-Dec GRs and
+`read_pr_po` takes MIS in transit off the open PO. Fix: `GR_OFF_PO` (src/02, filled by `ppc_it_rows` = what `gr_in_stock` took off, per PO + code + supplier) is added to the in transit of
+`read_pr_po` (`to_bom`, alias) - 356 back to 57,000; 333 484,661 -> 469,811 (KB-WSA-260923B-4 14,850, the same double since 29-Nov, PO 6000005473 still fully open on the PO sheet).
+Information only. Risk: a PO sheet pulled AFTER the GR would now show that qty too low. `_inv_ids`: a cell whose parts include one shorter than 6 characters
+('INV/26-27/02638') = ONE invoice number (no unrelated merge on 'INV').
 
 ## Count + SAP GR (user 1-Dec-2026)
 Symptom: 1_MRP '20 AlertCalc' RTV RMRTV00000006 stock today 0 KG ('09 Daily' the same). Not a unit problem (DR x 270 / 250 KG by supplier was right): counted 24-Nov 22,880 KG,

@@ -912,6 +912,13 @@ def read_pr_po(mis_path, alias, fac):
         if x.get('po') in (None,'') or not c_: continue
         q=float(x['qty_mrp'] if x.get('qty_mrp') is not None else x.get('qty') or 0.0)
         k_=(po_(x.get('po')),str(c_).strip()); it_[k_]=it_.get(k_,0.0)+q
+    for (p_,c0_,sp_),q in GR_OFF_PO.items():                           # SAP GR taken off in transit (`gr_in_stock`): still pending on a PO sheet pulled before it
+        if p_ in (None,'') or not c0_: continue                          # = counts as on its way here, so it is not shown again as open PO (user 3-Dec-2026 checker: 356 / 333 +21,780 'No date')
+        q=to_bom(c0_,q,None,sp_,'MIS In Transit',log=False)
+        if q is None: continue
+        c_=c0_
+        if c0_ in alias: q=q*fac.get(c0_,1.0); c_=alias[c0_]
+        k_=(po_(p_),c_); it_[k_]=it_.get(k_,0.0)+q
     fin=_mb52_final(mis_path); lines={}; po_date={}                    # PO number -> latest PR delivery date of that PO (PO sheet 'Delivery Date' is empty in PPC)
     po_open={}; po_mat={}                                              # PO sheet: (PO, item) -> 'Still to be delivered (qty)' (already net of SAP GR); raw material -> its PO items
     if porows:

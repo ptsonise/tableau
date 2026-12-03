@@ -303,6 +303,7 @@ def _ppc_nodate_txt(desc, inv, q, miss=None):
     try: q_=f"{float(q):,.0f}"
     except Exception: q_=str(q)
     return f"{' '.join(str(desc or '').split())[:40]} inv {inv} qty {q_}"+(f" (no {' / '.join(miss)})" if miss else '')
+GR_OFF_PO={}       # (PO, MIS code, supplier) -> qty `gr_in_stock` took off MIS In Transit (MIS unit) = in stock; `read_pr_po` keeps it off the open PO too (user 3-Dec-2026)
 GR_DOUBLE=[None]   # (user 29-Nov-2026 '5 A') PPC In_Transit quantities left out because SAP GR is already in the MB52 stock: list of texts
 _GR_IDX=[None]
 GR_INV_HEADS=('Invoice Number','Invoice No','Invoice No.','Invoice','Reference','Ref. Doc. No.','Reference Document')   # = INPUT_SPEC GR row (one list)
@@ -319,6 +320,8 @@ def _inv_ids(v):
         elif p0 is None: p0=p_
         k_=re.sub(r'[^0-9A-Z]','',p_.upper())
         if k_ and k_ not in out: out.append(k_)
+    if len(out)>1 and any(len(k_)<6 for k_ in out):                      # 'INV/26-27/02638' = ONE invoice number, not 3 (a short part would join unrelated invoices)
+        out=[re.sub(r'[^0-9A-Z]','',s_.upper())]
     return out
 def _inv_key(v):
     """Invoice key for matching = the sorted invoice numbers of the cell (`_inv_ids`) joined by '/'; two keys match when they share one number."""
@@ -499,7 +502,8 @@ def ppc_it_rows(mis_rows):
     ix=lambda *ns: next((hn.index(n) for n in ns if n in hn),None)
     iA2,iA,iQ,iFQ,iG,iE=ix('final ata2'),ix('final ata'),ix('final pending qty.','final pending qty'),ix('final qty.'),ix('ppc grn'),ix('revised eta port')
     out=[tuple(hdr)]
-    iDs,iInv=ix('description'),ix('invoice number'); nod_=[]; iFC,iRC=ix('final rm code'),ix('rm code'); gr_used_={}
+    iDs,iInv=ix('description'),ix('invoice number'); nod_=[]; iFC,iRC=ix('final rm code'),ix('rm code'); gr_used_={}; GR_OFF_PO.clear()
+    iPO_,iSu_=ix('po'),ix('supplier name')
     iETD,iEB,iHB,iMB=ix('etd'),ix('eta as per booking'),ix('hblno.','hbl no.','hbl'),ix('mbl'); has_=_ppc_it_has(iETD,iE,iEB,iHB,iMB,iA)
     for r in raw[hi+1:]:
         r=list(r)+[None]*max(0,len(hdr)-len(r))
@@ -520,6 +524,8 @@ def ppc_it_rows(mis_rows):
             if gx_:
                 if GR_DOUBLE[0] is None: GR_DOUBLE[0]=[]
                 GR_DOUBLE[0].append(gx_); r[iQ]=_num_cell(r[iQ])-tq_
+                k_=(g_(iPO_),str(g_(iFC) or g_(iRC) or '').strip(),' '.join(str(g_(iSu_) or '').split()))   # PO + code + supplier: the PO sheet may not have this GR yet (`read_pr_po`)
+                GR_OFF_PO[k_]=GR_OFF_PO.get(k_,0.0)+tq_
                 if r[iQ]<=1e-6: continue
         out.append(tuple(r))
     if not PPC_IT_NOTE[0]:
