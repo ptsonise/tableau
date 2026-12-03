@@ -613,50 +613,30 @@ if __name__=='__main__':
         if not _ERRS() and commit_outputs(['inb']+(['mrp'] if MIS else [])): lt_log_save()   # lead time log only after a good save   # safe save (run without --no-align / step 2: nothing here, the parent commits)
         run_summary('1_MRP + Inbound' if MIS else 'Inbound',extra=[f"Materials with no demand (no status / action): {', '.join(c_+' '+n_[:20] for c_,n_,w_ in NODEM_)}"] if NODEM_ else [])
         if _ERRS(): sys.exit(1)        # an ERROR above = this run is not complete (exit code 1 for a scheduled run)
-    if ALIGN_WSA:
-        _QUIET[0]=False; _aligned=None; _t1=time.time()
+    if ALIGN_WSA:      # 2_WSA output retired (user 3-Dec-2026, WSA frozen step 3): the aligned WSA file is only the step-2 input, in a temp folder
+        _QUIET[0]=False; _aligned=None; _t1=time.time(); _WSA_WORK=tempfile.mkdtemp(prefix='wsa_work_')
         if ALIGN[0] is None: print('ERROR: the WSA file was not aligned - 1_MRP could not be calculated (see the ERROR above)')
         else:
-            try:
-                _aligned,_rep=align_wsa(SRC,ALIGN[0],name_from=SRC_USER)
-                if _aligned:
-                    try:
-                        _ns=sort_wsa_dashboard(_aligned,base_d0())
-                        if _ns: print(f'WSA Dashboard sorted highest risk first ({_ns} rows moved; the same risk order as the BOM Material Dashboard)')
-                    except Exception as _e2: print(f'NOTE: WSA Dashboard not sorted ({type(_e2).__name__}: {_e2})')
+            try: _aligned,_rep=align_wsa(SRC,ALIGN[0],_WSA_WORK)
             except SystemExit: raise
             except Exception as ex_:
                 import traceback
                 tb_=traceback.extract_tb(ex_.__traceback__)[-1]
-                print(f'ERROR aligning the WSA file: {type(ex_).__name__}: {ex_} (line {tb_.lineno}, {tb_.name}) - Inbound and 1_MRP are built from your file as it is')
-        try: _b4=_ref_formula_counts(SRC)                             # your file as it was (a copy in the temp folder; your own file is replaced now)
-        except Exception as _e_: _b4={}; _swallow(0,_e_)
+                print(f'ERROR aligning the WSA file: {type(ex_).__name__}: {ex_} (line {tb_.lineno}, {tb_.name}) - no output file is changed')
         _release(SRC); shutil.rmtree(_ALIGN_TMP,ignore_errors=True)
-        print('ALIGN WSA - step 2 of 2: Inbound and 1_MRP from the aligned WSA file ...' if _aligned else 'Inbound and 1_MRP from your WSA file ...',flush=True)
-        if not _aligned and not os.path.exists(SRC_USER) and os.path.exists(os.path.join(os.path.dirname(os.path.abspath(SRC_USER)),WSA_OLD_DIR,os.path.basename(SRC_USER))):
-            SRC_USER=os.path.join(os.path.dirname(os.path.abspath(SRC_USER)),WSA_OLD_DIR,os.path.basename(SRC_USER))   # moved by _wsa_tidy
-        _cmd=[sys.executable,os.path.abspath(__file__),_aligned or SRC_USER,'--no-align','--validated','--mis',MIS]+(['--mrp',USER_MRP] if USER_MRP else [])   # step 2 writes into this run's staging folder (env UPD_STAGE); this process commits
-        if WSA_PUT:
-            import json as _js; os.environ['UPD_WSA_PUT']=_js.dumps(WSA_PUT)      # step 2: 3_Inbound 'Shown on' = the 2_WSA sheet of each shipment
-        _t2=time.time(); sys.stdout.flush(); _rc=subprocess.call(_cmd); _t3=time.time()
-        shutil.rmtree(ROWS_CACHE_DIR,ignore_errors=True)
-        if _rc: print(f'ERROR: step 2 (3_Inbound + 1_MRP) did not finish (exit code {_rc}) - see the ERROR / RUN STOPPED message above')
+        _rc=1
         if _aligned:
-            try:
-                _af=_ref_formula_counts(_aligned)
-                _new={k_:v_-_b4.get(k_,0) for k_,v_ in _af.items() if v_>_b4.get(k_,0)}
-                if _new: print('WARNING: the alignment created #REF! formulas on: '+'; '.join(f'{k_} (+{v_})' for k_,v_ in sorted(_new.items()))+' - a kept sheet points at a sheet that was left out')
-            except Exception as _e_: _swallow(0,_e_)
-            print(f"WSA DAILY BUILT: {os.path.basename(_aligned)} - your WSA file {os.path.basename(SRC_USER)} was only read, not changed")
-            print(f"  Each planning sheet opens at today's row ({base_d0():%d-%b}; Balance in yellow = stock typed by the script). Rows before today are as you typed them.")
-            print(f"  The module plan x BOM behind the formulas is the last sheet, {ALIGN_SHEET}. "+f"Keep typing in your own file {os.path.basename(SRC_USER)}; 2_WSA is rebuilt from it on every run.")
-            P_=(ALIGN[0] or {}).get('ppc') or {}; k_,n_=ALIGN_STAT.get('ppc_sheets') or (0,0)
-            if P_.get('arr'): print(f"  Column T 'PPC In Transit (arrivals)': {len(P_.get('rows') or [])} lines from {P_.get('src')} (sheet {P_.get('sheet') or 'In_Transit'}) - arrivals on {k_} of {n_} planning sheets")
-            else: print("WARNING: column T 'PPC In Transit (arrivals)' is EMPTY on every planning sheet - "+'; '.join(P_.get('why') or ['no PPC In_Transit data']))
-        if not _aligned:                                              # user, Nov 2026: the messy dashboards came from a run like this one - say it where it is read
-            print('#'*100+"\nWARNING: NO 2_WSA FILE WAS WRITTEN IN THIS RUN (see the ERROR line above).\n"
+            print('Step 2 of 2: 3_Inbound, 1_MRP and the status files from the aligned WSA plan ...',flush=True)
+            _cmd=[sys.executable,os.path.abspath(__file__),_aligned,'--no-align','--validated','--mis',MIS]+(['--mrp',USER_MRP] if USER_MRP else [])   # step 2 writes into this run's staging folder (env UPD_STAGE); this process commits
+            if WSA_PUT:
+                import json as _js; os.environ['UPD_WSA_PUT']=_js.dumps(WSA_PUT)      # step 2: 3_Inbound 'Shown on' = the aligned WSA sheet of each shipment
+            _t2=time.time(); sys.stdout.flush(); _rc=subprocess.call(_cmd); _t3=time.time()
+            if _rc: print(f'ERROR: step 2 (3_Inbound + 1_MRP) did not finish (exit code {_rc}) - see the ERROR / RUN STOPPED message above')
+            print(f"Timing: step 1 (calculation) {_t1-t0:.0f} s, aligned WSA plan {_t2-_t1:.0f} s, step 2 (3_Inbound + 1_MRP) {_t3-_t2:.0f} s - total {_t3-t0:.0f} s",flush=True)
+        else:
+            print('#'*100+"\nWARNING: THE WSA PLAN WAS NOT ALIGNED IN THIS RUN (see the ERROR line above) - 3_Inbound / 1_MRP not built.\n"
                   "  No output file was changed (the previous set is kept); fix the ERROR and run the script again.\n"+'#'*100,flush=True)
-        print(f"Timing: step 1 (calculation) {_t1-t0:.0f} s, aligned WSA file {_t2-_t1:.0f} s, step 2 (Inbound + 1_MRP) {_t3-_t2:.0f} s - total {_t3-t0:.0f} s",flush=True)
+        shutil.rmtree(ROWS_CACHE_DIR,ignore_errors=True); shutil.rmtree(_WSA_WORK,ignore_errors=True)
         _x=[]
         if (ALIGN[0] or {}).get('ppc'):
             _p=(ALIGN[0] or {}).get('ppc') or {}
@@ -665,9 +645,7 @@ if __name__=='__main__':
             if _n and _k<_n: _x.append(f'PPC arrivals reach only {_k} of {_n} planning sheets ({_n-_k} sheet(s) get no arrivals)')
             _chk=[l_ for l_ in (_p.get('rows') or []) if 'CHECK' in str(l_.get('how'))]
             if _chk: _x.append(f'{len(_chk)} In_Transit line(s) marked CHECK (your WSA sheet has another size / HS) - see Inbound sheet PPC In Transit')
-        if _aligned: _x.insert(0,f"WSA DAILY SAVED: {os.path.basename(_aligned)} (your WSA file {os.path.basename(SRC_USER)} only read)")
-        else: _x.insert(0,"NO 2_WSA file written in this run (see the ERROR line) - no output file was changed; fix it and run again")
-        _x.append('WSA file: only the planning sheets were rebuilt; other sheets of your WSA file (Summary, Dashboard, solar cell, JB ...) are carried over, not recalculated')
-        if not _rc and _aligned and not _ERRS() and commit_outputs(['wsa','inb','mrp']): lt_log_save()   # lead time log only after a good save   # safe save: all new files checked, previous set -> backup, new set in
-        run_summary('step 1 - aligned WSA file',extra=_x)
+        if not _aligned: _x.insert(0,"WSA plan not aligned in this run (see the ERROR line) - no output file was changed; fix it and run again")
+        if not _rc and _aligned and not _ERRS() and commit_outputs(['inb','mrp']): lt_log_save()   # lead time log only after a good save   # safe save: all new files checked, previous set -> backup, new set in
+        run_summary('step 1 - aligned WSA plan',extra=_x)
         sys.exit(_rc or (1 if _ERRS() else 0))

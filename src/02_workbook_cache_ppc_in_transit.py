@@ -1,25 +1,4 @@
 # ---------- read-only workbook cache: each input workbook / sheet is parsed once per run (big speed-up) ----------
-def _ref_formula_counts(path):
-    """{sheet name: number of formulas containing #REF!} read straight from the xlsx XML (no workbook is opened)."""
-    import zipfile, html, posixpath
-    out={}
-    try:
-        with zipfile.ZipFile(path) as z_:
-            wbx=z_.read('xl/workbook.xml').decode('utf-8'); rel=z_.read('xl/_rels/workbook.xml.rels').decode('utf-8')
-            tgt={}
-            for m_ in re.finditer(r'<Relationship\b[^>]*>',rel):
-                t_=m_.group(0); i_=re.search(r'\bId="([^"]+)"',t_); g_=re.search(r'\bTarget="([^"]+)"',t_)
-                if i_ and g_: tgt[i_.group(1)]=g_.group(1)
-            for m_ in re.finditer(r'<(?:\w+:)?sheet\b[^>]*>',wbx):
-                t_=m_.group(0); nm_=re.search(r'\bname="([^"]*)"',t_); rid_=re.search(r'\br:id="([^"]+)"',t_)
-                if not nm_ or not rid_ or rid_.group(1) not in tgt: continue
-                pth_=tgt[rid_.group(1)].lstrip('/'); pth_=pth_ if pth_.startswith('xl/') else posixpath.join('xl',pth_)
-                try: x_=z_.read(pth_).decode('utf-8','ignore')
-                except KeyError: continue
-                k_=len(re.findall(r'<f\b[^>]*>[^<]*#REF!',x_))
-                if k_: out[html.unescape(nm_.group(1))]=k_
-    except Exception as _e_: _swallow(0,_e_)
-    return out
 _WB_CACHE={}
 class _CachedSheet:
     def __init__(self,rows,title): self._rows=rows; self.title=title; self.max_row=len(rows); self.max_column=max((len(r) for r in rows),default=0)
@@ -900,7 +879,7 @@ if len(ARGS)>1:
     if os.path.exists(ARGS[1]) and USER_MRP is None and _is_user_mrp(ARGS[1]): USER_MRP=ARGS[1]
     else: OUT=ARGS[1]
 if len(ARGS)>2 and OUT is None: OUT=ARGS[2]
-OUTDIR=os.environ['UPD_OUTDIR'] if os.environ.get('UPD_STAGE') and os.environ.get('UPD_OUTDIR') else os.path.dirname(os.path.abspath(SRC))   # step 2 reads 2_WSA from the staging folder
+OUTDIR=os.environ['UPD_OUTDIR'] if os.environ.get('UPD_STAGE') and os.environ.get('UPD_OUTDIR') else os.path.dirname(os.path.abspath(SRC))   # step 2 of the alignment: the parent's output folder
 def _find_user_mrp():
     """MRP.xlsx next to the daily file (or in the current folder); else the newest MRP*.xlsx with BOM + Production Plan sheets."""
     folders=[OUTDIR]+([os.path.abspath(os.getcwd())] if os.path.abspath(os.getcwd())!=OUTDIR else [])

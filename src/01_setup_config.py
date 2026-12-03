@@ -24,32 +24,11 @@ HOW TO RUN
   Or with the file names:
     python update_inbound.py "WSA - Raw Material planning per day.xlsx" "MIS RM Dashboard - WSA.xlsx"
 
-  EVERY RUN ALSO REBUILDS THE WSA PLANNING SHEETS (since Nov 2026) - no flag needed:
-    YOUR WSA FILE IS ONLY READ, NEVER CHANGED. The result is a new file '2_WSA_<date>.xlsx' next to it (older 2_WSA
-    files are deleted, like 1_MRP), and the Inbound and 1_MRP files are built from it. Front and back glass get their own sheets (one Balance
-    per glass: Glass Topcon Front / Back, Glass G12R Topcon SB Front / Back; the Subanci back glass goes to SB Back). The sheets
-    Total_Plan_Req is left out (not needed); Stock is kept (Summary Dashboard and the Frame sheets read it). Every planning sheet gets ONE layout:
-      rows 1-6 material info (stock, supplier & material, unit, codes, totals), row 7 headers, one row per day from the
-      1st of the current month (older rows are deleted - their delivery records go to the 'Archive' sheet) to 31-Mar.
-      A Date | B Day | C Balance | D Planned modules | E Demand | F-M customer columns (same customers, same order on every
-      sheet) | N-S Actual modules, Actual, MW, Actual MW, Plant Days, Plant + Port Days | T PPC In Transit (arrivals) |
-      U PPC In Transit (Supplier Name) | V Plant + Port Days (PPC In Transit) | W Delivered | X Scheduled Delivery | Y PO |
-      Z Shipper | AA Remarks | ... | AG Status | ...
-    PPC In Transit = your PPC file's In_Transit sheet: Final Pending Qty. arriving on Final AtA (late lines = today); each line is
-      traced to YOUR material: first your WSA sheet with its PO + BL# (HBLNo. / MBL), then supplier + description + RM Code +
-      Final RM Code (Inbound sheet 'PPC In Transit' shows how, and CHECK lines where your WSA sheet has another size / HS);
-      1_MRP traces the PPC In_Transit lines (the same shipments) the same way, so all three files count the same material;
-      V = (Balance + those arrivals up to the day) / Demand. The last console line says how many In_Transit lines were read
-      and on how many sheets they arrive - or, in a WARNING, why column T is empty (the same reason is in T3 of every sheet).
-    BOM materials WITHOUT a WSA sheet get the same calculation in memory -> Inbound sheet 'Other materials' + 'Below zero'.
-    From today the planning columns are LIVE formulas on the last sheets, PPC_Plan_Req (module plan x BOM) and Archive:
-      Balance = stock typed on today's row (yellow), then Balance - Actual + Delivered;
-      Plant + Port Days = (Balance + open Scheduled Deliveries up to that day, not cancelled + U2 = open deliveries in the
-      Archive) / Demand. When an archived delivery arrives, set its State to 'Delivered' on the Archive sheet.
-    Rows before today keep their numbers. Delivered and the columns after it are copied as they are.
-    Potting Material and Tapes (two materials side by side) become two sheets each. The Dashboard reads column S (19).
-    Each planning sheet opens at today's row. Keep typing in YOUR WSA file; 2_WSA is rebuilt from it on every run.
-    To skip the rebuild (old behaviour):  python update_inbound.py --no-align
+  YOUR WSA FILE IS ONLY READ, NEVER CHANGED (frozen since 3-Dec-2026). Every run first rebuilds its planning sheets in a TEMPORARY
+    copy (module plan x BOM, stock, MIS In Transit; front / back glass on their own sheets; Settings ALLOWED VENDORS) and builds
+    3_Inbound, 1_MRP and the status files from that copy; the copy is deleted at the end. There is NO 2_WSA output any more
+    (retired 3-Dec-2026; an older 2_WSA file goes to the 'backup' folder at the next good run).
+    To skip the rebuild (old behaviour, numbers differ):  python update_inbound.py --no-align
     SAFE SAVE: every output is written into the folder '_new_outputs' first. Only when the whole run worked and every new
     file reads back are they moved in; the previous set goes to the folder 'backup' (one set: the one before is deleted).
     A failed run changes no output (its summary: 7_Summary_<date>_FAILED.txt). An output file open in Excel = the run
@@ -78,7 +57,7 @@ import sys, os, re, glob, time, math, json, datetime as dt, warnings
 # OUTPUT FILE NAMES - ONE table (user, Nov 2026: short names that start with a number, so the planner can say "fix 3"). Change a name here only.
 OUT_NAME={'mrp':'1_MRP','wsa':'2_WSA','inb':'3_Inbound','dms':'4_Status','dms4':'4b_Status_L1-4','web':'5_Web','mail':'6_Email','sum':'7_Summary','rev':'8_Review'}
 _OUT_OLD={'mrp':'MRP_Daily','wsa':'WSA_Daily','inb':'Inbound','dms':'Daily_Material_Status','dms4':'Daily_Material_Status_L1-4','web':'Material_Daily_Update','mail':'Daily_Email','sum':'Run_Summary','rev':'Review_Panel'}
-RETIRED_KINDS=('rev',)    # 8_Review = 5_Web 'Review' tab since 29-Nov-2026: no longer written; a previous file goes to backup/ at the next good run
+RETIRED_KINDS=('rev','wsa')    # no longer written; a previous file goes to backup/ at the next good run: 8_Review = 5_Web 'Review' tab since 29-Nov-2026; 2_WSA retired 3-Dec-2026 (WSA frozen, step 3)
 def outfile_name(k,ext=''): return f'{OUT_NAME[k]}_{dt.date.today():%Y-%m-%d}'+('.'+ext if ext else '')
 def out_rx(k): return '(?:'+OUT_NAME[k]+'|'+_OUT_OLD[k]+')'            # today's name or the old long name (old files are still cleaned up)
 def is_output_file(n): return n.startswith(tuple(v+'_' for v in OUT_NAME.values())+tuple(v+'_' for v in _OUT_OLD.values()))
@@ -160,7 +139,7 @@ def finalize_sheet_names(*files):
             if un_: print(f'NOTE: {os.path.basename(p_)}: sheets not in OUT_SHEETS (left as they are, at the end): '+', '.join(un_))
         except Exception as e_: print(f'NOTE: sheet numbers not set on {os.path.basename(p_)} ({type(e_).__name__}: {e_}) - close it in Excel and run again')
         xlsx_font(p_)
-OUT_FONT=('Calibri',9)     # user 30-Nov-2026: "All excel output, font calibri size 9" (every cell of 1_MRP, 2_WSA, 3_Inbound, 4_Status)
+OUT_FONT=('Calibri',9)     # user 30-Nov-2026: "All excel output, font calibri size 9" (every cell of 1_MRP, 3_Inbound, 4_Status)
 def xlsx_font(path):
     """Every font of a finished .xlsx output = OUT_FONT (bold / italic / colour kept): the font table in xl/styles.xml and the rich-text runs
        of xl/sharedStrings.xml are edited in the zip, so formulas and cached values stay. Conditional-format fonts (dxf) are not touched.

@@ -9,17 +9,19 @@ changing that area. New rule = one line here + detail there. Old history: `git l
 01 setup/config/constants | 02 workbook cache, in transit read (MIS In Transit) | 02b input check (`validate_inputs`, `INPUT_SPEC`) | 03 daily stock, MIS rebuild | 04 inventory, in transit, substitute advice |
 05 Check sheets, CS/PM | 06 user BOM, calc sheets | 07 ALERT | 08 RM issues, stock dashboard | 09 daily email, 5_Web html, DMS |
 10 DMS weekly, GR / PO readers, count history | 11 Settings, supplier map, module plan | 12 build_new_mrp | 13 map In_Transit, glass |
-14 WSA align (2_WSA) | 15 main run. `python build_single.py` -> `dist/update_inbound.py` = ONE file for the planner's PC (git-ignored).
+14 WSA align (internal aligned plan, no output) | 15 main run. `python build_single.py` -> `dist/update_inbound.py` = ONE file for the planner's PC (git-ignored).
 
 ## Top rules (never break)
-1. **The planner's WSA file is NEVER changed.** 2_WSA_<date>.xlsx is a new file next to it; outputs carry the run date.
-2. **Two daily outputs, one logic**: every calculation / mapping rule goes into BOTH 2_WSA (+ Inbound) AND 1_MRP in the same
-   change, without being asked; show both in the before/after. Only presentation the user placed on one sheet stays there.
+1. **The planner's WSA file is NEVER changed** (frozen since 3-Dec-2026). Its planning sheets are rebuilt in a TEMPORARY copy (`align_wsa`, step 1) = the
+   input of step 2 (3_Inbound, 1_MRP, 4_Status ...), deleted at the end. **No 2_WSA output** (retired user 3-Dec-2026, WSA frozen step 3; `RETIRED_KINDS`). Outputs carry the run date.
+2. **One logic, two places**: a calculation / mapping rule that lives in BOTH the aligned WSA plan (src/13-14: Balance, column T arrivals, vendor
+   lock = what step 2 reads) AND 1_MRP is changed in both in the same change, without being asked; show 1_MRP + 3_Inbound in the before/after.
+   Only presentation the user placed on one sheet stays there.
 3. **Numbers register** (below): USER numbers never change without asking; `python check_rules.py` must PASS.
 4. **Test before saying done**: run before/after on the real inputs, compare every sheet; only expected cells change.
 5. **Never commit Excel inputs / outputs** (company data). Outputs go to `output/` (git-ignored).
 6. **Delete unused code** (user rule) - no dead functions / constants. Do not rebuild deleted sheets / pages (list in RULES_DETAIL).
-7. **One calculation = one function, every output** (user 26-Nov-2026): a fix to a value fixes it in EVERY output that shows it (1_MRP, 2_WSA,
+7. **One calculation = one function, every output** (user 26-Nov-2026): a fix to a value fixes it in EVERY output that shows it (1_MRP,
    3_Inbound, 4_Status, 5_Web, 6_Email, 7_Summary) without being asked, e.g. 'Arrival at plant' = `ata_show`. `python check_align.py` must PASS.
 8. **No silent wrong numbers** (user 29-Nov-2026): an input FOUND but not readable (file, sheet, column) = `stop_run(step, err, file, sheet)`
    (never NOTE / `_swallow`); a file NOT THERE keeps its fallback + WARNING. MRP.xlsx found but unreadable = stop too (`_mrp_readable`). Warnings go to the ONE `run_summary` at the end; ERROR = exit 1.
@@ -29,7 +31,7 @@ changing that area. New rule = one line here + detail there. Old history: `git l
 ## Inputs / outputs / run
 Inputs (script folder): `WSA - Raw Material planning per day.xlsx` (**FROZEN** since 3-Dec-2026: no longer updated, last copy stays; no file-age warning), `MIS RM Dashboard - WSA.xlsx`,
 `PPC*.xlsx` (**also Settings, Index, Common Name, Material Group, Batch Master** - moved from MRP.xlsx, user 1-Dec-2026: PPC with a Settings sheet = `USER_MRP`, MRP.xlsx ignored / not needed; WSA_Arizona_OEM Prod Plan, BOM, Count, GR (new layout 30-Nov-2026: 'Quantity' + 'Unit of Entry' + 'Movement Type', `gr_cols`), MB52, PR / PO, Pending GR, PM_CS_Usage), MB52.xlsx only
-when PPC has no MB52 sheet. Outputs: 1_MRP, Inbound, 4_Status, 2_WSA (.xlsx), 6_Email (.html),
+when PPC has no MB52 sheet. Outputs: 1_MRP, Inbound, 4_Status (.xlsx), 6_Email (.html),
 7_Summary, 5_Web (.html = the ONLY web page). Run `python update_inbound.py` (Python 3.9+, ~60 s);
 `--no-align`, `--keep-old`, `--check-only` (input check only, exit 1 = ERROR), `--max-age N`.
 **Safe save** (user 29-Nov-2026, src/01): every output is written to `_new_outputs/` (`out_dir()`), never straight to the output folder; at the end of a
@@ -37,11 +39,11 @@ GOOD run `commit_outputs` reads every file back (`verify_output`), then previous
 Every file swap = `_mv` (retries ~30 s, `MV_WAITS`: OneDrive / antivirus hold a just-written file, WinError 5 / 32; user 30-Nov-2026 FAILED run); reading an OUTPUT that is swapped later = `ro_book` (no open handle - Windows cannot replace a file the script holds; 1-Dec-2026 cause). An output open in Excel (`locked_outputs`, before the run and before the move) = message + exit 1, nothing changed. Failed run = no output changed
 (only `7_Summary_<date>_FAILED.txt`). New output code: write to `out_dir()`, read previous files from `OUTDIR`; never delete outputs yourself.
 
-**Output numbers** (one table `OUT_NAME` in `src/01`; the planner says "fix 3 ..."): 1_MRP (.xlsx) | 2_WSA (.xlsx) | 3_Inbound (.xlsx) |
-4_Status (.xlsx = ALL lines + JW; 4b_Status_L1-4 (.xlsx) = USA Lines 1-4 only, no JW at the OEM, user 2-Dec-2026; 01 Dashboard (BOM Weekly) + 02 Direct Materials (Material Status) + 03 Indirect Materials (PPC CS_Usage)) | 5_Web (.html) | 6_Email (.html) | 7_Summary (.txt) (8 = retired: 8_Review is the 5_Web 'Review' tab, `RETIRED_KINDS` moves old files to backup). Each ends `_<run date>`. Old long names are still cleaned up.
+**Output numbers** (one table `OUT_NAME` in `src/01`; the planner says "fix 3 ..."): 1_MRP (.xlsx) | 3_Inbound (.xlsx) |
+4_Status (.xlsx = ALL lines + JW; 4b_Status_L1-4 (.xlsx) = USA Lines 1-4 only, no JW at the OEM, user 2-Dec-2026; 01 Dashboard (BOM Weekly) + 02 Direct Materials (Material Status) + 03 Indirect Materials (PPC CS_Usage)) | 5_Web (.html) | 6_Email (.html) | 7_Summary (.txt) (retired, `RETIRED_KINDS` moves old files to backup: 2 = 2_WSA, 3-Dec-2026; 8 = 8_Review, now the 5_Web 'Review' tab). Each ends `_<run date>`. Old long names are still cleaned up.
 **Sheet numbers** (table `OUT_SHEETS` in `src/01`, priority order = tab order, e.g. '1_MRP 02' = `02 ETD`): the code builds with the long sheet names
 (the sheet names written in this file are the long ones); `finalize_sheet_names` renames the finished files (formulas follow). Previous-day files are read
-back through `old_names_copy`. New sheet = add it to the table. 2_WSA keeps the planner's own sheet names.
+back through `old_names_copy`. New sheet = add it to the table.
 
 ## Calculation rules (detail: RULES_DETAIL 'Key rules')
 - **Demand** = module plan (PPC 'WSA_Arizona_OEM Prod Plan', user 1-Dec-2026: EVERY line counts - USA Line 1-4, OEM Imperial / Runergy (Arizona ignored);
@@ -63,10 +65,10 @@ back through `old_names_copy`. New sheet = add it to the table. 2_WSA keeps the 
   **Invoice match** (user 3-Dec-2026, both uses): `_inv_key` = invoice numbers without spaces / hyphens, '81118801-1/-2' = 81118801-1 + -2 ('HTWRE..' = 'HT-WRE..'); SAP and MIS keys
   sharing a number = one group; MIS 'PPC GRN' covers the OLDEST SAP postings, only the rest ('unseen', `_gr_unseen`) leaves in transit / adds to the count; no invoice match = same PO + qty.
 - **OEM COUNTS** (user 1-Dec-2026 "dont ignore OEM production plan", replaces 'OEM in NO calculation'): OEM plan AND JW stock at the OEM are in every
-  calculation (plan, stock, 2_WSA Balance). Supplier rows hold the JW stock of the OEM customers that may use that supplier (`jwq_` in src/12, user 2-Dec-2026; the material row = the sum). The without-OEM scenario (USA Lines 1-4, no JW) is shown ONLY on the Action List and in the separate file `4b_Status_L1-4` (below) = presentation.
+  calculation (plan, stock, aligned WSA Balance). Supplier rows hold the JW stock of the OEM customers that may use that supplier (`jwq_` in src/12, user 2-Dec-2026; the material row = the sum). The without-OEM scenario (USA Lines 1-4, no JW) is shown ONLY on the Action List and in the separate file `4b_Status_L1-4` (below) = presentation.
 - **ARIZONA IGNORED** (user 1-Dec-2026 "ignore Arizona plant"): Arizona lines (PPC Arizona-1 / -2, MIS 'Arizona', `is_az_line`) are in NO calculation
   or output - dropped at the source (`ppc_plan_sheet`, MIS rows via `plan_line_ok`); Arizona stock is not read. Module Models on the PPC 'Index' sheet = the planner's.
-- **Open PO = PPC PR_PO ONLY** (user 3-Dec-2026, WSA frozen; step 1 of 3 - lead time + 2_WSA still WSA, steps 2 + 3 later): open PO not shipped yet = `prpo_open_po` (PO lines of `read_pr_po`:
+- **Open PO = PPC PR_PO ONLY** (user 3-Dec-2026, WSA frozen step 1 of 3): open PO not shipped yet = `prpo_open_po` (PO lines of `read_pr_po`:
   net of SAP GR + MIS In Transit; 'Delivery Date' = plant arrival date; ETD = delivery date - transit lead time). ONE source for MRP Daily 'Open PO' row + cover 3
   (`prpo_by_day`, `attach_prpo`; dead supplier left out), ETD alert (`build_etd_late`, 1_MRP + 3_Inbound), email section 2, Check 'Open PO', 5_Web open PO table. No delivery date = left out + Check + WARNING.
 - **In transit = MIS 'In Transit' ONLY** (user 30-Nov-2026, was PPC In_Transit; PPC In_Transit not read; `it_src`; labels still say 'PPC In Transit'). A line counts only with ETD + ETA + BL# + Final AtA; qty = Final Pending Qty;
@@ -77,9 +79,9 @@ back through `old_names_copy`. New sheet = add it to the table. 2_WSA keeps the 
   Still folded: busbar 016/032/005/033, tape roll lengths (CODE_SWAP, BOM code = the material), CS/PM '_Alt' lines.
 - **Settings ALLOWED VENDORS in every projection** (`vendor_pools`); customer goes with supplier at the SOURCE of every list;
   DEAD supply (vendor no customer with demand may use, e.g. 312 FLAT) = **SHOW IT, DON'T COUNT IT** (user 28-Nov-2026): every stock / In transit / SAP / count /
-  overdue / Arrival at plant field and 2_WSA T/U show it (`vp_nc`, `stock_show`); every cover / stock-zero / projection / class leaves it out from day 1.
+  overdue / Arrival at plant field shows it (`vp_nc`, `stock_show`); every cover / stock-zero / projection / class leaves it out from day 1.
 - **MRP Daily line rows never name a vendor the customer may not use** (user 2-Dec-2026, RTV PGR = DOW only showed Huitian): allocation '-' = 'from: none - no stock / arrival of a vendor this customer may use' (src/03), not the material's one supplier.
-- **Short vendor group never pulls down the others** (user 1-Dec-2026, RTV: PGR allowed DOW only, DOW 0, others HU 286k showed 'stock zero from 10-Dec' for the whole material): `vendor_pools` `lock` = DEAD supply only; the material row = pooled projection minus dead supply. The short group shows on its own supplier sub-row / 2_WSA vendor note (`first`, `pools`), not on the material row.
+- **Short vendor group never pulls down the others** (user 1-Dec-2026, RTV: PGR allowed DOW only, DOW 0, others HU 286k showed 'stock zero from 10-Dec' for the whole material): `vendor_pools` `lock` = DEAD supply only; the material row = pooled projection minus dead supply. The short group shows on its own supplier sub-row / aligned WSA vendor note (`first`, `pools`), not on the material row.
 - **Front / back glass = two materials** (own WSA sheets).
 - **Unit = your BOM unit everywhere** (PPC BOM UoM; `to_bom` = ONE conversion where a quantity enters: PPC Count 'Quantity' by supplier,
   EA=NOS=PC, LITER=L; unknown supplier = main + Check; no conversion = 'UNIT ?' on Check, left out). Not in your BOM = SAP unit.
@@ -89,7 +91,7 @@ back through `old_names_copy`. New sheet = add it to the table. 2_WSA keeps the 
   Each run adds MIS In Transit lines with a receipt for the first time (PPC GRN > 0 or SAP GR, `LT_RCV`): ETD -> Final AtA, traced code (`lt_log_update`);
   a row never changes; the planner may delete a row (outlier). Lead-time std (safety stock) = the same source.
 - **Safety stock / reorder point = `ss_rop`** (user 28-Nov-2026, option A, replaces 'SS = lead time of usage'): service level per ABC x XYZ
-  (Settings SAFETY STOCK table), lead-time std from the same history as the lead time (log, else WSA); ONE function for MRP Daily / Weekly rows, ALERT (formulas), Material Status, RM Issues, 2_WSA row 4.
+  (Settings SAFETY STOCK table), lead-time std from the same history as the lead time (log, else WSA); ONE function for MRP Daily / Weekly rows, ALERT (formulas), Material Status, RM Issues.
 - **Usage/Day** = average plan per production day over the lead time. Daily targets / OEM columns = Action List only.
 - **Stock never below 0** in every cover / stock-zero calculation (`floor_path`). NOT in the planner's WSA formulas (Balance, Plant
   Days, column V) or MRP Daily/Weekly projection rows - ask before changing.
@@ -99,12 +101,12 @@ back through `old_names_copy`. New sheet = add it to the table. 2_WSA keeps the 
   also 4_Status PO / PR ETA columns, 5_Web Calendar / Weeks `qd`); none -> PO ETA, then PR ETA; nothing = blank.
 - **Days-of-cover names**: 'Days of cover (stock only)', '(+ next arrival only)', '(+ all in transit)'.
 
-## Output layout rules (detail: RULES_DETAIL 'ALERT', 'Dashboards', '2_WSA', 'Daily email')
+## Output layout rules (detail: RULES_DETAIL 'ALERT', 'Dashboards', 'Daily email')
 - **1_MRP**: ALERT first tab (Material Status moved to 4_Status, user 30-Nov-2026); ALERT (formulas) / Calc / line sheets; ETD alert; NO dashboard sheets;
   no hidden sheets. ALERT = band row 1, header row 2, data from row 3 (`ALERT_HR`=2; NO summary boxes, class cards or note, user 27-Nov-2026). No 'Action' column on any sheet. No INVENTORY / QUALITY on ALERT / Material Status.
 - **1_MRP sheets 1-5** (ALERT, ETD alert, Action List, ALERT (formulas), RM Issues = '05 Issues', moved back from 4_Status user 1-Dec-2026) = 5_Web look (`web_style_mrp`, user 27-Nov-2026; news-app look 29-Nov-2026: red tab, Georgia red title, red group labels over a black rule, Georgia item names); presentation only.
 - **Inbound**: no ALERT sheets (only 'ETD alert').
-- **Excel font** (user 30-Nov-2026): EVERY cell of every .xlsx output (1_MRP, 2_WSA, 3_Inbound, 4_Status) = Calibri 9 (`OUT_FONT`, `xlsx_font`: zip edit of the
+- **Excel font** (user 30-Nov-2026): EVERY cell of every .xlsx output (1_MRP, 3_Inbound, 4_Status) = Calibri 9 (`OUT_FONT`, `xlsx_font`: zip edit of the
   font table at the end, so bold / italic / colours and cached values stay; overrides the Georgia / Segoe names of the web look in Excel).
 - **4_Status sheet names have NO number** (user 2-Dec-2026: 'Dashboard', 'Direct Materials', 'Indirect Materials'; `PLAIN_SHEETS` in src/01; other files keep numbers; the '01 / 02 / 03' below = tab order). **All 3 sheets open filtered after the run** (Show = 1 = cover < 22 days, `cust_filter_cols`; 02 and 03 too, 2-Dec-2026).
 - **4_Status** = exactly 3 sheets ('01 Dashboard' = BOM Weekly, renamed from '01 Weekly' user 1-Dec-2026; '02 Direct Materials' = Material Status, was '02 Status'; '03 Indirect Materials', user 1-Dec-2026), all in the 5_Web news-app look (user 29-Nov-2026 '4_Status too': red tab, red group labels over a black rule, Georgia names; Material Status via `web_news_sheet`). RM Issues = 1_MRP (user 1-Dec-2026; `load_rmi_prev` = newest 1_MRP / 4_Status; 5_Web Review reads it from 1_MRP).
@@ -118,8 +120,8 @@ back through `old_names_copy`. New sheet = add it to the table. 2_WSA keeps the 
   TWO rows per material (user 27-Nov-2026, 5_Web Summary layout C; the only sheet allowed two rows; + supplier sub-rows): row 1 = Item name, UOM, Estimated stock today, In transit, Usage/Day, Days of cover (+ all in transit) (`DMS_CHECK`, 1-Dec-2026; the Usage/Day parts = own collapsed group, also on 02),
   Days of cover, week chips; row 2 = merged detail line 'Stock zero from → to' (red) + 'next: <the Arrival at plant column text>' (grey, = `ata_show`: days of cover, next 4 dates + '+N more'; same text on 5_Web Summary); all other columns stay as ONE collapsed
   outline group; filter Days of cover < 22 on the VISIBLE 'Cover (filter key)' + 'Material (filter key)' (item name on the material, detail and supplier rows: filter 1 material, user 1-Dec-2026) right of the weeks, not printed (detail row hides with its material), print rows-fit A4 = `_dms_two_rows`).
-- **2_WSA.xlsx**: one layout per sheet (rows 1-6 info, header row 7, columns A..AL), past rows = values, today on = formulas with
-  cached values; must read back before replacing.
+- **Aligned WSA plan** (internal, temp file; detail RULES_DETAIL 'Aligned WSA plan'): one layout per sheet (rows 1-6 info, header row 7, columns A..AL);
+  step 2 reads it. Not saved, no Dashboard sort / #REF! check (deleted 3-Dec-2026 with the 2_WSA output).
 - **5_Web.html** = only web page; news-app look (user 29-Nov-2026, Economist app screenshot: white, serif headlines, red kicker, top section tabs with red underline, bottom icon bar; own title, no brand copied); light theme; shows every BOM Weekly row and column (`DMS_INFO`), PO / PR ETA,
   Calendar + Weeks tabs (red = RM only); round red '↑' back-to-top button above the bottom bar after ~1 screen of scrolling (page + material page); 'AA' text size (85-150 %, default 115 %, content only); Summary detail lines = bullets (one per stock-zero period / arrival, same text) + Share pill on home + material page (user 29-Nov-2026). Presentation only.
   NO 'Reports' tab / Excel viewer inside 5_Web (deleted user 30-Nov-2026, do not rebuild); ☰ menu = views + material search only.
@@ -174,10 +176,10 @@ A number not listed = DEFAULT; add it here + `check_rules.py` when touched. Chan
 5. LOGIC changes only (calculation, mapping, projection, date, stock, plan, vendor rule): run the `output-checker` subagent (tell it
    the before-script, e.g. `HEAD~1`), fix proven findings, max 3 rounds; show its verdict. Not for text / label / colour / layout.
 6. **A symptom material is only an EXAMPLE.** Find the root cause, fix the RULE for ALL materials with the same pattern, no hardcoded
-   codes, both 2_WSA and 1_MRP. Show before/after for every material that changed + similar ones that did not change and why.
+   codes, both the aligned WSA plan and 1_MRP. Show before/after for every material that changed + similar ones that did not change and why.
    Prompt template the user sends:
    > Symptom (example only): material ___, sheet ___, shows ___, expected ___. Find the root cause in the logic and fix the rule for
-   > ALL materials with the same pattern. No hardcoded codes. Apply to both 2_WSA and 1_MRP. Show a before/after table of every
+   > ALL materials with the same pattern. No hardcoded codes. Apply to both the aligned WSA plan and 1_MRP. Show a before/after table of every
    > material that changed, plus any similar material that did not change and why. Build the recommended option.
 
 ## Working with the user
@@ -196,7 +198,7 @@ updated yet. DMS 'Other Materials' mostly 'No demand' (PPC Count col K XLOOKUP).
 
 ## Open points (ask the user; remove when answered)
 - PPC 'PO' sheet has NO delivery date column: 88 open PO lines (glass 333 469,811 / 312 336,900 / 356 57,000, CS / PM) have no date when the PO has no PR line -> left out of cover 3 + ETD alert (Check + WARNING). Ask: add the delivery date (ME2M / EKET schedule line) to the SAP PO export.
-- WSA frozen step 3 (user 3-Dec-2026; step 2 = lead time log, done 3-Dec-2026): 3 = 2_WSA + 3_Inbound WSA delivery sheets ('Inbound', 'By Week', 'To chase', Action List 'In transit (total qty, WSA RM Planning)').
+- WSA frozen step 3, rest (2_WSA output retired 3-Dec-2026): 3_Inbound WSA delivery sheets ('Inbound', 'By Week', 'To chase') + Action List 'In transit (total qty, WSA RM Planning)' still read the frozen WSA rows; and step 2 still runs on the aligned copy (dropping it changes 1_MRP: 333 per sheet, stock, usage - tested 3-Dec-2026). Ask: retire / replace them next?
 - -DCR + physical count: today the count is taken as covering the -DCR rolls (checker: 17-Nov count put DCR busbar under the base code). Ask: does the PPC count include -DCR stock? If NOT, add it.
 - Substitute RTV drum RMRTV00000006-DCR (DR) / RMRTV00000013 (ML): no KG conversion known -> substitute cover blank. Ask: KG per DR / per ML (PPC Count row).
 - A counted material whose SAP GR is posted BEFORE its count date is also in stock twice (count + pending line). Not in 5 A. Ask: drop those too?
