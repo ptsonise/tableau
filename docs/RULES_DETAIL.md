@@ -701,3 +701,6 @@ User: "4.status is too complicated due to with and without oem. Splits in 2 outp
 - Kept from the frozen WSA file: `BW = dict(deliv, sheets)` - `deliv` (name, plant date, ETD) = the 'median frozen WSA' lead-time fallback (src/12); `sheets` = Check
   'Stock vs WSA balance' / 'MIS plan vs WSA sheet demand' (aligned sheets = script numbers). Test 3-Dec-2026 (regress): 4_Status, 5_Web, 6_Email SAME; 1_MRP only
   Action List (column gone, rest identical), Check, Settings (2 rows); 3_Inbound as above; check_align PASS.
+
+## 4_Status 'PR' sheet (user 4-Dec-2026)
+`pr_sheet(wb_)` (src/15) runs at the end of `status_extras`: reads the FINISHED Direct Materials + Indirect Materials sheets by header text (row 2), copies value + style of `PR_COLS` (18 columns, D = the blank column), renames the two 21-day-lot columns (`PR_RENAME`: 'Order by (adjust)', 'Order qty (adjust)'), rows blocks (material + its sub-rows) sorted RM, PM, CS. A missing column = exception -> WARNING, sheet not added. Presentation only; sheet registered in `OUT_SHEETS['dms']`.
