@@ -206,11 +206,11 @@ def usage_sheet(wb_, usage):
     ind_=sheet_new('dms','Indirect Materials')                                  # user 4-Dec-2026 'Move Usage per module after indirect': tab right after Indirect Materials
     if ind_ in wb_.sheetnames: wb_.move_sheet(w_,offset=wb_.sheetnames.index(ind_)+1-wb_.sheetnames.index(n_))
     return len(rows)
-PR_COLS=('Material type','Item code','Item name','','Customer','UOM','Estimated stock today','In transit','Usage/Day','Short from','Days of cover (stock only)','Shortage risk',
+PR_COLS=('Material type','Item code','Item name','','Customer','UOM','Estimated stock today','In transit','Usage/Day','Usage/Day (without OEM)','Short from','Days of cover (stock only)','Shortage risk',
          'Days of cover (+ all in transit)','Transit lead time (days)','Order qty','Order qty cover (days)',f'Order by ({ROP_ORDER_COVER_DAYS}-day lots)',f'Order qty ({ROP_ORDER_COVER_DAYS}-day lots)')
 PR_RENAME={f'Order by ({ROP_ORDER_COVER_DAYS}-day lots)':'Order by (adjust)',f'Order qty ({ROP_ORDER_COVER_DAYS}-day lots)':'Order qty (adjust)'}
 def pr_sheet(wb_):
-    """4_Status sheet 'PR' (user 4-Dec-2026 'create a new sheet name PR which combine direct and indirect', only the `PR_COLS` columns, the two 21-day-lot
+    """4_Status sheet 'PR' (user 4-Dec-2026 'create a new sheet name PR which combine direct and indirect', only the `PR_COLS` columns (+ 'Usage/Day (without OEM)' next to Usage/Day, user 4-Dec-2026), the two 21-day-lot
        columns renamed 'Order by (adjust)' / 'Order qty (adjust)'): every row of Direct Materials, then Indirect Materials (supplier / substitute sub-rows stay
        under their material; rows grouped RM, PM, CS, stable inside), values + look copied from the finished sheets (all rows, the Show filter is not copied).
        Presentation only: no number is calculated here. Returns the number of rows."""
