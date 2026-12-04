@@ -153,10 +153,12 @@ def map_in_transit(lines, cat):
     for d_,xs in sorted(byd_.items()):
         if desc_code_of(xs[0]): continue
         cs_=sorted({x['code'] for x in xs if x.get('code')}); q_=sum(x['qty'] for x in xs); sp_=' / '.join(sorted({x['supplier'] for x in xs}))
+        fcs_={x.get('final_code') for x in xs if x.get('code') and x.get('final_code') and x['final_code']!=x['code']}
         if not cs_: IT_DESC_Q.append(dict(sup=sp_,desc=d_,qty=q_,why='no BOM material found - not counted'))
+        elif fcs_ and len(cs_)==1: IT_DESC_Q.append(dict(sup=sp_,desc=d_,qty=q_,why=f"the script chose {cs_[0]} from the description, MIS Final RM Code says {', '.join(sorted(fcs_))} - which is right?"))
         elif len(cs_)>=2: IT_DESC_Q.append(dict(sup=sp_,desc=d_,qty=q_,why=f"the same text is on {len(cs_)} codes ({', '.join(cs_)}): the description cannot tell them apart - MIS Final RM Code used"))
-    n2_=sum(1 for q_ in IT_DESC_Q if q_['why'].startswith('the same text'))
-    if n2_: print(f"WARNING: {n2_} In Transit description(s) sit on 2+ material codes (the description cannot tell them apart) - MIS Final RM Code used; answer on Settings DESCRIPTION CODE",flush=True)
+    n2_=sum(1 for q_ in IT_DESC_Q if not q_['why'].startswith('no BOM'))
+    if n2_: print(f"WARNING: {n2_} In Transit description(s) are not clear (2+ codes, or the script chose another code than MIS Final RM Code) - answer on Settings DESCRIPTION CODE",flush=True)
     if IT_DESC_BAD: print('WARNING: Settings DESCRIPTION CODE: '+', '.join(sorted(IT_DESC_BAD))+' is not a BOM material of this run - row not used',flush=True)
     return lines
 
