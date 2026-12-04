@@ -316,30 +316,20 @@ def _dms_two_rows(w, ck, d0, hr=2):
         if ar is not None: used.add(id(ar))
         AR_[r_]=ar; SUB_[r_]=(vp_subs(ar)+subst_subs(ar)) if ar is not None else []    # Settings ALLOWED VENDORS: one sub-row per supplier under the detail row (user 28-Nov-2026)
     cum=[0]
-    for r_ in mat: cum.append(cum[-1]+1+len(SUB_[r_]))
-    f=lambda r_: r_+cum[bisect.bisect_left(mat,r_)]                  # a material row keeps its place, its detail row + supplier sub-rows follow; rows below move down
+    for r_ in mat: cum.append(cum[-1]+len(SUB_[r_]))
+    f=lambda r_: r_+cum[bisect.bisect_left(mat,r_)]                  # a material row keeps its place, its supplier sub-rows follow (no detail row since 4-Dec-2026); rows below move down
     _remap_rows(w,f)
     for r_ in list(w.row_dimensions.keys()): w.row_dimensions[r_].hidden=False
     for r_ in mat:
-        n=f(r_); d=n+1; code=ck[r_].strip().upper(); pt=' '.join(str(per[r_] or '').replace('\n',' \u00b7 ').split())
-        pt='' if pt=='-' else pt
-        ar=AR_[r_]
-        if ar is None: miss.append(code); nx='next: -'
-        else: nx=next_arrival_text(ar,d0)
-        for c in range(1,last+1):                                 # row 1: numbers only, no line under it (the line is under the detail row)
+        n=f(r_); code=ck[r_].strip().upper()
+        if AR_[r_] is None: miss.append(code)
+        for c in range(1,last+1):                                 # a material with sub-rows: no line under its row (the line is under the last sub-row); alone: the line under it
             x=w.cell(n,c)
-            if c not in wkc: x.border=Border()
-        c0=w.cell(d,1); runs_=[TextBlock(InlineFont(rFont=('Segoe UI Symbol' if t_=='\u26a0' else FN),sz=9,color='FF'+(WAMB if t_=='\u26a0' else WRED)),t_) for t_ in re.split(r'(\u26a0)',pt) if t_] if pt else [TextBlock(InlineFont(rFont=FN,sz=9,color='FF'+WMUT),'no stock-zero day')]
-        c0.value=CellRichText(*runs_,TextBlock(InlineFont(rFont=FN,sz=9,color='FF'+WMUT),'   |   '+nx))     # the warning triangle = its own run: Segoe UI has no U+26A0, Excel's fallback font drew it black (user 28-Nov-2026); amber = the web's triangle (#F5A623)
-        for c in range(1,lastwk+1):
-            y=w.cell(d,c); y.fill=PatternFill('solid',fgColor='FFFFFF'); y.border=Border(bottom=Side(style='thin',color=WLINE))
-        long_=len(pt or 'no stock-zero day')+7+len(nx)>230                                   # a long list wraps to a 2nd line instead of being cut at the table edge
-        c0.alignment=Alignment(horizontal='left',vertical='center',indent=1,wrap_text=long_)
-        w.merge_cells(start_row=d,start_column=1,end_row=d,end_column=lastwk)
-        w.row_dimensions[n].height=18; w.row_dimensions[d].height=26 if long_ else 15
-        h_=hid.get(r_,False); w.row_dimensions[n].hidden=h_; w.row_dimensions[d].hidden=h_
+            if c not in wkc: x.border=Border(bottom=Side(style='thin',color=WLINE)) if not SUB_[r_] else Border()
+        w.row_dimensions[n].height=18
+        h_=hid.get(r_,False); w.row_dimensions[n].hidden=h_
         for k_,s in enumerate(SUB_[r_],1):                            # supplier sub-row: name, UOM, its stock; the line = in transit · stock zero · next (Action List supplier row)
-            q=d+k_; ink='FF'+('9AA19E' if s['nc'] else WMUT)
+            q=n+k_; ink='FF'+('9AA19E' if s['nc'] else WMUT)
             for c in range(1,lastwk+1):
                 y=w.cell(q,c); y.fill=PatternFill('solid',fgColor='F7F8F7'); y.border=Border(bottom=Side(style='thin',color=WLINE)) if k_==len(SUB_[r_]) else Border()
             for c,v in ((jn,vp_sub_name(s)),(ju,w.cell(n,ju).value if ju else None),(js,round(s['st']))):
@@ -369,7 +359,7 @@ def _dms_two_rows(w, ck, d0, hr=2):
         for r_ in mat:
             n=f(r_); cu_,li_=plan_cust_lines((AR_[r_] or {}).get('plan_l'))
             for k_,s_ in enumerate([None]+SUB_[r_]):
-                q=n if s_ is None else n+1+k_; cu_s,li_s=(cu_,li_) if s_ is None else (s_.get('cl') or ('-','-'))
+                q=n if s_ is None else n+k_; cu_s,li_s=(cu_,li_) if s_ is None else (s_.get('cl') or ('-','-'))
                 for c_,v_ in ((jcu,cu_s),(jli,li_s)):
                     y=w.cell(q,c_,v_)
                     if s_ is None: y.font=Font(name=FN,size=9,color='FF1F2D3D')
@@ -381,7 +371,7 @@ def _dms_two_rows(w, ck, d0, hr=2):
     w.cell(hr,hm,'Material (filter key)')._style=_cp.copy(w.cell(hr,jc)._style)
     for r_ in mat:
         v=days[r_]; nm_=w.cell(f(r_),jn).value
-        for n in range(f(r_),f(r_)+2+len(SUB_[r_])):                 # material, detail and supplier rows hide / show together
+        for n in range(f(r_),f(r_)+1+len(SUB_[r_])):                 # material and supplier rows hide / show together
             y=w.cell(n,hc,v if isinstance(v,(int,float)) and not isinstance(v,bool) else None); y.number_format='0.0'
             y=w.cell(n,hm,nm_); y.font=Font(name=FN,size=8,color='FF'+WMUT); y.alignment=Alignment(horizontal='left',vertical='center')
     w.column_dimensions[L(hc)].width=9; w.column_dimensions[L(hm)].width=30     # VISIBLE keys (user 1-Dec-2026 "difficult when I want to filter 1 material"):
@@ -398,15 +388,15 @@ def _dms_two_rows(w, ck, d0, hr=2):
             vis=sum((w.column_dimensions[L(c)].width or 8.43) for c in range(m_.min_col,m_.max_col+1) if c in keep)
             t_=w.cell(1,m_.min_col).value
             if isinstance(t_,str) and 0<vis<len(t_)*1.25: w.cell(1,m_.min_col).value=t_.split(' ')[0]
-    end=max(f(r_)+1+len(SUB_[r_]) for r_ in mat)
-    cust_filter_cols(w,hr,[(f(r_),f(r_)+1+len(SUB_[r_]),sorted({str(l_['cu']) for l_ in ((AR_[r_] or {}).get('plan_l') or []) if l_.get('mods')}),days[r_]) for r_ in mat],hc,hm+1,end)   # customer picker (user 2-Dec-2026)
+    end=max(f(r_)+len(SUB_[r_]) for r_ in mat)
+    cust_filter_cols(w,hr,[(f(r_),f(r_)+len(SUB_[r_]),sorted({str(l_['cu']) for l_ in ((AR_[r_] or {}).get('plan_l') or []) if l_.get('mods')}),days[r_]) for r_ in mat],hc,hm+1,end)   # customer picker (user 2-Dec-2026)
     for c in range(hc-6,hc+5):                                  # user 3-Dec-2026 'group column AO to AY': the last 6 weeks + the 4 filter keys + the customer list = AO..AY before the 2 new columns, now AQ..BA; expanded, the - / + button above collapses it
         if c>=1: w.column_dimensions[L(c)].outline_level=1
     w.column_dimensions.max_outline=1
     for r_ in mat:                                              # user 4-Dec-2026 'hide / unhide row 5, rows 3, 64, 107 still there': detail row + supplier / substitute
-        for q in range(f(r_)+1,f(r_)+2+len(SUB_[r_])): w.row_dimensions[q].outline_level=1     # sub-rows = ONE row group under their material (expanded;
+        for q in range(f(r_)+1,f(r_)+1+len(SUB_[r_])): w.row_dimensions[q].outline_level=1     # sub-rows = ONE row group under their material (expanded;
     w.sheet_properties.outlinePr.summaryBelow=False             # button 1 = one row per material, 2 = all); group label rows (RM / PM / CS) stay out of it
-    if miss: print(f"NOTE: {HEAT_NAME} (wsa_mrp) detail row: no ALERT row for {', '.join(sorted(set(miss)))} - 'next:' shows '-'",flush=True)
+    if miss: print(f"NOTE: {HEAT_NAME} (wsa_mrp): no ALERT row for {', '.join(sorted(set(miss)))} - no supplier sub-rows",flush=True)
     return len(mat)
 def _heat_final(w):
     """BOM Material Dashboard - Weekly, last step in both outputs (user, Nov 2026: "Bom material dashboard: group column E to N. Font size
