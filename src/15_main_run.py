@@ -154,6 +154,8 @@ def usage_sheet(wb_, usage):
             elif j_ in (j0_+nc_+3,): c_.fill=PatternFill('solid',fgColor=FG[k]); c_.alignment=Alignment(wrap_text=True,vertical='top')
     for j_,wd_ in enumerate([12,18,22,38,7]+[11]*nc_+[9,50,50,34,9,9,24],1): w_.column_dimensions[L(j_)].width=wd_
     w_.freeze_panes=w_.cell(2,j0_); w_.auto_filter.ref=f'A1:{L(len(heads))}{max(2,len(rows)+1)}'; w_.sheet_properties.tabColor='E3120B'
+    ind_=sheet_new('dms','Indirect Materials')                                  # user 4-Dec-2026 'Move Usage per module after indirect': tab right after Indirect Materials
+    if ind_ in wb_.sheetnames: wb_.move_sheet(w_,offset=wb_.sheetnames.index(ind_)+1-wb_.sheetnames.index(n_))
     return len(rows)
 def status_extras(dms_f, mrp_f, rop, usage=None):
     """Last step of 4_Status (user 4-Dec-2026), after the without-OEM columns: (1) 02 + 03: columns F:H (Line, Category, Item Category) = ONE

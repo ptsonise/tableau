@@ -211,4 +211,5 @@ updated yet. DMS 'Other Materials' mostly 'No demand' (PPC Count col K XLOOKUP).
 - -DCR + physical count: today the count is taken as covering the -DCR rolls (checker: 17-Nov count put DCR busbar under the base code). Ask: does the PPC count include -DCR stock? If NOT, add it.
 - Substitute RTV drum RMRTV00000006-DCR (DR) / RMRTV00000013 (ML): no KG conversion known -> substitute cover blank. Ask: KG per DR / per ML (PPC Count row).
 - A counted material whose SAP GR is posted BEFORE its count date is also in stock twice (count + pending line). Not in 5 A. Ask: drop those too?
+- **NEW RULE announced 4-Dec-2026, NOT BUILT YET**: BOM data only from a PPC sheet 'Usage per module' (planner creates it; replaces MIS BOM first + PPC 'BOM' sheet). Needs its layout first; until then the code still follows 'Demand' above.
 - Speed (~70 s): which outputs are opened daily + 'Timing:' line from user's PC - not answered.
