@@ -135,6 +135,9 @@ def status_extras(dms_f, mrp_f, rop):
             n_+=1
         if w_.auto_filter.ref: w_.auto_filter.ref=re.sub(r':[A-Z]+(\d+)$',lambda m_: ':'+L(at_+len(ROP_HEADS)-1)+m_.group(1),w_.auto_filter.ref)
         for j_ in range(1,w_.max_column+1): w_.column_dimensions[L(j_)].width=STATUS_COL_W     # every column the same width (user 4-Dec-2026 'all column same width size 11')
+        for j_ in range(at_+1,at_+len(ROP_HEADS)-1):                          # user 4-Dec-2026 'group column AJ to AQ' = AK:AQ: AJ stays visible like every band's first column (AJ hidden would join the AGING group AG:AI = one group AG:AQ); AR stays visible
+            cd_=w_.column_dimensions[L(j_)]; cd_.outline_level=1; cd_.hidden=True
+        w_.column_dimensions[L(at_+len(ROP_HEADS)-1)].collapsed=True; w_.column_dimensions.max_outline=1
         ln_=max([math.ceil(len(str(w_.cell(2,j_).value or ''))/(STATUS_COL_W-1)) for j_ in range(1,w_.max_column+1)]+[2])
         w_.row_dimensions[2].height=max(w_.row_dimensions[2].height or 0,12*ln_)               # header row tall enough for the wrapped names at that width
     try:                                                                      # 1_MRP sheets 16 + 21, values and look as they are
