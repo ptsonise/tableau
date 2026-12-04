@@ -724,7 +724,7 @@ def _count_main_table(ppc):
         _COUNT_MAIN[k]=(ppc,_CachedSheet(rows,'Count'))
     return _COUNT_MAIN[k][1]
 def find_ppc(folders):
-    """Newest workbook with 'Count' and 'BOM' sheets (a file name with 'PPC' wins), not an 1_MRP / Inbound output."""
+    """Newest workbook with 'Count' and 'Usage per module' sheets (the BOM source since 4-Dec-2026; the old 'BOM' sheet is not needed, user 4-Dec-2026 PPC file had none and was not found) (a file name with 'PPC' wins), not an 1_MRP / Inbound output."""
     best=[]
     for fo in folders:
         for f in glob.glob(os.path.join(fo,'*.xlsx')):
@@ -734,7 +734,7 @@ def find_ppc(folders):
             except Exception as _e_: _swallow(527,_e_); continue
             if not n and 'ppc' in bn.lower():      # a PPC file that cannot be opened (damaged / still downloading) is NOT 'no PPC file'
                 stop_run('finding the PPC workbook',file=f,why='the file is there but cannot be opened as an Excel workbook - save it again from Excel')
-            if {'Count','BOM'}<=n: best.append(('ppc' in bn.lower(),os.path.getmtime(f),f))
+            if {'Count','Usage per module'}<=n: best.append(('ppc' in bn.lower(),os.path.getmtime(f),f))
     return max(best)[2] if best else None
 def wb_ro(path):
     """wb_ro(path), parsed once and cached; re-read if the file changes. Your MRP.xlsx: BOM / Stock Count from the PPC workbook."""
@@ -847,8 +847,8 @@ if PPC_SRC[0] and 'Settings' in _sheetnames_raw(PPC_SRC[0]) and not NO_MRP:   # 
 elif USER_MRP is None and not NO_MRP: USER_MRP=_find_user_mrp()
 if USER_MRP: print(f'Your planning workbook (Settings, Index, masters; read only): {USER_MRP}')
 else: print('NOTE: no Settings sheet in the PPC workbook and no MRP.xlsx found - Settings from the last 1_MRP, else script defaults.')
-if PPC_SRC[0]: print(f'BOM and Stock Count read from: {os.path.basename(PPC_SRC[0])} (sheets BOM, Count'+(", module plan from '"+str(ppc_plan_name(_sheetnames(PPC_SRC[0])))+"')" if _has_ppc_plan(_sheetnames(PPC_SRC[0])) else ')'))
-else: print('WARNING: no PPC workbook (sheets Count + BOM) in the folder - physical stock counts come ONLY from the PPC Count sheet, so this run uses MB52 stock for every material; BOM is read from MRP.xlsx (if there)')
+if PPC_SRC[0]: print(f'BOM and Stock Count read from: {os.path.basename(PPC_SRC[0])} (sheets Usage per module, Count'+(", module plan from '"+str(ppc_plan_name(_sheetnames(PPC_SRC[0])))+"')" if _has_ppc_plan(_sheetnames(PPC_SRC[0])) else ')'))
+else: print('WARNING: no PPC workbook (sheets Count + Usage per module) in the folder - physical stock counts come ONLY from the PPC Count sheet, so this run uses MB52 stock for every material; BOM comes only from the PPC sheet Usage per module')
 USER_MB52_SHEET[0]=ppc_mb52_sheet(PPC_SRC[0]) if PPC_SRC[0] else None      # user 20-Nov-2026: "Find MB52 sheet from PPC from now on"
 if USER_MB52_SHEET[0]: USER_MB52[0]=PPC_SRC[0]
 else:
