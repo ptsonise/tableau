@@ -835,13 +835,13 @@ def usage_by_customer(r):
     agg={}; mods=0.0
     for l_ in r.get('plan_l') or []:
         if l_['k'] not in win: continue
-        mis=l_['rate']==1.0 and not str(l_.get('src') or '').startswith(('your BOM','MIS '))
+        mis=l_['rate']==1.0 and not str(l_.get('src') or '').startswith(('your BOM','Usage per module','MIS '))
         key=(l_['cu'],round(l_['rate']*l_['f'],10),mis,str(l_.get('src') or ''))
         a_=agg.setdefault(key,[0.0,0.0]); a_[0]+=l_['mods']; a_[1]+=l_['mods']*l_['rate']*l_['f']
         if not mis: mods+=l_['mods']
     u=r.get('uom') or ''; txt=[]; tot=0.0
     for (cu,rate,mis,src),(m_,q_) in sorted(agg.items(),key=lambda kv:-kv[1][1]):
-        tot+=q_; sr=re.sub(r'\s*\(.*$','',src) if src.startswith('your BOM') else src
+        tot+=q_; sr=re.sub(r'\s*\(.*$','',src) if src.startswith(('your BOM','Usage per module')) else src
         txt.append(f"{cu}: {q_:,.0f} {u} ({sr})" if mis else f"{cu}: {m_:,.0f} modules ({m_/up['days']:,.0f}/day) × {rate:,.6g} {u} = {q_:,.0f} {u} ({sr})")   # per day = ÷ production days (user 1-Dec-2026)
     return mods,txt,tot
 def sub_up_vals(sb, d0):

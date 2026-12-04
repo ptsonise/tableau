@@ -77,7 +77,6 @@ def build_new_mrp(DS, mis_path, out_path, prev_path=None, TD=None, old_mrp=None)
     ppm_=module_plan_from_pp(old_mrp,mis_path,DS['plant'],dates) if old_mrp else None   # your Production Plan drives the modules when available
     pp_rows=None; pp_issues=[]
     if ppm_ and ppm_[1]: modplan,pp_rows,pp_issues=ppm_
-    PP_ROWS_RUN[:]=list(pp_rows or [])                              # for 4_Status 'Usage per module' (taken before the without-OEM scenario run changes the plan)
     lineplan=line_plan(pp_rows)                                   # modules by production line (for the Production Line column)
     MOD_SHORT.clear(); MOD_SHORT.update(module_short_names(mis_path,{(L2_ or {}).get('bom') for L2_ in LINKS.values()}|{x_.get('bom') for x_ in pp_rows or []}))
     LINE_DISP.clear(); LINE_ORD.clear(); _cnt={}
@@ -114,11 +113,8 @@ def build_new_mrp(DS, mis_path, out_path, prev_path=None, TD=None, old_mrp=None)
     # MIS plan itself only for MIS customers your Production Plan does not have. CS / PM = your BOM x your modules (cspm_from_bom_pp).
     UBOM_UNIT_ISSUES.clear()
     BOM_ALIAS[0]=DS.get('alias') or {}; BOM_ALIAS[1]=DS.get('alias_factor') or {}
-    load_user_masters(SETTINGS_SRC[0]); build_alt_bom(mis_path,DS.get('alias') or {})       # alternatives per customer, before the plan
-    KNOWN_MATS.clear(); KNOWN_MATS.update(b_['mat'] for b_ in DS['blocks'])
-    bom_mis_questions(mis_path,pp_rows)                         # PPC BOM vs MIS BOM: open questions (Check sheet, Settings BOM SWAP, 7_Summary)
+    load_user_masters(SETTINGS_SRC[0]); load_user_bom_rm(SETTINGS_SRC[0]); upm_check(pp_rows)    # usage per module = PPC sheet 'Usage per module' ONLY; a plan customer without a column = WARNING
     DS_rm=dict(DS,blocks=rm_plan_from_mis(DS,mis_path,modplan,lineplan))
-    load_user_masters(SETTINGS_SRC[0]); build_alt_bom(mis_path,DS.get('alias') or {})       # your alternative BOM: standard -> alternatives
     maprows,map_issues=apply_supplier_map(DS_rm,maprows,add_new=not maprows)   # rows are added only when the sheet does not exist yet
     CUSTSUP_ROWS[:]=maprows                                                     # shown on the Settings sheet
     valt=line_substitutes(DS_rm,mis_path); vp_issues=list(SUBS_ISSUES)   # substitutes for some lines (Settings)
@@ -366,9 +362,6 @@ def build_new_mrp(DS, mis_path, out_path, prev_path=None, TD=None, old_mrp=None)
         kk=str(k).strip().upper()
         m=next((b['mat'] for b in DS['blocks'] if b['mat'].upper()==kk),None) or next((b['mat'] for b in DS['blocks'] if str(b.get('common') or '').upper()==kk or str(b.get('desc') or '').upper()==kk),None)
         if m: mat_rank[m]={a:r for a,r in v.items() if not a.startswith('_')}
-    try:                                                            # your alternative BOM counts for 'Line can run'
-        for k_,v_ in alt_bom_substitutes(A,DS,mis_path,pp_rows,nd).items(): valt.setdefault(k_,[]).extend(v_)
-    except Exception as ex_: print(f'NOTE: alternatives not used for line run days ({type(ex_).__name__}: {ex_})')
     alloc_stop,alloc_used=allocate_lines(DS,valt,cmap,line_rank,nd,mat_rank)
     for x in A:                       # 1 line + 1 source (skipped by allocate_lines): stop = pooled rule of line_run_days (user 29-Nov-2026, RMJUB167 'covered here' while the line stops)
         ln_={}
@@ -433,7 +426,7 @@ def build_new_mrp(DS, mis_path, out_path, prev_path=None, TD=None, old_mrp=None)
         for cx_ in dict.fromkeys(canon_cust(' '.join(str(y_.get('cust') or '').split())) for y_ in pp_rows or []):   # customers with a plan but no Settings daily target (Pepper, user 22-Nov-2026 "pepper and lucky same model, same bom"): usage line only, no target
             if not cx_ or any(_norm(cx_)==_norm(t_[0]) for t_ in CUST_TARGET): continue
             u_,s_=bom_usage_src(b['mat'],bool(b.get('count_stock')),cust_row(cx_))
-            if u_ and s_=='your BOM': src_.append(f"{cx_}: {u_:g} {b.get('uom') or ''} ({s_})".replace('  ',' '))   # your PPC BOM only (MIS-BOM-only project customers stay out)
+            if u_: src_.append(f"{cx_}: {u_:g} {b.get('uom') or ''} ({s_})".replace('  ',' '))
         x['usage_src']='\n'.join(src_) or None
         x['tgt_need_c']=nw; x['tgt_need_wo_c']=nwo; x['tgt_parts_c']=parts_; x['tgt_use_c']=use_; x['tgt_lines_c']=list(dict.fromkeys(cl_))
     for x in A:
@@ -533,13 +526,6 @@ def build_new_mrp(DS, mis_path, out_path, prev_path=None, TD=None, old_mrp=None)
         if lt_ is not None and k_<lt_: return f"ALERT inside lead time: {t_}  |  lead {lt_} d - short in {k_} d"
         return f"{t_}  |  lead {lt_} d - order in time ({k_-lt_} d spare)" if lt_ is not None else t_
     stk_raw_=DS.get('stock_raw') or {}; nm_={x_['b']['mat']:x_['b']['common'] for x_ in A}; cnr_=DS.get('cn_all') or {}
-    def alt_txt(x):                       # approved alternatives of this standard material (your BOM) with their MB52 stock
-        al_=ALT_BOM.get(x['b']['mat']) or {}
-        out_=[]
-        for c_,cus_ in sorted(al_.items()):
-            nm=nm_.get(c_) or str((cnr_.get(c_) or [None]*4)[3] or c_)
-            out_.append(f"{c_} {nm}: {stk_raw_.get(c_,0.0):,.0f} ({', '.join(sorted(cus_))})")
-        return '\n'.join(out_) or None
     def _desc(x):
         b=x['b']; c_=str(b.get('common') or '').strip(); d_=' '.join(str(b.get('desc') or '').split())
         return d_ if (not c_ or c_.lower() in d_.lower()) else (f"{c_} | {d_}" if d_ else c_)
@@ -595,8 +581,7 @@ def build_new_mrp(DS, mis_path, out_path, prev_path=None, TD=None, old_mrp=None)
           ('Days of cover (+ all in transit) (module plan)',lambda x:(round(x['pl_days'],1) if x.get('pl_days') is not None else None),'0.0',12,False),
           (f'Below Lead Time From (module plan)',lambda x:_cwv(x,'below','cw_p'),'dd-mmm-yy',12,False),
           ('Days Late (module plan)',lambda x:_cwv(x,'late','cw_p'),'0',9,False),
-          ('Open PO qty (PPC PR_PO)',lambda x:round(x.get('op_tot') or 0),'#,##0;-#,##0;"-"',12,False),
-          ('Alternative BOM (yours): code - stock - customers',alt_txt,None,46,True)]
+          ('Open PO qty (PPC PR_PO)',lambda x:round(x.get('op_tot') or 0),'#,##0;-#,##0;"-"',12,False)]
     from openpyxl.styles import Side as _Sd
     AL_INK='1F2D3D'; al_hb=Border(bottom=_Sd(style='medium',color='C9D2DC')); al_rb=Border(bottom=_Sd(style='thin',color='E3E8EE'))
     for j,(h,_,_,w,_) in enumerate(COLS,1):            # header row 4 = RM Issues: light grey, dark bold text, medium line below
@@ -834,7 +819,7 @@ def build_new_mrp(DS, mis_path, out_path, prev_path=None, TD=None, old_mrp=None)
     make_segment_xlsx(DS,sec('sg'))
     if not SCEN_L14[0]: build_etd_late(DS)                         # ETD alert = PPC PR_PO open PO lines (after the vendor pools: dead supplier known); before the Check rows
     try:
-        iss=build_checks(DS_mis,mis_path,None,LIMIT_DAYS=30)+cspm_checks(bom,cnt_rows,modplan,mis_names,d0)+bom_rate_checks(mis_path,bom,DS_mis,TD)+map_issues+pp_issues+unit_issues+mis_usage_check(mis_path,DS_mis)+ml_iss+list(ADVICE_ISSUES)+ubom_checks(SETTINGS_SRC[0],mis_path)+unit_bom_checks()
+        iss=build_checks(DS_mis,mis_path,None,LIMIT_DAYS=30)+cspm_checks(bom,cnt_rows,modplan,mis_names,d0)+map_issues+pp_issues+unit_issues+mis_usage_check(mis_path,DS_mis)+ml_iss+list(ADVICE_ISSUES)+ubom_checks(SETTINGS_SRC[0],mis_path)+unit_bom_checks()
         iss+=[dict(area='In transit',check='PPC Final RM Code does not match the shipment - traced code used',sev='High' if (f['qty'] or 0)>0 else 'Low',
                    material=f['desc'][:60],code=f"{f['shipped']} (MIS: {f['mis']})",a_lab='Pending qty',a=round(f['qty'] or 0),b_lab='',b=None,diff=None,
                    detail=f"Shipment '{f['desc'][:60]}' matches {f['shipped']} ({f['cd_s'][:40]}) not {f['mis']} ({f['cd_m'][:40]}); PO {f['po']}, {str(f['sup'] or '')[:25]}; how: {f.get('how','')[:90]}",

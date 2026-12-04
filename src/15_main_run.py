@@ -112,18 +112,8 @@ def status_rop_rows(dms_f):
                 elif sb.get('sub'): d_[i_]=rop_vals(sb['sub'],sb.get('need'),sb.get('lt'),(sb.get('ev') or {}).get('stock'),(sb.get('ev') or {}).get('tr_tot'),subst=sb['sub'])
                 else: d_[i_]=rop_vals(par,sb.get('need'),sb.get('lt'),sb.get('st'),sb.get('it'),sup=sb.get('sup'))
     return out
-def usage_codes():
-    """Materials of 'Usage per module': every material of the run (ALERT rows, supplier / substitute sub-rows left out; all planned blocks; CS / PM of your BOM) = {code: (name, unit)}."""
-    d_={}
-    for c_,b_ in ((CAP[0] or {}).get('blocks') or {}).items(): d_[c_]=(' '.join(str(b_.get('desc') or '').split()),b_.get('uom') or '')
-    for r_ in ALERT_ROWS:
-        if r_.get('sup_row') or not r_.get('code'): continue
-        d_[str(r_['code']).strip()]=(' '.join(str(r_.get('name') or '').split()),r_.get('uom') or '')
-    for k_ in CS_RATE:
-        if len(k_)==2 and k_[1] not in d_: d_[k_[1]]=('','')
-    return d_
 def usage_sheet(wb_, usage):
-    """4_Status sheet 'Usage per module' (user 4-Dec-2026, = sheet '2 Usage per module' of the BOM analysis; columns in `USAGE_COL_ORDER`): one row per material, one column per customer
+    """4_Status sheet 'Usage per module' (user 4-Dec-2026, = sheet '2 Usage per module' of the BOM analysis): one row per material, one column per customer
        = usage per module in the BOM unit (blank = the customer does not use it, grey), then count / used by / not used by / same qty? / min / max / source. Green = same code and qty
        for every customer, yellow = same code, qty differs or only some customers, red = one customer. Values of `usage_per_module_table`, no new number."""
     cols,rows=usage
@@ -136,14 +126,12 @@ def usage_sheet(wb_, usage):
     w_.row_dimensions[1].height=36
     FG={'g':'D1FAE5','y':'FEF3C7','r':'FEE2E2'}; GREY=PatternFill('solid',fgColor='F3F4F6')
     cat_o={'Raw Material':0,'Packaging':1,'Consumables':2}
-    k_cs=len({k_[0] for k_ in CS_RATE if len(k_)==2})
     for r_,x_ in enumerate(sorted(rows,key=lambda x_:(cat_o.get(x_['cat'],9),x_['cat'],str(x_['group']),x_['code'])),2):
         q_=x_['q']; used=[l_ for l_ in lab_ if l_ in q_]; unused=[l_ for l_ in lab_ if l_ not in q_]; vs=[q_[l_] for l_ in used]
-        same=max(vs)-min(vs)<=1e-9*max(1.0,max(vs)); cs=x_['code'][:2].upper() in ('CS','PM')
+        same=max(vs)-min(vs)<=1e-9*max(1.0,max(vs))
         if len(used)==1: how='ONE customer column only'; k='r'
         elif not unused: how='ALL customers, same qty' if same else 'ALL customers, DIFFERENT qty'; k='g' if same else 'y'
         else: how=f'SOME customers ({len(used)} of {nc_}), same qty' if same else f'SOME customers ({len(used)} of {nc_}), DIFFERENT qty'; k='y' if same else 'r'
-        if cs: how+=f' (CS/PM: only the {k_cs} customers with a PPC BOM are known)'
         vals=[x_['cat'],x_['group'] or None,x_['code'],x_['name'],x_['uom']]+[q_.get(l_) for l_ in lab_]+[len(used),', '.join(used),', '.join(unused) or None,how,min(vs),max(vs),x_['src']]
         for j_,v_ in enumerate(vals,1):
             c_=w_.cell(r_,j_,v_); c_.font=Font(name='Calibri',size=9)
@@ -292,7 +280,7 @@ if __name__=='__main__':
         except SystemExit: raise
         except Exception as ex_: stop_run('building 2_WSA from your WSA file',ex_,file=WSA_FILE[0])
         ROP_ROWS={}; USAGE_PM=None
-        try: USAGE_PM=usage_per_module_table(usage_codes())                                 # BEFORE the scenario run (user 4-Dec-2026 'usage per module' sheet)
+        try: USAGE_PM=usage_per_module_table()                                 # BEFORE the scenario run (user 4-Dec-2026 'usage per module' sheet)
         except Exception as ex_: import traceback; traceback.print_exc(); print(f'WARNING: 4_Status Usage per module not calculated ({type(ex_).__name__}: {ex_})')
         try: ROP_ROWS=status_rop_rows(os.path.join(out_dir(),outfile_name('dms','xlsx')))      # BEFORE the scenario run (it overwrites the supplier rows / SS_STATS)
         except Exception as ex_: import traceback; traceback.print_exc(); print(f'WARNING: 4_Status reorder point not calculated ({type(ex_).__name__}: {ex_})')

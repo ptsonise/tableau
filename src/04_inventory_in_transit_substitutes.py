@@ -494,7 +494,6 @@ def make_substitute_advice_xlsx(A, DS, d0, path, mis_path=None):
                 if t['fam']=='Glass': continue                     # front glass never replaces back glass (and the other way)
                 g='B'; notes=notes+[f"MIS BOM uses it as {'/'.join(sorted(cb['role']))} layer, this material is {'/'.join(sorted(tb['role']))}"]
             if c_ in MX['replace'].get(b['mat'],set()): g='A'; notes=[f"MIS RM Status 'Replace Material Code' links these two codes"]+notes
-            if c_ in (ALT_BOM.get(b['mat']) or {}): g='A'; notes=[f"YOUR ALTERNATIVE BOM (PPC BOM code not in the MIS Standard BOM) for {', '.join(sorted(ALT_BOM[b['mat']][c_]))}"]+notes
             sa_=[z_ for z_ in sap_alt.get(b['mat'],[]) if z_[0]==c_]
             if sa_: g='A'; notes=[f"YOUR SAP BOM (MRP.xlsx, CS/PM BOM) uses this code for {', '.join(dict.fromkeys(z_[1] for z_ in sa_))} ({sa_[0][2]}, valid from {sa_[0][3]}) where the MIS BOM has {b['mat']}"]+notes
             if plan_jb and c_ in plan_jb: g='A'; notes=[f"MIS Total Plan Req 'JB Type' says the module(s) {', '.join(sorted(plan_bn))} use JB {'/'.join(sorted(plan_jbt))} = this code"]+notes

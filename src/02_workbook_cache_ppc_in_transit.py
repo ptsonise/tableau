@@ -94,7 +94,7 @@ def _unit_tables():
     if not PPC_SRC[0]: return UNIT_T
     try:
         w=_wb_ro_raw(PPC_SRC[0])
-        for d in bom_rows_std([list(r) for r in w['BOM'].iter_rows(values_only=True)]) or []:
+        for d in upm_rows(PPC_SRC[0]):
             u=' '.join(str(d.get('UoM') or '').split()).upper()
             if _usyn(u): UNIT_T['bom'].setdefault(str(d['Component']).strip(),u)
         rows=[list(r) for r in _count_main_table(w).iter_rows(values_only=True)] if 'Count' in w.sheetnames else []
@@ -633,7 +633,7 @@ def ppc_plan_name(names):
 def _has_ppc_plan(names): return ppc_plan_name(names) is not None
 def index_models(base):
     """MRP.xlsx 'Index' table 'Customer | OA | Module Model': plan customer (lower case) -> Module Model (BIN-...). The PPC plan sheet has
-       no model (1-Dec-2026); the model links a plan customer to the PPC BOM rows of that FG Material (`bom_rows_std`). {} = no table."""
+       no model (1-Dec-2026); the model links a plan customer to its Module Model. {} = no table."""
     if base is None or 'Index' not in base.sheetnames: return {}
     rows=[list(r) for r in base['Index'].iter_rows(values_only=True)]
     for i,r in enumerate(rows[:10]):
@@ -653,8 +653,6 @@ def ppc_plan_sheet(ppc, base=None):
     sn=ppc_plan_name(ppc.sheetnames); rows=read_block_plan(ppc[sn]); mdl=index_models(base)
     merged=[(d.to_pydatetime(),ln,wp,cu,q,(mw if isinstance(mw,(int,float)) and not isinstance(mw,bool) else (q*wp/1e6 if isinstance(wp,(int,float)) else None)),'USA',mdl.get(cu.lower()))
             for d,ln,wp,cu,q,mw in rows if not is_az_line(ln) and not (SCEN_L14[0] and _line_key(ln) not in NO_OEM_LINES)]     # Arizona plant ignored (user 1-Dec-2026); 4b_Status_L1-4 scenario: OEM lines out
-    nomod=sorted({r[3] for r in merged if r[4] and not r[7]})
-    if nomod and not PLAN_NOTE[0]: print(f"NOTE: plan customer(s) with no Module Model on the 'Index' sheet (PPC workbook) (BOM by customer name = PPC BOM 'Customers' list, else MIS Standard BOM): {', '.join(nomod)}",flush=True)
     merged.sort(key=lambda r:(pd.Timestamp(r[0]),str(r[1])))
     tot={}
     for r in merged: tot[r[1]]=tot.get(r[1],0.0)+r[4]

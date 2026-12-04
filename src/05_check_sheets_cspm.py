@@ -299,34 +299,22 @@ def read_user_inputs(prev_daily, old_mrp, mis_names, model2bn=None):
     """BOM and Stock Count from YOUR MRP workbook (MRP.xlsx) - it is the master. The previous 1_MRP is used only when your
        MRP has no such sheet. MIS BOM Name (link to the MIS plan) is not on your BOM: it is taken from the BOM sheet column
        if you add one, else from your Production Plan (customers using that Module Model), else the previous 1_MRP, else a guess."""
-    bom=[]; count_hdr=None; count=[]; src=None; prev_map={}
+    bom=[]; count_hdr=None; count=[]; src=None
     model2bn=model2bn or {}
     def load(path):
         if not path or not os.path.exists(path): return None
         try: return wb_ro(path)
         except Exception as _e_: _swallow(3115,_e_); return None
-    wp=load(prev_daily)
-    if wp is not None and 'BOM' in wp.sheetnames:          # MIS BOM Name chosen earlier for each Module Model
-        rows=[list(r) for r in wp['BOM'].iter_rows(values_only=True)]
-        hr=next((i for i,r in enumerate(rows) if 'Component' in r and 'Quantity' in r),None)
-        if hr is not None and 'MIS BOM Name' in rows[hr]:
-            im,ib=rows[hr].index('Module Model'),rows[hr].index('MIS BOM Name')
-            for r in rows[hr+1:]:
-                if r[im] and r[ib]: prev_map.setdefault(str(r[im]).strip(),r[ib])
     for path in (old_mrp,prev_daily):
         wb=load(path)
         if wb is None: continue
-        if 'BOM' in wb.sheetnames and not bom:
-            rows=[list(r) for r in wb['BOM'].iter_rows(values_only=True)]
-            std_=bom_rows_std(rows)                                  # old or new column layout
-            if std_ is not None:
-                for d0_ in std_:
-                    d={c:d0_.get(c) for c in BOM_COLS}; d['Material group']=d0_.get('Material group'); d['Line #']=d0_.get('Line #'); d['Lines']=d0_.get('Lines')     # '<standard>_Alt' = CS / PM alternative (cspm_alt_fold)
-                    if not d['Component']: continue
-                    mdl=str(d['Module Model'] or '').strip()
-                    if not d['MIS BOM Name']: d['MIS BOM Name']=model2bn.get(mdl) or prev_map.get(mdl) or _guess_mis_bom(mdl,mis_names)
-                    bom.append(d)
-                src=src or path
+        if not bom and path==old_mrp and PPC_SRC[0]:                 # BOM data = the PPC sheet 'Usage per module' ONLY (user 4-Dec-2026)
+            for d0_ in upm_rows(PPC_SRC[0]):
+                d={c:d0_.get(c) for c in BOM_COLS}; d['Material group']=d0_.get('Material group'); d['Line #']=d0_.get('Line #'); d['Lines']=d0_.get('Lines')
+                mdl=str(d['Module Model'] or '').strip()
+                if mdl and not d['MIS BOM Name']: d['MIS BOM Name']=model2bn.get(mdl) or _guess_mis_bom(mdl,mis_names)
+                bom.append(d)
+            src=src or path
         if 'Stock Count' in wb.sheetnames and count_hdr is None and PPC_SRC[0] and path==old_mrp:   # ONLY the PPC 'Count' sheet
             hdr_,rws_=count_header_and_rows(wb['Stock Count'].iter_rows(values_only=True))
             if hdr_ is not None:
