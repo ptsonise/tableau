@@ -91,6 +91,7 @@ def ubom_rate(ucust_norm, block_code, alias, factor, buom=None, bname=None, line
     if line in (None,''):                    # no line given: the customer's largest usage over its line groups (an Imperial column next to the customer's own column is NOT added up)
         ks={k for qs in rows.values() for _,_,ls_ in qs if ls_ for k in ls_}
         if ks: return max((ubom_rate(ucust_norm,block_code,alias,factor,buom,bname,k) or 0.0) for k in ks|{'(other)'})
+    if oem_ignored(block_code,line): return 0.0     # Settings IGNORE FOR OEM: this material is not used on the OEM lines
     best=0.0; bu=str(buom or '').strip().upper()
     for c,qs in rows.items():
         if alias.get(c,c)!=block_code: continue
@@ -203,6 +204,7 @@ def bom_usage(mat, cs, pp_row):
         if lk_ is None:                      # no line given: the largest usage over the customer's line groups (Imperial column not added to its own column)
             ks_={k for _,ls_ in qs_ if ls_ for k in ls_}
             return max([sum(q_ for q_,ls_ in qs_ if not ls_ or k in ls_) for k in ks_|{'(other)'}]) if ks_ else sum(q_ for q_,_ in qs_)
+        if oem_ignored(mat,pp_row.get('line')): return 0.0     # Settings IGNORE FOR OEM
         return sum(q_ for q_,ls_ in qs_ if not ls_ or lk_ in ls_)     # a row for other lines only does not count here
     return ubom_rate(cu_n,mat,BOM_ALIAS[0],BOM_ALIAS[1],None,None,pp_row.get('line')) or 0.0
 
@@ -252,7 +254,7 @@ def rm_plan_from_mis(DS, mis_path, modplan, lineplan=None):
                 for cu,v in modplan[bn].items():                    # usage per module = PPC sheet 'Usage per module' (`ubom_rate`)
                     cu_n=ucu.get(_norm(cu)); lines_=(lineplan.get(bn) or {}).get(cu)
                     rt_=lambda ln_: ((ubom_rate(cu_n,c,alias,fac,b0.get('uom'),b0.get('common'),ln_) if cu_n else None) or 0.0,'upm')
-                    if lines_ and cu_n and bom_line_keys(cu_n):     # a line-only Settings row: usage per line (modules on no line = all-line usage)
+                    if lines_ and cu_n and (bom_line_keys(cu_n) or c in OEM_IGNORE):     # a line-only Settings row: usage per line (modules on no line = all-line usage)
                         rest_=[max(0.0,v[k]-sum(lv[k] for lv in lines_.values())) for k in range(nd)]
                         segs=[(ln,lv)+rt_(ln) for ln,lv in lines_.items()]+([(None,rest_)+rt_(None)] if any(x_>1e-9 for x_ in rest_) else [])
                         tot_=None

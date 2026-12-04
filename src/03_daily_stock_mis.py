@@ -307,7 +307,7 @@ def build_daily_stock(mis_path, start=None, ndays=None):
     jw_neg={c_:q_ for c_,q_ in jw.items() if q_<-0.005}            # JW counts since 1-Dec-2026: a negative JW total is not stock - not counted (0)
     if jw_neg: print("WARNING: MIS 'RM Status for OEM JW' has a NEGATIVE JW at the OEM for "+', '.join(f"{c_} ({q_:,.1f})" for c_,q_ in sorted(jw_neg.items()))
                      +" - counted as 0 (fix it in MIS)",flush=True)
-    jw={c_:(0.0 if (c_ in jw_neg or SCEN_L14[0]) else q_) for c_,q_ in jw.items()}      # 4b_Status_L1-4 scenario: no JW stock at the OEM
+    jw={c_:(0.0 if (c_ in jw_neg or c_ in OEM_IGNORE or SCEN_L14[0]) else q_) for c_,q_ in jw.items()}      # 4b_Status_L1-4 scenario: no JW stock at the OEM
     raw_stock=dict(stock); raw_jw=dict(jw)          # untouched copies, for the 'raw stock (own unit)' text
     # Alternate codes: other material codes with the same MIS Common Name as a dashboard material (e.g. Cell Fixation Tape T50:
     # dashboard RMTTT00000010 = 50 m rolls, stock and shipments on RMTTT00000018 = 100 m rolls). MIS converts their STOCK through
@@ -519,7 +519,7 @@ def build_daily_stock(mis_path, start=None, ndays=None):
     bmats_all={b['mat'] for b in blocks}
     for r_ in rs.itertuples(index=False):
         c_=str(r_[1] or '').strip(); q_=r_[11] if len(r_)>11 and isinstance(r_[11],(int,float)) else 0.0
-        if not q_ or c_ in jw_neg or SCEN_L14[0]: continue              # negative JW total: not counted (= jw above); 4b_Status_L1-4 scenario: no JW stock
+        if not q_ or c_ in jw_neg or c_ in OEM_IGNORE or SCEN_L14[0]: continue              # negative JW total: not counted (= jw above); 4b_Status_L1-4 scenario: no JW stock
         if c_ in bmats_all: tgt_,f_=c_,1.0
         elif alias.get(c_) in bmats_all and c_ in tape_factor: tgt_,f_=alias[c_],(tape_factor.get(c_) or 1.0)
         else: continue

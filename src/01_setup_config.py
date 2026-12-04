@@ -504,7 +504,11 @@ def usage_parts(P, lt, k0=0):
     n=max(1,int(lt or LEAD_TIME_RM or 1)); nz=[v for v in list(P or [])[k0:k0+n] if v>0]
     return dict(k0=k0,n=n,days=len(nz),tot=float(sum(nz)),ud=(sum(nz)/len(nz)) if nz else None)
 NO_OEM_LINES={'L1','L2','L3','L4'}     # USA Lines 1-4 = the plant without the OEM lines (Imperial, Runergy); Action List + the 4b_Status_L1-4 scenario
-SCEN_L14=[False]                       # True = the 4b_Status_L1-4 pass (user 2-Dec-2026): module plan of USA Lines 1-4 only (`plan_line_ok`, `ppc_plan_sheet`) and NO JW stock at the OEM (`build_daily_stock`); everything else = the main logic
+OEM_IGNORE=set()                       # Settings IGNORE FOR OEM (user 4-Dec-2026): material codes the OEM lines (Imperial, Runergy) do NOT use: no OEM plan demand, no JW stock at the OEM
+def oem_ignored(code, line):
+    """True = `code` is on Settings IGNORE FOR OEM and `line` is an OEM line (not USA Line 1-4, not blank, not the '(other)' group): its usage there = 0. ONE rule for RM + CS / PM."""
+    return bool(OEM_IGNORE) and str(code or '').strip().upper() in OEM_IGNORE and line not in (None,'','(other)') and _line_key(line) not in NO_OEM_LINES
+SCEN_L14=[False]                      # True = the 4b_Status_L1-4 pass (user 2-Dec-2026): module plan of USA Lines 1-4 only (`plan_line_ok`, `ppc_plan_sheet`) and NO JW stock at the OEM (`build_daily_stock`); everything else = the main logic
 def plan_wo_oem(b):
     """Module plan of a material per day WITHOUT the OEM lines (USA Lines 1-4 only): ONE rule for the Action List and 4_Status (user 2-Dec-2026)."""
     nd_=len(b.get('plan') or []); p_=[0.0]*nd_
