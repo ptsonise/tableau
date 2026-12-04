@@ -916,7 +916,7 @@ def make_daily_stock_xlsx(DS, path, title='MRP Daily', table='MRPDaily', weekly_
                 C(rSS,col,SSv[k]); C(rRP,col,RPv[k]); paint_rop(rs_,col,S[k],RPv[k])
         if rowmap is not None: rowmap.append(dict(b=b,rp=rp,rs=rs_,rt=rt,ro=ro,ra=ra,ri=ri,rj=rj,rss=rSS,rrp=rRP,rc=list(rc),custs=list(custs),C0=C0,ND=ND))
         r=rRP+1; TD=TDg
-        for sp in (b.get('sup') if multi_sup(b) else None) or []:                 # supplier detail (only when 2+ suppliers share the material)
+        for sp in (b.get('sup') if vend_rule_sup(b,DS.get('alias')) else None) or []:     # supplier detail: 2+ suppliers, or a Settings ALLOWED VENDORS rule (user 4-Dec-2026)
             nd=len(dates); has_plan='plan' in sp; TDs=b.get('td') or TDg      # supplier rows use the material's own target days
             if has_plan:     # customers mapped to this supplier on the 'Customer Supplier' sheet: own plan, projected stock and cover
                 sP,s1,s2,s3,sI=r,r+1,r+2,r+3,r+4

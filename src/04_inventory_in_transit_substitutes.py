@@ -12,6 +12,13 @@ def multi_sup(b):
         if str(sp.get('name') or '').upper()=='UNASSIGNED': continue
         if float(sp.get('stock') or 0)>0 or sum(sp.get('transit') or [])>0 or sum(sp.get('plan') or [])>0: n+=1
     return n>=2
+def vend_rule_sup(b, al=None):
+    """MRP Daily supplier block shown (user 4-Dec-2026 'yes' = sheet 09 supplier rows for every material with a Settings ALLOWED VENDORS rule,
+       even ONE supplier, = the ALERT / 4_Status / 5_Web sub-rows): 2+ active suppliers (`multi_sup`), or a vendor rule + 1 active supplier."""
+    if multi_sup(b): return True
+    al=al or {}
+    if b['mat'] not in {al.get(c_,c_) for c_ in (str(r_.get('Code') or '').strip() for r_ in SET_CUSTSUP or [] if r_.get('Customer') and r_.get('Supplier'))}: return False
+    return any(str(sp.get('name') or '').upper()!='UNASSIGNED' and (float(sp.get('stock') or 0)>0 or sum(sp.get('transit') or [])>0 or sum(sp.get('plan') or [])>0) for sp in b.get('sup') or [])
 def cover_days(stock, plan, inflow, openpo):
     """Same rules as the Summary formulas: days until projected stock first goes below zero (len(plan) = no run-out).
        1 existing stock only, 2 + inflow (in transit + adhoc), 3 + inflow + open PO."""

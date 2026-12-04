@@ -105,7 +105,7 @@ def status_rop_rows(dms_f):
 def status_extras(dms_f, mrp_f, rop):
     """Last step of 4_Status (user 4-Dec-2026), after the without-OEM columns: (1) 02 + 03: columns F:H (Line, Category, Item Category) = ONE
        collapsed outline group; (2) 02 + 03: band 'REORDER POINT · when / what to order' at the right end (`ROP_HEADS`, values of `status_rop_rows`,
-       header notes = `ROP_NOTES`); (3) 1_MRP sheets 16 'Module Plan' + 21 'ALERT Plan lines' copied in as they are. Presentation of `ss_rop`, no new rule."""
+       header notes = `ROP_NOTES`); (3) 1_MRP sheets 16 'Module Plan' + 21 'ALERT Plan lines' + 09 'MRP Daily' copied in as they are. Presentation of `ss_rop`, no new rule."""
     import copy, io
     from openpyxl.comments import Comment
     wb_=load_workbook(dms_f); n_=0
@@ -131,13 +131,15 @@ def status_extras(dms_f, mrp_f, rop):
         if w_.auto_filter.ref: w_.auto_filter.ref=re.sub(r':[A-Z]+(\d+)$',lambda m_: ':'+L(at_+len(ROP_HEADS)-1)+m_.group(1),w_.auto_filter.ref)
     try:                                                                      # 1_MRP sheets 16 + 21, values and look as they are
         with open(mrp_f,'rb') as h_: wm_=load_workbook(io.BytesIO(h_.read()))
-        for o_ in ('Module Plan','ALERT Plan lines'):
+        for o_ in ('Module Plan','ALERT Plan lines','MRP Daily'):         # + '09 Daily' (user 4-Dec-2026 '4_status, i want sheet 09 from mrp')
             s_=sheet_new('mrp',o_)
             if s_ not in wm_.sheetnames: print(f'NOTE: 1_MRP sheet {s_} not found - not copied to 4_Status'); continue
             if o_ in wb_.sheetnames: del wb_[o_]
             d_=wb_.create_sheet(o_); _copy_sheet_to(wm_[s_],d_); d_.freeze_panes=wm_[s_].freeze_panes
             if wm_[s_].auto_filter.ref: d_.auto_filter.ref=wm_[s_].auto_filter.ref
-    except Exception as ex_: print(f'NOTE: 1_MRP Module Plan / ALERT Plan lines not copied to 4_Status ({type(ex_).__name__}: {ex_})')
+            for cf_ in wm_[s_].conditional_formatting:                 # colour rules (MRP Daily: Inv. Days red / yellow / green, stock < 0)
+                for ru_ in cf_.rules: d_.conditional_formatting.add(str(cf_.sqref),ru_)
+    except Exception as ex_: print(f'NOTE: 1_MRP Module Plan / ALERT Plan lines / MRP Daily not copied to 4_Status ({type(ex_).__name__}: {ex_})')
     wb_.save(dms_f); xlsx_font(dms_f)
     return n_
 def make_status_l14(mis, prev):

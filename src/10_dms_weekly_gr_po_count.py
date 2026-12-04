@@ -403,6 +403,9 @@ def _dms_two_rows(w, ck, d0, hr=2):
     for c in range(hc-6,hc+5):                                  # user 3-Dec-2026 'group column AO to AY': the last 6 weeks + the 4 filter keys + the customer list = AO..AY before the 2 new columns, now AQ..BA; expanded, the - / + button above collapses it
         if c>=1: w.column_dimensions[L(c)].outline_level=1
     w.column_dimensions.max_outline=1
+    for r_ in mat:                                              # user 4-Dec-2026 'hide / unhide row 5, rows 3, 64, 107 still there': detail row + supplier / substitute
+        for q in range(f(r_)+1,f(r_)+2+len(SUB_[r_])): w.row_dimensions[q].outline_level=1     # sub-rows = ONE row group under their material (expanded;
+    w.sheet_properties.outlinePr.summaryBelow=False             # button 1 = one row per material, 2 = all); group label rows (RM / PM / CS) stay out of it
     if miss: print(f"NOTE: {HEAT_NAME} (4_Status) detail row: no ALERT row for {', '.join(sorted(set(miss)))} - 'next:' shows '-'",flush=True)
     return len(mat)
 def _heat_final(w):
