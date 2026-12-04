@@ -519,7 +519,8 @@ def usage_day(P, lt, k0=0):
 #   SS = z(service level of the ABC x XYZ class) x sqrt(LT x sd_day^2 + Usage/Day^2 x sd_LT^2) ; ROP = Usage/Day x LT + SS
 SS_SL={'AX':98,'AY':97,'AZ':95,'BX':95,'BY':95,'BZ':92,'CX':90,'CY':90,'CZ':90,'PM':90}   # service level % per class - Settings table SAFETY STOCK
 SS_LT_SD_PCT=25                     # lead-time variation (% of lead time) when the lead time log has < 2 shipments - Settings row
-ROP_ORDER_COVER_DAYS=21             # 4_Status REORDER POINT: order qty = Usage/Day x 21 = always 21 days of cover (user 4-Dec-2026 'coverage days is always 21 days')
+ROP_ORDER_LT_X=1                    # 4_Status REORDER POINT: order qty = Usage/Day x lead time x this (order-up-to = reorder point + that), user 4-Dec-2026, value not confirmed
+ROP_ORDER_COVER_DAYS=21             # 4_Status REORDER POINT scenario columns: lots of Usage/Day x 21 = always 21 days of cover (user 4-Dec-2026 'add 2 more column for adjust scenario')
 INPUT_MAX_AGE_DAYS=2                # input check (validate_inputs): WARNING when an input file was saved more than 2 days ago - Settings row 'Input file max age (days)' / --max-age N
 SS_STATS={}                         # material code -> dict(cv = daily demand variation, sd_lt = lead-time std days, n_lt, cls = 'AX'..'PM')
 def demand_cv(P, lt, k0=0):

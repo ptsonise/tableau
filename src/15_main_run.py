@@ -50,7 +50,8 @@ def add_scen_cols(main_f, l14_f):
     return n_
 STATUS_COL_W=11      # 4_Status Direct + Indirect Materials: every column width (user 4-Dec-2026)
 ROP_HEADS=('Lead time (days)','Service level (ABC x XYZ class)','Safety stock','Reorder point (ROP)','Open PO (not shipped, PPC PR_PO)',
-           'Inventory position (stock + in transit + open PO)','Order by','Order qty','Order qty cover (days)')
+           'Inventory position (stock + in transit + open PO)','Order by','Order qty','Order qty cover (days)',
+           f'Order by ({ROP_ORDER_COVER_DAYS}-day lots)',f'Order qty ({ROP_ORDER_COVER_DAYS}-day lots)')
 ROP_NOTES={'Lead time (days)':'Transit lead time of the material = every day threshold (Settings TRANSIT LEAD TIME > lead time log median > fallback 49 RM / 14 CS-PM).',
            'Service level (ABC x XYZ class)':'Class from ABC (value) x XYZ (weekly demand variation), PM for packaging; service level % = Settings SAFETY STOCK table; z = normal value of that %.',
            'Safety stock':'z x SQRT(lead time x daily-usage std^2 + Usage/Day^2 x lead-time std^2) - `ss_rop`, the same number as 1_MRP MRP Daily row Safety stock.',
@@ -58,21 +59,28 @@ ROP_NOTES={'Lead time (days)':'Transit lead time of the material = every day thr
            'Open PO (not shipped, PPC PR_PO)':'PPC PR_PO PO lines not shipped yet with a delivery date (net of SAP GR + MIS In Transit; a supplier no customer may use is left out).',
            'Inventory position (stock + in transit + open PO)':'Stock the shortage dates use + MIS in transit + open PO (supply no customer may use is not counted).',
            'Order by':'Inventory position <= reorder point: today (order now). Else today + (inventory position - reorder point) / Usage/Day = the day the position reaches the reorder point.',
-           'Order qty':f'Usage/Day x {ROP_ORDER_COVER_DAYS} days, rounded up (ROP_ORDER_COVER_DAYS): every order covers {ROP_ORDER_COVER_DAYS} days of usage. No MOQ / pack size.',
-           'Order qty cover (days)':'Order qty / Usage/Day (unrounded) = days of usage this order covers.'}
+           'Order qty':'Order-up-to level - inventory position on the order date; order-up-to = reorder point + Usage/Day x lead time (ROP_ORDER_LT_X). Order now = ROP + Usage/Day x lead time - position; later = Usage/Day x lead time. No MOQ / pack size.',
+           'Order qty cover (days)':'Order qty / Usage/Day (unrounded) = days of usage the Order qty covers.',
+           f'Order by ({ROP_ORDER_COVER_DAYS}-day lots)':f'Scenario: the same order-up-to level, ordered in lots of {ROP_ORDER_COVER_DAYS} days of usage. Order when the inventory position falls to order-up-to - Usage/Day x {ROP_ORDER_COVER_DAYS} (= reorder point + Usage/Day x (lead time - {ROP_ORDER_COVER_DAYS})): today if it is already there, else today + (position - that level) / Usage/Day. Earlier than Order by when the lead time is over {ROP_ORDER_COVER_DAYS} days.',
+           f'Order qty ({ROP_ORDER_COVER_DAYS}-day lots)':f'Scenario: Usage/Day x {ROP_ORDER_COVER_DAYS}, rounded up = always {ROP_ORDER_COVER_DAYS} days of cover (ROP_ORDER_COVER_DAYS). A position far below the reorder point needs more than one lot.'}
 def rop_vals(code, need, lt, stock, it, sup=None, subst=None):
     """The REORDER POINT columns of one 4_Status row (user 4-Dec-2026 'I want reorder point in 4_status so that I could know when and what qty to order'):
        safety stock + reorder point = `ss_rop` (the ONE function); inventory position = counted stock + counted in transit + open PO not shipped
        (`prpo_open_po`, dated lines, dead supplier out); order by = the day the position falls to the reorder point at Usage/Day; order qty = up to
-       Usage/Day x ROP_ORDER_COVER_DAYS (user 4-Dec-2026 'coverage days is always 21 days'); cover = order qty / Usage/Day.
-       Returns the 9 values of ROP_HEADS ('-' without a Usage/Day)."""
+       reorder point + Usage/Day x lead time x ROP_ORDER_LT_X; cover = order qty / Usage/Day. Scenario (user 4-Dec-2026 'keep the exist calc, add 2 more
+       column for adjust scenario ... coverage days is always 21 days'): same order-up-to level in lots of Usage/Day x ROP_ORDER_COVER_DAYS, ordered when
+       the position falls to order-up-to - one lot. Returns the 11 values of ROP_HEADS ('-' without a Usage/Day)."""
     d0=pd.Timestamp(ALERT_D0[0] or dt.date.today()).normalize(); L_=tgt_days(lt)
-    if not isinstance(need,(int,float)) or isinstance(need,bool) or need<=0: return [L_,'-','-','-','-','-','no demand','-','-']
+    if not isinstance(need,(int,float)) or isinstance(need,bool) or need<=0: return [L_,'-','-','-','-','-','no demand','-','-','no demand','-']
     sr=ss_rop(code,need,lt)
     po=sum(float(z['qty'] or 0) for z in prpo_open_po([subst or code],sup=sup) if z.get('date') is not None and not z.get('dead'))
-    pos=max(0.0,float(stock or 0.0))+float(it or 0.0)+po; qty=math.ceil(need*ROP_ORDER_COVER_DAYS)
-    when=d0 if pos<=sr['rop'] else d0+pd.Timedelta(days=int((pos-sr['rop'])//need))
-    return [L_,f"{sr['cls']} {sr['sl']:g} % (z {sr['z']:.2f})",round(sr['ss']),round(sr['rop']),round(po),round(pos),when.to_pydatetime(),qty,round(qty/need,1)]
+    pos=max(0.0,float(stock or 0.0))+float(it or 0.0)+po; upto=sr['rop']+need*L_*ROP_ORDER_LT_X
+    if pos<=sr['rop']: when=d0; qty=upto-pos
+    else: when=d0+pd.Timedelta(days=int((pos-sr['rop'])//need)); qty=need*L_*ROP_ORDER_LT_X
+    lot=math.ceil(need*ROP_ORDER_COVER_DAYS); trig=upto-need*ROP_ORDER_COVER_DAYS          # scenario: order one lot when the position falls to order-up-to - one lot
+    when_l=d0 if pos<=trig else d0+pd.Timedelta(days=int((pos-trig)//need))
+    return [L_,f"{sr['cls']} {sr['sl']:g} % (z {sr['z']:.2f})",round(sr['ss']),round(sr['rop']),round(po),round(pos),when.to_pydatetime(),math.ceil(qty),
+            round(math.ceil(qty)/need,1),when_l.to_pydatetime(),lot]
 def status_rop_rows(dms_f):
     """The REORDER POINT values of 4_Status 02 + 03, row by row = {sheet: {row: 8 values}} (`rop_vals`). Runs BEFORE the without-OEM scenario run
        (it overwrites the supplier rows / SS_STATS of the main run); `status_extras` writes them after it. Material row = its ALERT row (counted
@@ -100,7 +108,7 @@ def status_rop_rows(dms_f):
                 a_=alert_(par)
                 sb=next((x_ for x_ in (vp_subs(a_)+subst_subs(a_) if a_ else []) if ' '.join(vp_sub_name(x_).split())==' '.join(nm.split())),None)
                 if sb is None: d_[i_]=['-']*len(ROP_HEADS)
-                elif sb.get('nc'): d_[i_]=[tgt_days(sb.get('lt'))]+['-']*5+['not counted: no customer may use this vendor','-','-']
+                elif sb.get('nc'): d_[i_]=[tgt_days(sb.get('lt'))]+['-']*5+['not counted: no customer may use this vendor','-','-','-','-']
                 elif sb.get('sub'): d_[i_]=rop_vals(sb['sub'],sb.get('need'),sb.get('lt'),(sb.get('ev') or {}).get('stock'),(sb.get('ev') or {}).get('tr_tot'),subst=sb['sub'])
                 else: d_[i_]=rop_vals(par,sb.get('need'),sb.get('lt'),sb.get('st'),sb.get('it'),sup=sb.get('sup'))
     return out
@@ -130,14 +138,15 @@ def status_extras(dms_f, mrp_f, rop):
         w_.cell(1,at_).value='REORDER POINT · when / what to order'; w_.merge_cells(start_row=1,start_column=at_,end_row=1,end_column=at_+len(ROP_HEADS)-1)
         for r_,v_ in vals.items():
             for i_,x_ in enumerate(v_):
-                c_=w_.cell(r_,at_+i_,x_); c_.number_format='dd-mmm-yy' if ROP_HEADS[i_]=='Order by' else ('0.0' if ROP_HEADS[i_]=='Order qty cover (days)' else ('#,##0' if isinstance(x_,(int,float)) else 'General'))
-            if isinstance(v_[6],dt.datetime) and v_[6].date()<=dt.date.today(): w_.cell(r_,at_+6).font=Font(name='Calibri',size=9,bold=True,color='C00000')   # order now
+                c_=w_.cell(r_,at_+i_,x_); c_.number_format='dd-mmm-yy' if ROP_HEADS[i_].startswith('Order by') else ('0.0' if ROP_HEADS[i_]=='Order qty cover (days)' else ('#,##0' if isinstance(x_,(int,float)) else 'General'))
+            for k_ in (6,9):                                                   # Order by + Order by (21-day lots): today = red bold (order now)
+                if isinstance(v_[k_],dt.datetime) and v_[k_].date()<=dt.date.today(): w_.cell(r_,at_+k_).font=Font(name='Calibri',size=9,bold=True,color='C00000')
             n_+=1
         if w_.auto_filter.ref: w_.auto_filter.ref=re.sub(r':[A-Z]+(\d+)$',lambda m_: ':'+L(at_+len(ROP_HEADS)-1)+m_.group(1),w_.auto_filter.ref)
         for j_ in range(1,w_.max_column+1): w_.column_dimensions[L(j_)].width=STATUS_COL_W     # every column the same width (user 4-Dec-2026 'all column same width size 11')
-        for j_ in range(at_+1,at_+len(ROP_HEADS)-1):                          # user 4-Dec-2026 'group column AJ to AQ' = AK:AQ: AJ stays visible like every band's first column (AJ hidden would join the AGING group AG:AI = one group AG:AQ); AR stays visible
+        for j_ in range(at_+1,at_+ROP_HEADS.index('Order qty')+1):                          # user 4-Dec-2026 'group column AJ to AQ' = AK:AQ: AJ stays visible like every band's first column (AJ hidden would join the AGING group AG:AI = one group AG:AQ); AR stays visible
             cd_=w_.column_dimensions[L(j_)]; cd_.outline_level=1; cd_.hidden=True
-        w_.column_dimensions[L(at_+len(ROP_HEADS)-1)].collapsed=True; w_.column_dimensions.max_outline=1
+        w_.column_dimensions[L(at_+ROP_HEADS.index('Order qty')+1)].collapsed=True; w_.column_dimensions.max_outline=1
         ln_=max([math.ceil(len(str(w_.cell(2,j_).value or ''))/(STATUS_COL_W-1)) for j_ in range(1,w_.max_column+1)]+[2])
         w_.row_dimensions[2].height=max(w_.row_dimensions[2].height or 0,12*ln_)               # header row tall enough for the wrapped names at that width
     try:                                                                      # 1_MRP sheets 16 + 21, values and look as they are
