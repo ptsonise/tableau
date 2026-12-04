@@ -79,6 +79,33 @@ def pick_take(w_, hr=2):
 def pick_put(w_, pk_, hr=2):
     """Put the customer picker back as the last columns of the sheet (`cust_filter_cols`, same groups / cover / filter Show = 1)."""
     if pk_: cust_filter_cols(w_,hr,pk_[0],pk_[1],w_.max_column+1,pk_[2])
+def status_type_sort(w_, pk_, hr=2):
+    """4_Status 02 + 03 rows grouped by column A 'Material type': RM first, then PM, then CS (user 4-Dec-2026 'Direct and indirect, column A group by RM first
+       then PM then CS'). Stable: inside a type the rows keep their order (risk); a material keeps its '↳' supplier / substitute sub-rows under it. Moves cell
+       values, styles, notes, row heights and the Item name merges (C:D); the customer picker (`pk_`, put back after this) gets the new row numbers. Presentation only."""
+    jn=next((c_ for c_ in range(1,w_.max_column+1) if str(w_.cell(hr,c_).value or '').strip()=='Item name'),None)
+    last=max((r_ for r_ in range(hr+1,w_.max_row+1) if str(w_.cell(r_,2).value or '').strip()),default=hr)
+    if not jn or last<=hr+1: return pk_
+    grp=[]
+    for r_ in range(hr+1,last+1):
+        if grp and str(w_.cell(r_,jn).value or '').lstrip().startswith('\u21b3'): grp[-1].append(r_)
+        else: grp.append([r_])
+    ordr={'RM':0,'PM':1,'CS':2}
+    new=[r_ for g_ in sorted(grp,key=lambda g_: ordr.get(str(w_.cell(g_[0],1).value or '').strip(),3)) for r_ in g_]
+    mp={o_:n_ for n_,o_ in enumerate(new,hr+1)}
+    if all(o_==n_ for o_,n_ in mp.items()): return pk_
+    mg=[(m_.min_row,m_.min_col,m_.max_row,m_.max_col) for m_ in w_.merged_cells.ranges if hr<m_.min_row<=last]
+    for r1,c1,r2,c2 in mg: w_.unmerge_cells(start_row=r1,start_column=c1,end_row=r2,end_column=c2)
+    snap={k_:c_ for k_,c_ in w_._cells.items() if hr<k_[0]<=last}
+    dims={r_:(w_.row_dimensions[r_].height,w_.row_dimensions[r_].hidden) for r_ in range(hr+1,last+1)}
+    for k_ in snap: del w_._cells[k_]
+    for (r_,c_),o_ in snap.items():
+        n_=w_.cell(mp[r_],c_); n_._value=o_._value; n_.data_type=o_.data_type; n_._style=o_._style
+        if o_.comment: n_.comment=o_.comment
+    for r_,(h_,hd_) in dims.items(): w_.row_dimensions[mp[r_]].height=h_; w_.row_dimensions[mp[r_]].hidden=hd_
+    for r1,c1,r2,c2 in mg: w_.merge_cells(start_row=mp[r1],start_column=c1,end_row=mp[r1]+r2-r1,end_column=c2)
+    if not pk_: return pk_
+    return ([(mp.get(a_,a_),mp.get(b_,b_),cu_,v_) for a_,b_,cu_,v_ in pk_[0]],pk_[1],max(mp.get(b_,b_) for _,b_,_,_ in pk_[0]))
 STATUS_COL_W=11      # 4_Status Direct + Indirect Materials: every column width (user 4-Dec-2026)
 ROP_HEADS=('Transit lead time (days)','Service level (ABC x XYZ class)','Safety stock (days of cover)','Reorder point (ROP)','Open PO (not shipped, PPC PR_PO)',
            'Inventory position (stock + in transit + open PO)','Order by','Order qty','Order qty cover (days)',
@@ -196,7 +223,7 @@ def status_extras(dms_f, mrp_f, rop, usage=None):
                 if cd_: w_.cell(r_,1).value=('RM','PM','CS')[_heat_grp({'code':cd_})]; w_.cell(r_,1).alignment=Alignment(horizontal='center')
         pk_=pick_take(w_) or PICK_SAVED.pop(sn_,None)                         # customer picker = the LAST 2 columns (user 4-Dec-2026 'move AD, AE to AV, AW'), after the REORDER POINT band
         vals=(rop or {}).get(sn_)
-        if not vals: pick_put(w_,pk_); continue
+        if not vals: pick_put(w_,status_type_sort(w_,pk_)); continue
         at_=w_.max_column+1; src_=at_-1
         for i_,h_ in enumerate(ROP_HEADS):
             j_=at_+i_
@@ -213,7 +240,7 @@ def status_extras(dms_f, mrp_f, rop, usage=None):
                 if isinstance(v_[k_],dt.datetime) and v_[k_].date()<=dt.date.today(): w_.cell(r_,at_+k_).font=Font(name='Calibri',size=9,bold=True,color='C00000')
             n_+=1
         if w_.auto_filter.ref: w_.auto_filter.ref=re.sub(r':[A-Z]+(\d+)$',lambda m_: ':'+L(at_+len(ROP_HEADS)-1)+m_.group(1),w_.auto_filter.ref)
-        pick_put(w_,pk_)
+        pick_put(w_,status_type_sort(w_,pk_))
         for j_ in range(1,w_.max_column+1): w_.column_dimensions[L(j_)].width=STATUS_COL_W     # every column the same width (user 4-Dec-2026 'all column same width size 11')
         for j_ in range(at_+1,at_+ROP_HEADS.index('Order qty')+1):                          # user 4-Dec-2026 'group column AJ to AQ' = AK:AQ: AJ stays visible like every band's first column (AJ hidden would join the AGING group AG:AI = one group AG:AQ); AR stays visible
             cd_=w_.column_dimensions[L(j_)]; cd_.outline_level=1; cd_.hidden=True

@@ -500,6 +500,8 @@ Request: "Deep dive into advance settings now, i want it back in mrp daily becau
   groups, `pick_put` (end of `status_extras`, after REORDER POINT) rebuilds them with `cust_filter_cols` (same Show formula / hidden rows / filter Show = 1).
   Letters after the change: A..AC unchanged, AD:AH without OEM, AI:AS REORDER POINT, AT:AU picker (the user's 'AV, AW' = the end; 2 columns left the middle).
   (5) Sheet order: ... Usage per module, BOM, Module Plan, Lines Plan, MRP Daily.
+  (6) User 4-Dec-2026 'Direct and indirect, column A group by RM first then PM then CS': `status_type_sort` (end of `status_extras`, before `pick_put`) moves each
+  material + its '↳' sub-rows into RM, PM, CS blocks; inside a block the old order (risk) stays. Values, styles, notes, row heights, C:D merges move; the picker groups get the new rows.
 
 Old Settings rows (target days A/B/C/packaging/Z, line CRITICAL, daily report, look-ahead, safety, days of cover, weeks) are NOT read;
 user 21-Nov-2026: "delete rows" -> removed from MRP.xlsx Settings (cleaned copy sent); the script does not write them.
