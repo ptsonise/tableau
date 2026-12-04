@@ -46,7 +46,7 @@ def _bom_code_of(code, mis_path=None):
                         if r_ and r_[0] and len(r_)>1 and r_[1]: _BOMC['_d'].setdefault(str(r_[0]).strip(),str(r_[1]))
         bc=_BOMC['_bc']; ti=tape_info(_BOMC['_d'].get(c))
         if not bc or c in bc or not ti: return c
-        hit=[k for k,m in bc.items() if (tape_info(m.get('desc')) or ())[:2]==ti[:2]]
+        hit=[k for k,m in bc.items() if (tape_info(m.get('desc') if tape_info(m.get('desc')) else _BOMC['_d'].get(k)) or ())[:2]==ti[:2]]
         return hit[0] if len(hit)==1 else c
     except Exception as _e_: _swallow(1083,_e_); return c
 _BOMC={}
@@ -262,9 +262,10 @@ def build_daily_stock(mis_path, start=None, ndays=None):
     for b in blocks:
         ti_=tape_info(b.get('desc'))
         if not ti_ or not ubm0_ or b['mat'] in ubm0_: continue
-        hit_=[c_ for c_,m_ in ubm0_.items() if c_ not in _bm0 and (tape_info(m_.get('desc')) or ())[:2]==ti_[:2]]
+        tdesc_=lambda c_,m_: m_.get('desc') if tape_info(m_.get('desc')) else ((cn_.get(c_) or [None,None])[1] or m_.get('desc'))      # a short description on 'Usage per module' (no width / length): the MIS Common Name description of the code
+        hit_=[c_ for c_,m_ in ubm0_.items() if c_ not in _bm0 and (tape_info(tdesc_(c_,m_)) or ())[:2]==ti_[:2]]
         if len(hit_)!=1: continue
-        CODE_SWAP[hit_[0]]=b['mat']; b['mat']=hit_[0]; b['desc']=ubm0_[hit_[0]].get('desc') or b['desc']; _bm0.add(hit_[0])
+        CODE_SWAP[hit_[0]]=b['mat']; b['mat']=hit_[0]; b['desc']=tdesc_(hit_[0],ubm0_[hit_[0]]) or b['desc']; _bm0.add(hit_[0])
         # item name (b['common']) stays the MIS name: the WSA sheets and MIS alternate codes are linked by it
     if CODE_SWAP: print('Your BOM code used as the material (the MIS code = its alternate, converted by roll length): '
                         +'; '.join(f'{o_} -> {n_}' for n_,o_ in CODE_SWAP.items()))
@@ -276,16 +277,16 @@ def build_daily_stock(mis_path, start=None, ndays=None):
         nm_=str((cn_.get(c_) or [None]*4)[3] or '').strip()
         if nm_ and nm_.lower() in dash_names_: continue
         x_=extra_.setdefault(c_,dict(desc=ds_,bn={},name=nm_)); k_=str(bn_ or '').strip(); x_['bn'][k_]=x_['bn'].get(k_,0.0)+q_
-    # raw materials of YOUR BOM (MRP.xlsx) that the MIS list does not have (e.g. labels): planned too
+    # raw materials of the PPC sheet 'Usage per module' that the MIS list does not have (e.g. labels): planned too
     ubm_=load_user_bom_rm(SETTINGS_SRC[0]) if SETTINGS_SRC and SETTINGS_SRC[0] else {}
     BOM_UNPLANNED.clear()
-    for c_,mt_ in (ubm_.items() if UBOM_DEMAND else []):     # (only when your BOM drives demand)
+    for c_,mt_ in ubm_.items():
         if not CODE.match(c_) and re.match(r'^RM[A-Z]{3,5}\d+-[A-Z]+$',c_.upper()) and c_ not in known_ and (BOM_ALIAS[0] or {}).get(c_) not in known_:   # rule 8: never drop BOM demand silently
             BOM_UNPLANNED[c_]=str(mt_.get('desc') or '')[:40]      # warned in `rm_plan_from_mis` only when a customer would use it (MIS BOM first)
         if not CODE.match(c_) or c_ in known_ or c_ in extra_: continue
         nm_=str((cn_.get(c_) or [None]*4)[3] or '').strip()
         if nm_ and nm_.lower() in dash_names_: continue           # alternate code of a listed material
-        ti_=tape_info(mt_.get('desc'))
+        ti_=tape_info(mt_.get('desc') if tape_info(mt_.get('desc')) else (cn_.get(c_) or [None,None])[1])
         if ti_ and any((tape_info(b_.get('desc')) or ())[:2]==ti_[:2] for b_ in blocks): continue   # another roll length of a listed tape
         extra_[c_]=dict(desc=mt_.get('desc'),bn={str(mt_.get('mtype') or 'Your BOM'):1.0},name=nm_ or str(mt_.get('desc') or c_))
     ADDED_MATS.clear()

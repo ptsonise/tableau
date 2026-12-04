@@ -15,9 +15,8 @@ INPUT_SPEC=[
       cols=('Material','Physical Count Qty_BOM','Count date','Key','Item Category'),
       key=('Material',),num=('Physical Count Qty_BOM',),ok_txt=('no counting',),date=('Count date',),
       date_if_num=('Count date','Physical Count Qty_BOM'),dup=('Key','Count date')),
- dict(file='PPC',sheet=('BOM',),use='calc',need=True,row='FG Material',row_or=('Customers',),orphan='Material',     # blank FG Material + a Customers list = read as its own block (user 4-Dec-2026 'b')
-      cols=('FG Material','Material','Qty per Module','UoM','Customers'),
-      key=('Material','Qty per Module'),num=('Qty per Module',),dup=('FG Material','Line #','Material','Customers','Supplier Code')),
+ dict(file='PPC',sheet=('Usage per module',),use='calc',need=True,row='Material code',          # THE BOM source (user 4-Dec-2026): one column per customer, '(Imperial)' column = the Imperial line only
+      cols=('Category','Material code','Unit'),key=('Material code',),dup=('Material code',)),
  dict(file='PPC',sheet=('WSA_Arizona_OEM Prod Plan',),use='calc',need=True,cols=()),   # THE module plan (user 1-Dec-2026: WSA + OEM lines count, Arizona ignored)
  dict(file='MIS',sheet=('In Transit',),use='calc',need=False,row='Description',
       cols=('Supplier Name','Description','Final Pending Qty','Final AtA','Final RM Code','ETD','ETA as Per Booking|Revised ETA Port','HBLNo.|MBL','Invoice Number','PO'),

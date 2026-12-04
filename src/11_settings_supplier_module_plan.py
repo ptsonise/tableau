@@ -37,7 +37,7 @@ def read_settings(paths):
         if not sn_: continue
         rows=[list(r)+[None]*8 for r in w[sn_].iter_rows(values_only=True)]
         key={a.lower():b for a,b,_ in SETTING_ROWS}
-        unl=set(); words=[]; rank={}; rmat={}; lhdr=None; cs_=[]; subs=[]; sec=None; vhdr=None; lo={}; ltg={}; bsp={}; ct_=[]; lto={}; ssl={}; bsw=[]; dc_=[]
+        unl=set(); words=[]; rank={}; rmat={}; lhdr=None; cs_=[]; subs=[]; sec=None; vhdr=None; lo={}; ltg={}; bsp={}; ct_=[]; lto={}; ssl={}; dc_=[]
         for r in rows:
             a=str(r[0] or '').strip(); al=a.lower()
             if al.startswith('line ranking'): lhdr=None
@@ -69,11 +69,7 @@ def read_settings(paths):
                     if a.lower().startswith('supplier') or not re.match(r'^[A-Z]{2}[A-Z0-9]{6,}$',cd_) or r[1] in (None,''): continue
                     dc_.append(dict(sup=a,text=_dnorm(r[1]),code=cd_))
                     continue
-                if sec=='w':                  # BOM SWAP: customer | line (blank = all) | PPC BOM code | MIS BOM code | Use (MIS / PPC / a code)
-                    if a and not al.startswith('customer') and r[2] not in (None,''):
-                        ln_=None if r[1] in (None,'') else {_line_key(x) for x in re.split(r'[,;/]',str(r[1])) if x.strip()}
-                        bsw.append(dict(cust=' '.join(a.split()),lines=ln_,frm=str(r[2]).strip(),mis=str(r[3] or '').strip(),use=str(r[4] or '').strip(),note=r[5]))
-                    continue
+                if sec=='w': continue         # old BOM SWAP section: not used (user 4-Dec-2026: BOM = PPC sheet 'Usage per module' only)
                 if sec=='h': continue         # old 'holidays' section (Review holiday risk deleted 30-Nov-2026): rows ignored, never read as safety stock
                 if sec=='ss':                 # SAFETY STOCK service level %: class | X | Y | Z  (PM row: one value in X)
                     c_=a.upper().split()[0] if a else ''
@@ -122,7 +118,7 @@ def read_settings(paths):
                                 subs.append(dict(mrp=a,sub=str(r[2] or a),factor=1.0,lines={_line_key(vhdr[j])},fr=None,to=None,order=r[j]))
         g['UNLIMITED_CODES']=unl; g['UNLIMITED_WORDS']=tuple(words)     # Settings is the only source: empty section = no unlimited material (user 4-Dec-2026)
         g['LINE_RANK']=rank; g['LINE_RANK_MAT']=rmat
-        LINE_TARGET.clear(); LINE_TARGET.update(ltg); BATCH_SUP.clear(); BATCH_SUP.update(bsp); LT_OVERRIDE.clear(); LT_OVERRIDE.update(lto); SS_SL.update(ssl); BOM_SWAP[:]=bsw; DESC_CODE[:]=dc_
+        LINE_TARGET.clear(); LINE_TARGET.update(ltg); BATCH_SUP.clear(); BATCH_SUP.update(bsp); LT_OVERRIDE.clear(); LT_OVERRIDE.update(lto); SS_SL.update(ssl); DESC_CODE[:]=dc_
         # no CUSTOMER DAILY TARGET section: each customer takes its LINE's daily target from Settings (e.g. USA Line 1 = 4,000)
         CUST_TARGET[:]=ct_ or [(c_,l_,((ltg.get(_line_key(l_)) or (None,None))[1] or t_),o_) for c_,l_,t_,o_ in CUST_TARGET_DEFAULT]
         g['SET_CUSTSUP']=[x for x in cs_ if x.get('Customer')]; g['SUBS']=subs; LINK_OVERRIDE.clear(); LINK_OVERRIDE.update(lo); src=pth; break
@@ -250,12 +246,6 @@ def make_settings_sheet(path, src=None):
     for k,v in LINE_RANK_MAT.items():                    # rows you typed for materials not shared this run - kept
         if k not in seen_ and v.get('_name') is not None and k not in {d[2] for d in data}: data.append([v.get('_name'),v.get('_desc'),k]+[v.get(x) for x in lk_])
     r=table(r,['Material (common name)','Component description','Code']+lines_,data,list(range(3,3+len(lines_))),2)+1
-    r=title(r,'BOM SWAP (PPC BOM code -> code used, by customer / line)','MIS BOM first: where your PPC BOM uses another code for a MIS part, the MIS code is used (BOM DIFFERENCE, Check sheet). '
-            'Use = PPC keeps your PPC code instead of the MIS one; Use = a material code (or MIS) maps a PPC row that is still used. Line blank = all lines (e.g. Imperial = that line only). '
-            'Rows with an empty Use = differences of this run (nothing to do if MIS is right); to keep yours, copy the row into the Settings sheet of MRP.xlsx and type PPC.')
-    bs_rows=[[x['cust'],', '.join(sorted(LINE_DISP.get(l_,l_) for l_ in x['lines'])) if x['lines'] else None,x['frm'],x['mis'] or None,x['use'] or None,x.get('note')] for x in BOM_SWAP]
-    bs_rows+=[[e_['cust'],e_['line'] or None,e_['frm'],e_['mis'],None,'DIFFERENCE: '+e_['text']] for e_ in BOM_QUESTIONS]
-    r=table(r,['Customer','Line (blank = all)','PPC BOM code','MIS BOM code','Use (MIS / PPC / code)','Note'],bs_rows,[4],2)+1
     r=title(r,'DESCRIPTION CODE (which material is a MIS In Transit description)','Use it when the script cannot find the right code from the Description (EPE 420 / 480: same text; no BOM material). Type the code in Use code: every shipment whose description '
             'contains the Description text (and, if filled, the Supplier) gets that code - it beats MIS Final RM Code and the scoring. Rows with an empty Use code = what the script could not decide this run.')
     dc_rows=[[x['sup'] or None,x['text'],x['code'],'your row'] for x in DESC_CODE]
@@ -582,14 +572,11 @@ def cspm_from_bom_pp(bom, count, pp_rows, dates, sr0, count_hdr=None):
     bycust={}; bymodel={}
     for (cu,mdl),rows_ in bycm.items():
         bycust.setdefault(cu,[]).append(rows_); bymodel.setdefault(mdl,[]).append(rows_)
-    off_={}; vsum_={x['line']:x['v'] for x in pp_rows or []}
     def avg(lst,line,cuk=''):
         out={}; lk=_line_key(line) if line not in (None,'') else None
         for rows_ in lst:
             for c,q,ls_ in rows_:
-                if ls_ and lk is not None and lk not in ls_:                    # a BOM row for other lines only (its own 'Line' column)
-                    if sum(vsum_.get(line,[0])): off_.setdefault((cuk,line),set()).add(c)
-                    continue
+                if ls_ and lk is not None and lk not in ls_: continue            # a row for other lines only (the Imperial column of 'Usage per module')
                 out[c]=out.get(c,0.0)+q/len(lst)
         return out
     plan={}; cust={}; cl={}; how={}; pls={}
@@ -604,15 +591,11 @@ def cspm_from_bom_pp(bom, count, pp_rows, dates, sr0, count_hdr=None):
                                 a_lab='',a=None,b_lab='Modules in horizon',b=round(sum(x['v'])),diff=None,
                                 detail=f"{x['cust']} ({mdl or 'no model'}): not in your BOM by customer or by model",action='Add its BOM rows, or the Module Model on your Production Plan / Index'))
             continue
-        comp=swap_codes(comp,key,x['line'])               # Settings BOM SWAP of this customer / line
         for c,q in comp.items():
             p_=plan.setdefault(c,[0.0]*nd); a_=cust.setdefault(c,{}).setdefault(cu,[0.0]*nd); l_=cl.setdefault(c,{}).setdefault((cu,x['line']),[0.0]*nd)
             for k in range(nd):
                 v=q*x['v'][k]; p_[k]+=v; a_[k]+=v; l_[k]+=v
-            pls.setdefault(c,[]).append(dict(cu=cu,ln=x['line'],bn=None,rate=q,mods=list(x['v']),src=f"your BOM (packaging, by {how.get(cu) or 'customer'})"))
-    for (cuk,ln_),cs_ in sorted(off_.items()):
-        m_=f"NOTE: PPC BOM 'Line' column: {cuk} has modules on {ln_} but {len(cs_)} BOM row(s) name other lines only ({', '.join(sorted(cs_)[:4])}{' ...' if len(cs_)>4 else ''}) - not used on {ln_} (add the line to the BOM row if it is used there)"
-        if m_ not in BOM_CUST_NOTE: BOM_CUST_NOTE.add(m_); print(m_,flush=True)
+            pls.setdefault(c,[]).append(dict(cu=cu,ln=x['line'],bn=None,rate=q,mods=list(x['v']),src="Usage per module (packaging)"))
     qi=count_qty_idx(count_hdr)
     stock=cspm_alt_stock({str(r[0]).strip():(float(r[qi]) if len(r)>qi and isinstance(r[qi],(int,float)) else 0.0) for r in count if r and r[0]})
     hl=[str(h).strip().lower() if h is not None else '' for h in (count_hdr or [])]
@@ -697,16 +680,6 @@ def cspm_checks(bom, count, modplan, mis_names, today, H=30):
     def add(area,check,sev,material='',code='',a_lab='',a=None,b_lab='',b=None,detail='',action=''):
         I.append(dict(area=area,check=check,sev=sev,material=material,code=code,a_lab=a_lab,a=a,b_lab=b_lab,b=b,
                       diff=(b-a) if isinstance(a,(int,float)) and isinstance(b,(int,float)) else None,detail=detail,action=action))
-    used={str(d['MIS BOM Name'] or '').strip() for d in bom}
-    for bn,cu in modplan.items():
-        q=sum(sum(v[:H]) for v in cu.values())
-        if q and bn not in used:
-            add('Plan','MIS BOM Name has no BOM rows','High',bn,'','',None,f'Modules next {H} days',q,
-                'Customers: '+', '.join(sorted(cu))+' - no CS / PM plan for these modules','Add BOM rows (or set MIS BOM Name on existing rows) in the BOM sheet')
-    for d in bom:
-        bn=str(d['MIS BOM Name'] or '').strip()
-        if not bn: add('Master data','BOM row without MIS BOM Name','Medium',str(d['Module Model'] or ''),str(d['Component'] or ''),'',None,'',None,'This row is not used in the plan','Fill MIS BOM Name in the BOM sheet')
-        elif mis_names and bn not in mis_names: add('Master data','BOM row with unknown MIS BOM Name','Medium',bn,str(d['Component'] or ''),'',None,'',None,'Name not found in MIS Total Plan Req','Pick a name from the list')
     pm_bom={str(d['Component']).strip() for d in bom if str(d['Component'] or '')[:2].upper() in ('CS','PM')}
     cnt={str(r[0]).strip() for r in count if r and r[0]}
     for c in sorted(pm_bom-cnt): add('Stock','CS / PM component not on Stock Count','Medium','',c,'',None,'',None,'Stock is taken as 0','Add the material to the Stock Count sheet')
@@ -855,7 +828,6 @@ def module_plan_from_pp(mrp_path, mis_path, plant, dates):
                 if kk not in seen_:                         # one count per MIS plan line
                     seen_.add(kk); mis_day.setdefault((pd.Timestamp(r[0]).normalize(),_line_key(r[1])),[]).append((cu,str(r[4]).strip(),r[3]))
     mis_bom={cu:max(d,key=d.get) for cu,d in cb.items()}
-    MIS_CUST_BOM.clear(); MIS_CUST_BOM.update(mis_bom)                 # for 4_Status 'Usage per module' (MIS customers with no plan row)
     def link(cu):
         n=' '.join(str(cu or '').split())
         for m in mis_bom:

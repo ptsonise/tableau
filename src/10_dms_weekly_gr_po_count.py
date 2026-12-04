@@ -698,7 +698,7 @@ def make_unit_check_xlsx(DS, bom, cnt_hdr, cnt_rows, modplan, mis_path, path, H=
     issues=[]
     mis=wb_ro(mis_path)
     plant=DS['plant']
-    mbu={}; tpu={}; rate_t={}; seen=set()
+    mbu={}; tpu={}
     for r in mis['MB52'].iter_rows(min_row=2,values_only=True):
         if r[2] and r[7]: mbu.setdefault(str(r[2]).strip(),str(r[7]).strip())
     for r in mis['Total Plan Req'].iter_rows(min_row=2,values_only=True):
@@ -706,11 +706,6 @@ def make_unit_check_xlsx(DS, bom, cnt_hdr, cnt_rows, modplan, mis_path, path, H=
         c=str(r[10] or '').strip(); bn=str(r[4] or '').strip(); q14_=r[14]
         if c in _SWP_INV() and isinstance(q14_,(int,float)): c,f_=_SWP_INV()[c]; q14_=q14_*f_     # MIS tape code -> your BOM code (CODE_SWAP)
         if r[13]: tpu.setdefault(c,str(r[13]).strip())
-        if isinstance(r[3],(int,float)) and r[3] and isinstance(q14_,(int,float)):
-            t_=rate_t.setdefault((c,bn),[0.0,0.0]); t_[0]+=q14_
-            k_=(c,bn,r[0],r[1],r[2],r[17] if len(r)>17 else None)
-            if k_ not in seen: seen.add(k_); t_[1]+=r[3]
-    mrate={k:(a/b) for k,(a,b) in rate_t.items() if b}
     hl=[str(h).strip().lower() if h is not None else '' for h in (cnt_hdr or [])]
     ix=lambda n: hl.index(n) if n in hl else None
     i_su,i_bu,i_q=ix('stock uom'),ix('bom uom'),ix('quantity')
@@ -778,11 +773,12 @@ def make_unit_check_xlsx(DS, bom, cnt_hdr, cnt_rows, modplan, mis_path, path, H=
             mods=sum(sum(v[:H]) for v in cu.values())
             if not mods: continue
             if cs:
-                mq=bomq.get((c,bn)); q=(sum(mq.values())/len(mq)) if mq else None; src='Your BOM'
+                mq=bomq.get((c,bn)); q=(sum(mq.values())/len(mq)) if mq else None; src='Usage per module'
             else:
-                q=mrate.get((c,bn)); src='MIS standard BOM'
+                pl=sum(l_['rate']*sum(l_['mods'][:H]) for l_ in (b.get('plan_lines') or []) if l_.get('bn')==bn and str(l_.get('src') or '').startswith('Usage per module')); q=pl/mods if mods else None; src='Usage per module'
             if not q: continue
-            pl=mods*q; tot+=pl
+            if cs: pl=mods*q
+            tot+=pl
             for j,v in enumerate([b['desc'] if cs else b['common'],c,bn,round(mods),round(q,6),bomu.get(c) if cs else (tpu.get(c) or b.get('uom')),round(pl,2),src,None,None,None],1):
                 cc=ws.cell(r,j,v); cc.font=Font(name=AR,size=9); cc.border=bd
                 if j in (4,7): cc.number_format='#,##0'
@@ -1305,44 +1301,6 @@ def estimate_counted_stock(blocks, mis_path, d0):
         STOCK_EST[m]=e
 
 LT_OF={}
-def alt_bom_substitutes(A, DS, mis_path, pp_rows, nd):
-    """Your alternative BOM as line substitutes for 'Line can run': for each standard material, its approved alternative is used
-       (after the standard one) on the lines that run the customers it is approved for.
-       Alternative that is itself a planned material -> only its FREE stock (lowest projected balance of its own plan, never needed by it);
-       otherwise -> its MB52 + JW stock and PPC arrivals. Codes already counted inside the standard material (roll lengths, your mapping) are skipped."""
-    out={}
-    if not ALT_BOM: return out
-    S_={x['b']['mat']:x.get('S') or [] for x in A}
-    LT_OF.clear(); LT_OF.update({x['b']['mat']:x['b'].get('lt_used') for x in A})
-    fac=DS.get('alias_factor') or {}
-    cl={}
-    for x_ in pp_rows or []:
-        if any(x_['v']): cl.setdefault(_norm(x_['cust']),set()).add(_line_key(x_['line']))
-    stock={}; arr={}; d0=pd.Timestamp(DS['dates'][0]).normalize()
-    mis=wb_ro(mis_path)
-    for r in mis['MB52'].iter_rows(min_row=2,values_only=True):
-        c=str(r[2] or '').strip()
-        if c and str(r[13] or '').strip().upper() in (DS['plant'].upper(),DS['plant'].upper()+' WAREHOUSE') and isinstance(r[14],(int,float)): stock[c]=stock.get(c,0.0)+r[14]
-    for r in mis['RM Status for OEM JW'].iter_rows(min_row=2,values_only=True):
-        if r and r[1] and isinstance(r[11],(int,float)): stock[str(r[1]).strip()]=stock.get(str(r[1]).strip(),0.0)+r[11]
-    for r in list(mis['In Transit'].iter_rows(values_only=True))[1:]:
-        if len(r)>39 and r[39] and isinstance(r[34],(int,float)) and r[34]>0 and it_ok(r):
-            try: k=max(0,(pd.Timestamp(r[35]).normalize()-d0).days)
-            except Exception as _e_: _swallow(5566,_e_); continue
-            if k<nd: arr.setdefault(str(r[39]).strip(),[0.0]*nd)[k]+=r[34]
-    for m,alts in ALT_BOM.items():
-        for c,custs in alts.items():
-            if c in fac: continue                                  # already counted in the standard material
-            lines=set()
-            for cu in custs: lines|=cl.get(_norm(cu),set())
-            if not lines: continue
-            if c in S_ and S_[c]:                                  # planned itself: only what its own plan does not need before a new order could arrive
-                lt_=int(LT_OF.get(c) or 50); base=max(0.0,min(S_[c][:max(1,lt_)+1])); a_=[0.0]*nd
-            else: base=max(0.0,stock.get(c,0.0)); a_=arr.get(c,[0.0]*nd)
-            if base<=0 and not any(a_): continue
-            out.setdefault(m,[]).append(dict(code=c,factor=1.0,base=base,arr=a_,only=lines,win=(0,nd-1),order=9,pri={lk:9 for lk in lines},alt_bom=True))
-    return out
-
 def allocate_lines(DS, alt, cmap, line_rank, nd, mat_rank=None):
     """Allocates every material's stock + in-transit to the lines that need it, day by day.
        Customer Supplier = which KNOWN vendors a customer is ALLOWED to use (only those; blank = any vendor). Stock of unknown vendor
