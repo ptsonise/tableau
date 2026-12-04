@@ -32,7 +32,20 @@ def add_scen_cols(main_f, l14_f):
                 rb_=kb_.get(k_)
                 if rb_ is not None:
                     a_.cell(r_,cd_).value=b_.cell(rb_,gb_[0]+i_).value; a_.cell(r_,cd_).number_format=b_.cell(rb_,gb_[0]+i_).number_format; n_+=1
-        h_=a_.cell(1,at_); h_.value='AGING ANALYSIS - WITHOUT OEM (USA Lines 1-4, no JW)'; a_.merge_cells(start_row=1,start_column=at_,end_row=1,end_column=at_+w_n-1)
+        h_=a_.cell(1,at_); h_.value='AGING - WITHOUT OEM'; a_.merge_cells(start_row=1,start_column=at_,end_row=1,end_column=at_+w_n-1)
+        a_.cell(1,ga_[0]).value='AGING - WITH OEM'
+        # band headers of 02 + 03 (user 4-Dec-2026 'merge S1 to Y1 and group column when open the output, same for N1 to R1, J1 to M1'): row-1 label merged over its band,
+        # band = label column .. the column before the next row-1 label; the band's first column stays visible, the rest is ONE collapsed outline group (like the Usage/Day parts)
+        hdr_=[c_ for c_ in range(1,a_.max_column+1) if str(a_.cell(1,c_).value or '').strip()]
+        for lab_ in ('STORE · stock','WAREHOUSE · supply','PRODUCTION','AGING - WITHOUT OEM'):
+            c0_=next((c_ for c_ in hdr_ if str(a_.cell(1,c_).value).strip()==lab_),None)
+            if not c0_: print(f'NOTE: {sn_}: band header {lab_!r} not found - not merged / grouped'); continue
+            c1_=min([c_ for c_ in hdr_ if c_>c0_]+[a_.max_column+1])-1
+            for m_ in [m_ for m_ in a_.merged_cells.ranges if m_.min_row==1 and m_.min_col==c0_]: a_.unmerge_cells(str(m_))
+            for c_ in range(c0_+1,c1_+1): a_.cell(1,c_)._style=copy.copy(a_.cell(1,c0_)._style)
+            if c1_>c0_: a_.merge_cells(start_row=1,start_column=c0_,end_row=1,end_column=c1_)
+            for c_ in range(c0_+1,c1_+1): cd_=a_.column_dimensions[L(c_)]; cd_.outline_level=1; cd_.hidden=True
+            if c1_>c0_: a_.column_dimensions[L(c1_+1)].collapsed=True; a_.column_dimensions.max_outline=1
     wm_.save(main_f)
     return n_
 def make_status_l14(mis, prev):
@@ -56,8 +69,8 @@ def make_status_l14(mis, prev):
         wb_=load_workbook(f_); lab_='USA Lines 1-4 only: OEM plan and JW stock at the OEM are NOT counted (4_Status = all lines + JW)'      # the scenario is named on every sheet
         for w_ in wb_.worksheets:
             c_=w_['A1']; c_.value=('MATERIAL  ·  '+lab_) if str(c_.value or '')=='MATERIAL' else lab_; c_.font=Font(name='Calibri',size=10,bold=True,color='E3120B'); c_.alignment=Alignment(horizontal='left',vertical='center',wrap_text=False)
-        wb_.save(f_); shutil.move(f_,os.path.join(out_dir(),outfile_name('dms4','xlsx')))
-        add_scen_cols(os.path.join(out_dir(),outfile_name('dms','xlsx')),os.path.join(out_dir(),outfile_name('dms4','xlsx')))      # 4_Status also shows the without-OEM aging columns
+        wb_.save(f_)                                                                 # temp file only: NO 4b_Status output (user 4-Dec-2026 'no need 4b_ output file anymore')
+        add_scen_cols(os.path.join(out_dir(),outfile_name('dms','xlsx')),f_)      # 4_Status also shows the without-OEM aging columns
         n_=sum(1 for r_ in ALERT_ROWS if not r_.get('sup_row'))
     finally:
         SCEN_L14[0]=False; STOCK_EST_MAIN.clear(); _QUIET[0]=q0_; ALERT_ROWS[:]=keep_['rows']; ALERT_D0[0]=keep_['d0']; NODEM_[:]=keep_['nodem']; del RUN_NOTES[keep_['notes']:]
@@ -107,8 +120,8 @@ if __name__=='__main__':
         try: WSA_BUILT[0]=write_wsa_output()                    # 2_WSA (user 4-Dec-2026): the WSA file is read ONLY here, after the main outputs; BEFORE 4b_Status_L1-4 (its scenario run overwrites CAP[0])
         except SystemExit: raise
         except Exception as ex_: stop_run('building 2_WSA from your WSA file',ex_,file=WSA_FILE[0])
-        try: print(f'4b_Status_L1-4 saved (USA Lines 1-4 only, no JW stock at the OEM): {make_status_l14(MIS,prev)} ALERT rows',flush=True)                      # 4b_Status_L1-4: the same run for USA Lines 1-4 without JW stock at the OEM (user 2-Dec-2026)
-        except Exception as ex_: import traceback; traceback.print_exc(); print(f'WARNING: 4b_Status_L1-4 not written ({type(ex_).__name__}: {ex_}) - the previous file is kept')
+        try: print(f'without-OEM scenario (USA Lines 1-4 only, no JW stock at the OEM) added to 4_Status: {make_status_l14(MIS,prev)} ALERT rows',flush=True)                      # 4b_Status_L1-4: the same run for USA Lines 1-4 without JW stock at the OEM (user 2-Dec-2026)
+        except Exception as ex_: import traceback; traceback.print_exc(); print(f'WARNING: without-OEM columns not added to 4_Status ({type(ex_).__name__}: {ex_})')
     except PermissionError as ex_:                               # outputs are written in the staging folder: a lock here is an input / temp file
         print(f'ERROR building 1_MRP: a file was locked ({ex_}) - close it and run again. No output file was changed.')
     except SystemExit: raise
