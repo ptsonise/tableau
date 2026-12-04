@@ -281,8 +281,7 @@ def _carry_formula(fx, r_old, colmap, r_new):
     return ''.join(out)
 
 # ---------- front / back glass: one sheet per glass (user rule, Nov 2026) ----------
-WSA_DROP_SHEETS=('Total_Plan_Req',)   # left out of the aligned file. 'Stock' is KEPT: it is plain values, and 'Summary Dashboard' (column B) and the
-                                      # Frame Topcon 30HS / 35HS sheets read it - dropping it turned those formulas into =SUMIFS(#REF!,#REF!,...)
+WSA_DROP_SHEETS=('Total_Plan_Req',)   # left out of 2_WSA, + every sheet hidden in your WSA file (`wsa_hidden_sheets`, user 4-Dec-2026)
 _GQ_PLAN=('bal','dem','act','ppcit'); _GQ_DLV=('sch','dlv')
 _GT=('po','ship','rem','book','ready','etd','bl','vessel','inv','ref','rem2')
 def _gcell(rows,r,c): return rows[r-1][c-1] if (r and c and 0<r<=len(rows) and 0<c<=len(rows[r-1])) else None
@@ -546,6 +545,8 @@ def align_wsa(src, AD, today=None, name_from=None):
     out=os.path.join(out_dir(),f'{stem}.xlsx')                                # the WSA daily is a new file each day (was: saved over your file, option 2):
     wv=load_workbook(src,data_only=True,read_only=True); wf=load_workbook(src,read_only=True)
     blocks,GS=_glass_split(_wsa_read(wv,wf),AD)
+    HIDDEN_=wsa_hidden_sheets(src)                     # user 4-Dec-2026 'hidden sheets from input WSA are not needed': left out of 2_WSA
+    blocks=[B for B in blocks if B['sheet'] not in HIDDEN_]
     look,lookcu=_wsa_lookup(src)
     lab_cache={}
     def label_of(mis,line):
@@ -924,16 +925,12 @@ def align_wsa(src, AD, today=None, name_from=None):
     old_order=[s.get('name') for s in shs]; patched={}; drop=set(['xl/calcChain.xml'])
     ct=etree.fromstring(z.read('[Content_Types].xml'))
     gone=[]
-    for nm_ in WSA_DROP_SHEETS:                    # Stock / Total_Plan_Req: not needed in the WSA daily file (user, Nov 2026)
+    for nm_ in list(WSA_DROP_SHEETS)+sorted(HIDDEN_):   # Total_Plan_Req + every sheet hidden in your WSA file (user 4-Dec-2026)
         if nm_ not in sheet_el or nm_ not in part or sheet_el[nm_].getparent() is None: continue
         el_=sheet_el[nm_]; rid_=el_.get('{%s}id'%RNS); shs.remove(el_)
         for r_ in list(rels):
             if r_.get('Id')==rid_: rels.remove(r_)
-        pth_=part[nm_]; drop.add(pth_); rp_=posixpath.join(posixpath.dirname(pth_),'_rels',posixpath.basename(pth_)+'.rels')
-        if rp_ in names_:
-            for rel in etree.fromstring(z.read(rp_)):
-                if rel.get('TargetMode')!='External': drop.add(posixpath.normpath(posixpath.join(posixpath.dirname(pth_),rel.get('Target'))))
-            drop.add(rp_)
+        _drop_part(z,names_,part[nm_],drop)
         gone.append(nm_)
     def free_part():
         k_=1
@@ -1136,8 +1133,10 @@ def align_wsa(src, AD, today=None, name_from=None):
             if not any(k_ in t_ for k_ in list(GS['renames'])+gone): continue
             t2_=_ref_fix(t_,GS['renames'],gone)
             if t2_!=t_: patched[nm_]=t2_.encode('utf-8'); nref+=1
-        for e in dns:
-            if e.text: e.text=_ref_fix(e.text,GS['renames'],gone)
+        for e in list(dns):
+            if not e.text: continue
+            t0_=e.text; e.text=_ref_fix(e.text,GS['renames'],gone)
+            if e.text!=t0_ and not re.search(r"[A-Za-z_']",re.sub(r"#REF!|[A-Z]+\(|TRUE|FALSE",'',e.text)): dns.remove(e)   # nothing left but #REF!: name removed
     patched['xl/styles.xml']=STY.bytes()
     patched['xl/workbook.xml']=etree.tostring(wbx,xml_declaration=True,encoding='UTF-8',standalone=True)
     patched['xl/_rels/workbook.xml.rels']=etree.tostring(rels,xml_declaration=True,encoding='UTF-8',standalone=True)
@@ -1232,6 +1231,7 @@ def find_wsa_file():
     return max(c_,key=os.path.getmtime) if c_ else None
 
 DASH_CODES={}   # sheet title -> {row: the WSA sheet's material code(s)} (RM dashboards: Code / Item name columns)
+DASH_DEAD=[0]   # Dashboard rows removed by the last sort (they read a sheet left out of 2_WSA)
 DASH_MAP={}     # old row -> new row of the last Dashboard sorted by _wsa_dashboard_to (risk order)
 def sort_wsa_dashboard(path, d0):
     """The aligned WSA file's own 'Dashboard' sorted highest risk first (user answer Nov 2026: 'Yes' - the same order as the RM Material
@@ -1255,6 +1255,18 @@ def sort_wsa_dashboard(path, d0):
     x=z.read(dpath).decode('utf8')
     sd=re.search(r'<sheetData>(.*)</sheetData>',x,re.S)
     parts=re.findall(r'(<row [^>]*?r="(\d+)"(?:[^>]*/>|.*?</row>))',sd.group(1),re.S)
+    # a row that reads a sheet left out of 2_WSA (hidden in your WSA file, user 4-Dec-2026) has #REF! formulas: the row goes, the rows under it move up
+    pos=lambda r_: mp.get(r_,r_)
+    dead=sorted(pos(int(rn)) for txt,rn in parts if re.search(r'<f[^>]*>[^<]*#REF![^<]*</f>',txt))
+    import bisect
+    if dead:
+        mp={int(rn):pos(int(rn))-bisect.bisect_left(dead,pos(int(rn))) for txt,rn in parts if pos(int(rn)) not in dead}
+        last_=max([int(rn) for _,rn in parts]+[1])
+        for r_ in range(1,last_+40):                              # empty rows / ranges past the last row move up too
+            mp.setdefault(r_,r_-bisect.bisect_left(dead,r_))
+        mp={o_:n_ for o_,n_ in mp.items() if o_!=n_}
+        parts=[(txt,rn) for txt,rn in parts if not re.search(r'<f[^>]*>[^<]*#REF![^<]*</f>',txt)]
+        DASH_DEAD[:]=[len(dead)]
     newp=[]
     for txt,rn in parts:
         rn=int(rn); nr=mp.get(rn,rn)
@@ -1265,12 +1277,17 @@ def sort_wsa_dashboard(path, d0):
         newp.append((nr,txt))
     newp.sort(key=lambda t:t[0])
     out[dpath]=x[:sd.start(1)]+''.join(t for _,t in newp)+x[sd.end(1):]
+    if dead:                                                     # dimension / autofilter / conditional formats / merges follow the removed rows
+        def _rng(m_):
+            return m_.group(1)+re.sub(r'([A-Z]{1,3})(\d+)',lambda q: q.group(1)+str(max(1,mp.get(int(q.group(2)),int(q.group(2))))),m_.group(2))+m_.group(3)
+        hd_,tl_=out[dpath].split('<sheetData>',1); bd_,tl_=tl_.split('</sheetData>',1)
+        out[dpath]=re.sub(r'(<dimension ref=")([^"]+)(")',_rng,hd_)+'<sheetData>'+bd_+'</sheetData>'+re.sub(r'(\b(?:ref|sqref)=")([^"]+)(")',_rng,tl_)
     def _f1(m_):                                                 # Dashboard F1 = day 1 of the date row (user rule: base date = MB52 date)
         c_=m_.group(0); b_=pd.Timestamp(d0).normalize()
         if b_<pd.Timestamp(dt.date.today()).normalize():
             return re.sub(r'<f[^>]*>(?:TODAY\(\)|DATE\(\d+,\d+,\d+\))</f>(?:<v>[^<]*</v>)?',f'<f>DATE({b_.year},{b_.month},{b_.day})</f><v>{(b_-pd.Timestamp("1899-12-30")).days}</v>',c_)
         return re.sub(r'<f>DATE\(\d+,\d+,\d+\)</f>(?:<v>[^<]*</v>)?','<f ca="1">TODAY()</f>',c_)   # an earlier base-date run: live again
-    if not mp:                                                   # rows already in risk order: only F1 may need the base date / TODAY() again
+    if not mp and not dead:                                      # rows already in risk order: only F1 may need the base date / TODAY() again
         x1=re.sub(r'<c r="F1"[^>]*>.*?</c>',_f1,x,count=1)
         if x1==x: z.close(); return 0
         out[dpath]=x1
@@ -1422,6 +1439,26 @@ def write_wsa_output():
     if not CAP[0]: stop_run('building 2_WSA',RuntimeError('the numbers of the run were not captured'),file=src)
     t_=time.time(); out,_rep=align_wsa(src,CAP[0],name_from=src)
     if out:
-        ns_=sort_wsa_dashboard(out,base_d0())
-        print(f"2_WSA saved: {os.path.basename(out)} (your WSA file {os.path.basename(src)} was only read; Dashboard sorted highest risk first, {ns_} rows moved) - {time.time()-t_:.0f} s",flush=True)
+        DASH_DEAD[:]=[0]; ns_=sort_wsa_dashboard(out,base_d0())
+        print(f"2_WSA saved: {os.path.basename(out)} (your WSA file {os.path.basename(src)} was only read; {len(wsa_hidden_sheets(src))} hidden sheets left out"
+              +(f", {DASH_DEAD[0]} Dashboard rows of those sheets removed" if DASH_DEAD[0] else '')+f"; Dashboard sorted highest risk first, {ns_} rows moved) - {time.time()-t_:.0f} s",flush=True)
     return out
+
+def wsa_hidden_sheets(path):
+    """Sheets hidden (or very hidden) in your WSA file = not needed in 2_WSA (user 4-Dec-2026)."""
+    import zipfile, html
+    with zipfile.ZipFile(path) as z_: x_=z_.read('xl/workbook.xml').decode('utf-8')
+    return {html.unescape(re.search(r'name="([^"]*)"',e_).group(1)) for e_ in re.findall(r'<(?:\w+:)?sheet\b[^>]*>',x_) if re.search(r'state="(?:hidden|veryHidden)"',e_)}
+def _drop_part(z, names_, pth, drop):
+    """A removed sheet's part + everything only it uses (drawing -> chart -> style / colors, pivot table, table -> query table, comments),
+       followed down. Workbook-level parts (pivot cache, connections, external links, shared strings) stay."""
+    import posixpath
+    from lxml import etree
+    if pth in drop or pth not in names_: return
+    drop.add(pth); rp_=posixpath.join(posixpath.dirname(pth),'_rels',posixpath.basename(pth)+'.rels')
+    if rp_ not in names_: return
+    drop.add(rp_)
+    for rel in etree.fromstring(z.read(rp_)):
+        if rel.get('TargetMode')=='External': continue
+        t_=posixpath.normpath(posixpath.join(posixpath.dirname(pth),rel.get('Target'))) if not rel.get('Target','').startswith('/') else rel.get('Target').lstrip('/')
+        if not any(k_ in t_ for k_ in ('pivotCache','connections','externalLink','sharedStrings','styles.xml','theme')): _drop_part(z,names_,t_,drop)
