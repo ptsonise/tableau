@@ -21,7 +21,7 @@ def lt_log_update(d0, alias):
        leave the sheet; Final AtA of an open line is a forecast), so every run adds the lines that show a RECEIPT for the first time (`LT_RCV`:
        PPC GRN > 0 or SAP GR posted, `ppc_it_rows`) with their ETD and Final AtA of that day = the actual arrival; a row once logged never
        changes (the planner may delete a row to drop an outlier). Material = the traced code (`LT_TRACE`), else MIS Final RM Code, through the
-       run's alias ('-DCR' = base code). Skipped: no ETD / Final AtA, Final AtA after the stock date, 0 / negative days.
+       run's alias ('-DCR' is its own code). Skipped: no ETD / Final AtA, Final AtA after the stock date, 0 / negative days.
        Returns {code: [days]} of the whole log."""
     p_=os.path.join(OUTDIR,LT_LOG_FILE); old_=[]
     if os.path.exists(p_):

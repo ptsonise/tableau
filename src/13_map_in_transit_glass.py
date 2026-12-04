@@ -25,17 +25,11 @@ def _code_family(c):
         if c.startswith(g): return g
     return (c[:5],)
 def in_transit_catalog(ppc_path, mis_path, DS=None):
-    """The materials an In_Transit line can be mapped to: YOUR PPC BOM (code, material description, supplier) first, then the
+    """The materials an In_Transit line can be mapped to: YOUR BOM = PPC 'Usage per module' (code, material description) first, then the
        other MRP materials (description from MIS Common Name / MB52)."""
     cat={}
-    try:
-        for r in wb_ro(ppc_path)['BOM'].iter_rows(min_row=2,values_only=True):
-            if r and len(r)>6 and r[4]:
-                c=str(r[4]).strip().upper(); e=cat.setdefault(c,dict(desc=str(r[5] or '').strip(),sup=set(),src='PPC BOM'))
-                if r[6]: e['sup'].add(' '.join(str(r[6]).split()))
-    except Exception as _e_:            # no catalog = shipments traced to the wrong material
-        if ppc_path and os.path.exists(ppc_path): stop_run('tracing in-transit shipments to your BOM materials',_e_,file=ppc_path,sheet='BOM')
-        _swallow(0,_e_)
+    for x in (upm_read(ppc_path)[1] if ppc_path and os.path.exists(ppc_path) else []):      # PPC 'Usage per module' = the BOM (user 4-Dec-2026); no supplier column: the supplier test uses the codes the supplier ships on the same MIS sheet (`sheet_sup`)
+        cat.setdefault(x['code'].upper(),dict(desc=x['name'],sup=set(),src='PPC BOM'))
     if mis_path:
         try:
             w=wb_ro(mis_path)

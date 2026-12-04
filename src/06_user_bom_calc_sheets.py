@@ -228,7 +228,6 @@ def rm_plan_from_mis(DS, mis_path, modplan, lineplan=None):
     for r in wb['Total Plan Req'].iter_rows(min_row=2,values_only=True):
         if not tp_ok(r,DS['plant']) or not isinstance(r[0],(dt.datetime,dt.date)) or not isinstance(r[14],(int,float)): continue
         c=str(r[10] or '').strip(); bn=str(r[4] or '').strip(); cu=' '.join(str(r[2] or '').split())
-        if c.upper().endswith('-DCR') and (DS.get('alias') or {}).get(c): c=DS['alias'][c]          # '-DCR' code = its material (user 1-Dec-2026)
         if c in swp_:                                      # MIS requirement of a swapped tape code -> your BOM code, in its unit
             r=list(r); c,f_=swp_[c]; r[14]=r[14]*f_
         k=idx.get(pd.Timestamp(r[0]).normalize())
@@ -289,16 +288,16 @@ def rm_plan_from_mis(DS, mis_path, modplan, lineplan=None):
     return out
 
 def bom_unplanned_warn(modplan, ucu, alias):
-    """Rule 8 (never drop BOM demand silently): a code of 'Usage per module' that is no planned material ('-DCR' suffix, `BOM_UNPLANNED`) = WARNING when a plan customer
+    """Rule 8 (never drop BOM demand silently): a code of 'Usage per module' that is no planned material (a suffix other than '-DCR', `BOM_UNPLANNED`) = WARNING when a plan customer
        with modules has it on the sheet (its demand is not counted)."""
     for c_,ds_ in BOM_UNPLANNED.items():
-        base_=c_[:-4] if c_.upper().endswith('-DCR') else c_; m_=alias.get(base_,base_); who_=[]
+        who_=[]
         for bn_,cs_ in modplan.items():
             for cu_ in cs_:
                 cu_n=ucu.get(_norm(cu_))
                 if not cu_n or c_ not in (UBOM_RM.get(cu_n) or {}) or not any(cs_[cu_]): continue
                 if cu_ not in who_: who_.append(cu_)
-        if who_: _swap_note(f"WARNING: 'Usage per module' code {c_} ({ds_}) is not a material code the script plans (e.g. '-DCR' suffix) - its demand is NOT counted for "
+        if who_: _swap_note(f"WARNING: 'Usage per module' code {c_} ({ds_}) is not a material code the script plans (code with a suffix) - its demand is NOT counted for "
                             +', '.join(who_)+". Use the base code on the sheet.")
 
 BOM_SRC_NAME=[None]

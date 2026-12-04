@@ -575,7 +575,6 @@ RESCHED_OUT_X=3                     # 'RESCHEDULE OUT' when stock is more than t
 SET_CUSTSUP=[]; CUSTSUP_ROWS=[]; SUBS_LINES=[]; SUBS_ISSUES=[]         # Customer Supplier / Vendor Priority rules read from the Settings sheet (if filled there)
 LINE_RANK={}       # line key -> rank for all materials (Settings 'Line ranking', row 'All materials'); empty = closest to stopping first
 LINE_RANK_MAT={}   # material (code / name / description as typed) -> {line key: rank}  (Settings 'Line ranking', one row per material)
-DCR_OF={}          # '-DCR' code -> the material its stock is counted on (user 1-Dec-2026 'count -dcr'; same unit only)
 ADDED_MATS=[]      # materials added because the plan needs them but the MIS Daily Dashboard does not list them: (code, name, module type)
 TGT_CELL={}        # line key -> Settings cell of its daily target (Calc Target formulas point at it)
 IT_STATUS_ONLY=False  # in transit = only PPC In_Transit lines whose STATUS is 'IN-TRANSIT' (not at origin / at port / delivered / partly received ...)

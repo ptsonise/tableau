@@ -1269,7 +1269,7 @@ def estimate_counted_stock(blocks, mis_path, d0):
         if m in COUNTED_RM: cnt=COUNTED_RM[m]['qty']; date=COUNTED_RM[m].get('date')
         elif b.get('count_stock') and m in pc: cnt=float(b.get('st_main') if b.get('st_main') is not None else b['stock']); date=pc[m].get('date')
         alts_=[a_ for a_,s_ in CSPM_ALT.items() if s_==m]                # CS / PM '_Alt' codes = the same material (cspm_alt_fold)
-        sv_=[sap[c_] for c_ in [m]+alts_+[d_ for d_,t_ in DCR_OF.items() if t_==m] if c_ in sap]     # SAP (MB52) incl. '-DCR' codes = this material (user 1-Dec-2026)
+        sv_=[sap[c_] for c_ in [m]+alts_ if c_ in sap]
         e=dict(sap=(sum(sv_) if sv_ else None),count=cnt,date=date,days=None,use_day=None,use=0.0,rec=0.0,est=None,src='SAP (MB52) - not counted' if cnt is None else 'Physical count')
         if cnt is not None and date is not None:
             days=max(0,(d0-pd.Timestamp(date).normalize()).days)

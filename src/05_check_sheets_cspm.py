@@ -14,13 +14,7 @@ def build_checks(DS, mis_path, mrp_path=None, LIMIT_DAYS=30):
 
     # ---------- STOCK ----------
     for m,b in blocks.items():
-        fac={c_:f_ for c_,f_ in (b.get('alt_factor') or {}).items() if c_ not in DCR_OF}     # '-DCR' codes: own row below
-        dq_={c_:q_ for c_,q_ in (b.get('dcr') or {}).items() if q_>0}
-        if dq_:
-            cnt_=m in COUNTED_RM
-            add('Master data','-DCR stock '+('in the physical count' if cnt_ else 'counted on its material'),'Low',b['common'],m,'',None,'-DCR stock (MB52)',sum(dq_.values()),
-                ', '.join(f'{c_} {q_:,.1f}' for c_,q_ in dq_.items())+(f' - {m} is physically counted: the count covers the -DCR stock on the shelf, MB52 -DCR not added' if cnt_ else f' - added to {m} stock (same material, user 1-Dec-2026)'),
-                'OK - no action' if not cnt_ else 'If the count did NOT include the -DCR rolls, count them under the material code')
+        fac={c_:f_ for c_,f_ in (b.get('alt_factor') or {}).items() }
         tp_=b.get('tape')
         if tp_:
             add('Master data','Tape rolls converted by length (from the description)','Low',b['common'],m,f"{m} roll",tp_.get('len'),'Other rolls in stock (converted)',round(tp_['conv'],1),

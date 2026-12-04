@@ -122,13 +122,9 @@ def _unit_tables():
     except Exception as _e_:            # half-loaded unit tables = quantities in the wrong unit or left out ('UNIT ?')
         stop_run('reading the units (PPC BOM UoM, PPC Count conversions, MB52 / MIS units)',_e_,file=PPC_SRC[0],sheet='BOM / Count / MB52')
     return UNIT_T
-def _ucode(code):
-    """The code whose unit / conversions apply: a '-DCR' code = its base code (same material, user 1-Dec-2026) when the base is in your BOM."""
-    c=str(code or '').strip()
-    return c[:-4] if c.upper().endswith('-DCR') and c[:-4] in _unit_tables()['bom'] else c
 def bom_unit(code):
     """Your BOM unit of a code (PPC BOM 'UoM', as written), '' = not in your BOM (the SAP unit stays, e.g. RMALF00000131 SET)."""
-    return _unit_tables()['bom'].get(_ucode(code),'')
+    return _unit_tables()['bom'].get(str(code or '').strip(),'')
 def sap_unit(code):
     T=_unit_tables(); c=str(code or '').strip()
     return T['sap'].get(c) or T['sap'].get(('count',c)) or ''
@@ -154,7 +150,7 @@ def to_bom(code, qty, unit=None, sup=None, src='', log=True):
        (None = the SAP unit of the code); sup = supplier code / name / SAP batch. Same unit or a synonym (EA = NOS = PC, LITER = L) = unchanged;
        other unit = x the PPC Count 'Quantity' of (code, unit, supplier); no conversion known = None (line LEFT OUT, Check 'UNIT ?')."""
     if not isinstance(qty,(int,float)) or isinstance(qty,bool): return qty
-    c0=str(code or '').strip(); c=_ucode(c0); b=bom_unit(c)          # '-DCR' code: base code's unit and conversions
+    c0=str(code or '').strip(); c=c0; b=bom_unit(c)
     u=_usyn(unit) if unit not in (None,'') else (sap_unit(c0) or sap_unit(c))
     if not b or not u or u==_usyn(b): return qty
     opts=_unit_tables()['fac'].get((c,u,_usyn(b)))
@@ -724,7 +720,7 @@ def _count_main_table(ppc):
         _COUNT_MAIN[k]=(ppc,_CachedSheet(rows,'Count'))
     return _COUNT_MAIN[k][1]
 def find_ppc(folders):
-    """Newest workbook with 'Count' and 'BOM' sheets (a file name with 'PPC' wins), not an 1_MRP / Inbound output."""
+    """Newest workbook with 'Count' and 'Usage per module' sheets (the BOM source since 4-Dec-2026; the old 'BOM' sheet is not needed, user 4-Dec-2026 PPC file had none and was not found) (a file name with 'PPC' wins), not an 1_MRP / Inbound output."""
     best=[]
     for fo in folders:
         for f in glob.glob(os.path.join(fo,'*.xlsx')):
@@ -734,7 +730,7 @@ def find_ppc(folders):
             except Exception as _e_: _swallow(527,_e_); continue
             if not n and 'ppc' in bn.lower():      # a PPC file that cannot be opened (damaged / still downloading) is NOT 'no PPC file'
                 stop_run('finding the PPC workbook',file=f,why='the file is there but cannot be opened as an Excel workbook - save it again from Excel')
-            if {'Count','BOM'}<=n: best.append(('ppc' in bn.lower(),os.path.getmtime(f),f))
+            if {'Count','Usage per module'}<=n: best.append(('ppc' in bn.lower(),os.path.getmtime(f),f))
     return max(best)[2] if best else None
 def wb_ro(path):
     """wb_ro(path), parsed once and cached; re-read if the file changes. Your MRP.xlsx: BOM / Stock Count from the PPC workbook."""
@@ -792,7 +788,7 @@ def _sheetnames_raw(p):
         with zipfile.ZipFile(p) as z_: x_=z_.read('xl/workbook.xml').decode('utf-8')
         return [html.unescape(n_) for n_ in re.findall(r'<(?:\w+:)?sheet\b[^>]*?\bname="([^"]*)"',x_)]
     except Exception as _e_: _swallow(591,_e_); return []
-CODE=re.compile(r'^(JW)?RM[A-Z]{3,5}\d+$')       # a raw-material code
+CODE=re.compile(r'^(JW)?RM[A-Z]{3,5}\d+(-DCR)?$')       # a raw-material code; '-DCR' = its OWN material, never folded into the base code (user 4-Dec-2026)
 def _is_wsa_file(p):
     """The planner's frozen WSA daily file (sheet Total_Plan_Req): no longer read since 4-Dec-2026 - an old command line / shortcut that still names it is ignored."""
     return bool({'Total_Plan_Req','PPC_Plan_Req'}&set(_sheetnames_raw(p)))
@@ -847,8 +843,8 @@ if PPC_SRC[0] and 'Settings' in _sheetnames_raw(PPC_SRC[0]) and not NO_MRP:   # 
 elif USER_MRP is None and not NO_MRP: USER_MRP=_find_user_mrp()
 if USER_MRP: print(f'Your planning workbook (Settings, Index, masters; read only): {USER_MRP}')
 else: print('NOTE: no Settings sheet in the PPC workbook and no MRP.xlsx found - Settings from the last 1_MRP, else script defaults.')
-if PPC_SRC[0]: print(f'BOM and Stock Count read from: {os.path.basename(PPC_SRC[0])} (sheets BOM, Count'+(", module plan from '"+str(ppc_plan_name(_sheetnames(PPC_SRC[0])))+"')" if _has_ppc_plan(_sheetnames(PPC_SRC[0])) else ')'))
-else: print('WARNING: no PPC workbook (sheets Count + BOM) in the folder - physical stock counts come ONLY from the PPC Count sheet, so this run uses MB52 stock for every material; BOM is read from MRP.xlsx (if there)')
+if PPC_SRC[0]: print(f'BOM and Stock Count read from: {os.path.basename(PPC_SRC[0])} (sheets Usage per module, Count'+(", module plan from '"+str(ppc_plan_name(_sheetnames(PPC_SRC[0])))+"')" if _has_ppc_plan(_sheetnames(PPC_SRC[0])) else ')'))
+else: print('WARNING: no PPC workbook (sheets Count + Usage per module) in the folder - physical stock counts come ONLY from the PPC Count sheet, so this run uses MB52 stock for every material; BOM comes only from the PPC sheet Usage per module')
 USER_MB52_SHEET[0]=ppc_mb52_sheet(PPC_SRC[0]) if PPC_SRC[0] else None      # user 20-Nov-2026: "Find MB52 sheet from PPC from now on"
 if USER_MB52_SHEET[0]: USER_MB52[0]=PPC_SRC[0]
 else:
