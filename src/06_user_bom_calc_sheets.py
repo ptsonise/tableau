@@ -10,6 +10,7 @@ def _model_prefix(m):
     m=str(m or '').strip().upper(); i=m.find('-MC4')
     return m[:i+4] if i>0 else m[:22]
 PP_CUSTS=[]        # every Production Plan customer name (to match the names in the PPC BOM 'Customers' column)
+NO_FG='(no FG Material) '     # FG key of a PPC BOM block with a blank FG Material: this + its 'Customers' text (`bom_rows_std`)
 BOM_CUST_NOTE=set()   # console WARNING / NOTE lines of `bom_cust_names` already printed (bom_rows_std runs several times)
 def load_pp_models(mrp_path):
     PP_MODELS.clear(); PP_CUSTS.clear()
@@ -82,6 +83,8 @@ def bom_rows_std(rows):
                 if not d.get('Component'): continue
                 d['Component']=str(d['Component']).strip()
                 if isinstance(d.get('Customer'),str): d['Customer']=' '.join(d['Customer'].split())
+                if not d.get('FG Material') and not d.get('Customer') and str(d.get('Customer group') or '').strip():     # blank FG Material + a 'Customers' list (user 4-Dec-2026 'b',
+                    d['FG Material']=NO_FG+' '.join(str(d['Customer group']).split())   # PGR-Ho Fel, Rowdy Creek / Banita) = its own block, keyed by that list
                 rd.append(d)
             fgc=bom_cust_names(rd); fgl={}; main_fg={_norm(c_):f_ for f_,cs_ in fgc.items() for c_ in cs_}     # customer -> its main FG Material (a row for 'other' customers keeps their model)
             for d in rd:                                                  # the FG Material's own list (first row) = the rows that are NOT narrower

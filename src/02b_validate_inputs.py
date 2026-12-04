@@ -15,7 +15,7 @@ INPUT_SPEC=[
       cols=('Material','Physical Count Qty_BOM','Count date','Key','Item Category'),
       key=('Material',),num=('Physical Count Qty_BOM',),ok_txt=('no counting',),date=('Count date',),
       date_if_num=('Count date','Physical Count Qty_BOM'),dup=('Key','Count date')),
- dict(file='PPC',sheet=('BOM',),use='calc',need=True,row='FG Material',orphan='Material',
+ dict(file='PPC',sheet=('BOM',),use='calc',need=True,row='FG Material',row_or=('Customers',),orphan='Material',     # blank FG Material + a Customers list = read as its own block (user 4-Dec-2026 'b')
       cols=('FG Material','Material','Qty per Module','UoM','Customers'),
       key=('Material','Qty per Module'),num=('Qty per Module',),dup=('FG Material','Line #','Material','Customers','Supplier Code')),
  dict(file='PPC',sheet=('WSA_Arizona_OEM Prod Plan',),use='calc',need=True,cols=()),   # THE module plan (user 1-Dec-2026: WSA + OEM lines count, Arizona ignored)
@@ -132,7 +132,7 @@ def validate_inputs():
         for c,w_ in zip(cols,want):
             for a in w_:
                 if a in hdr: ix[c]=hdr.index(a); break
-        for c in list(cols)+[x for k_ in ('row','orphan','key','num','date','date_req','dup') for x in ((sp.get(k_),) if isinstance(sp.get(k_),str) else sp.get(k_,()))]:
+        for c in list(cols)+[x for k_ in ('row','row_or','orphan','key','num','date','date_req','dup') for x in ((sp.get(k_),) if isinstance(sp.get(k_),str) else sp.get(k_,()))]:
             for a in c.split('|'):                   # 'a|b' columns: each part on its own name too; optional columns (dup keys) when there
                 if _vh(a) in hdr: ix.setdefault(a,hdr.index(_vh(a)))
         miss=[c for c in cols if c not in ix]
@@ -148,11 +148,13 @@ def validate_inputs():
             if j_ is not None: body=body[:j_]
         g=lambda r,c: r[ix[c]] if c in ix and ix[c]<len(r) else None
         rc=sp.get('row')
-        data=[(n,r) for n,r in body if r and (rc in ix and not _v_blank(g(r,rc)))] if rc else [(n,r) for n,r in body if r and any(not _v_blank(x) for x in r)]
+        has_row=lambda r: any(c in ix and not _v_blank(g(r,c)) for c in (rc,)+tuple(sp.get('row_or',())))
+        data=[(n,r) for n,r in body if r and has_row(r)] if rc else [(n,r) for n,r in body if r and any(not _v_blank(x) for x in r)]
         oc=sp.get('orphan')
         if rc and oc in ix:                          # e.g. PPC BOM: a Material with no FG Material = not read
-            orph=[f'row {n} {_v_cell(g(r,oc))}' for n,r in body if r and _v_blank(g(r,rc)) and not _v_blank(g(r,oc))]
-            if orph: add('WARNING',f,sh,f"'{oc}' with no '{rc}' on {len(orph)} row(s) - NOT read: "+', '.join(orph[:_VI_SHOW])+(f' ... +{len(orph)-_VI_SHOW} more' if len(orph)>_VI_SHOW else ''))
+            orph=[f'row {n} {_v_cell(g(r,oc))}' for n,r in body if r and not has_row(r) and not _v_blank(g(r,oc))]
+            rn_="' / '".join((rc,)+tuple(sp.get('row_or',())))
+            if orph: add('WARNING',f,sh,f"'{oc}' with no '{rn_}' on {len(orph)} row(s) - NOT read: "+', '.join(orph[:_VI_SHOW])+(f' ... +{len(orph)-_VI_SHOW} more' if len(orph)>_VI_SHOW else ''))
         bad={}
         def note(kind,c,n,v): bad.setdefault((kind,c),[]).append(f'row {n} {_v_cell(v)}' if kind!='blank' else f'row {n}')
         for n,r in data:
