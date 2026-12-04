@@ -206,6 +206,56 @@ def usage_sheet(wb_, usage):
     ind_=sheet_new('dms','Indirect Materials')                                  # user 4-Dec-2026 'Move Usage per module after indirect': tab right after Indirect Materials
     if ind_ in wb_.sheetnames: wb_.move_sheet(w_,offset=wb_.sheetnames.index(ind_)+1-wb_.sheetnames.index(n_))
     return len(rows)
+PR_COLS=('Material type','Item code','Item name','','Customer','UOM','Estimated stock today','In transit','Usage/Day','Short from','Days of cover (stock only)','Shortage risk',
+         'Days of cover (+ all in transit)','Transit lead time (days)','Order qty','Order qty cover (days)',f'Order by ({ROP_ORDER_COVER_DAYS}-day lots)',f'Order qty ({ROP_ORDER_COVER_DAYS}-day lots)')
+PR_RENAME={f'Order by ({ROP_ORDER_COVER_DAYS}-day lots)':'Order by (adjust)',f'Order qty ({ROP_ORDER_COVER_DAYS}-day lots)':'Order qty (adjust)'}
+def pr_sheet(wb_):
+    """4_Status sheet 'PR' (user 4-Dec-2026 'create a new sheet name PR which combine direct and indirect', only the `PR_COLS` columns, the two 21-day-lot
+       columns renamed 'Order by (adjust)' / 'Order qty (adjust)'): every row of Direct Materials, then Indirect Materials (supplier / substitute sub-rows stay
+       under their material; rows grouped RM, PM, CS, stable inside), values + look copied from the finished sheets (all rows, the Show filter is not copied).
+       Presentation only: no number is calculated here. Returns the number of rows."""
+    import copy
+    from openpyxl.comments import Comment
+    src_=[wb_[s_] for s_ in (sheet_new('dms','Material Status'),sheet_new('dms','Indirect Materials')) if s_ in wb_.sheetnames]
+    if not src_: return 0
+    n_=sheet_new('dms','PR')
+    if n_ in wb_.sheetnames: del wb_[n_]
+    w_=wb_.create_sheet(n_); blocks=[]; hdr_cell=None
+    for s_ in src_:
+        hd={}                                                                   # header row 2: name -> column (the blank column D = the 4th, no name)
+        for j_ in range(1,s_.max_column+1):
+            h_=str(s_.cell(2,j_).value or '').strip()
+            if h_ and h_ not in hd: hd[h_]=j_
+        miss_=[h_ for h_ in PR_COLS if h_ and h_ not in hd]
+        if miss_: raise RuntimeError(f"sheet '{s_.title}' has no column {miss_}")
+        cols_=[hd[h_] if h_ else 4 for h_ in PR_COLS]
+        if hdr_cell is None: hdr_cell=(s_,cols_)
+        for r_ in range(3,s_.max_row+1):
+            if not str(s_.cell(r_,2).value or '').strip(): continue
+            sub_=str(s_.cell(r_,3).value or '').lstrip().startswith('↳')
+            if sub_ and blocks: blocks[-1].append((s_,cols_,r_))
+            else: blocks.append([(s_,cols_,r_)])
+    order_={'RM':0,'PM':1,'CS':2}
+    blocks.sort(key=lambda b_: order_.get(str(b_[0][0].cell(b_[0][2],1).value or '').strip(),9))
+    s0_,c0_=hdr_cell
+    for k_,(h_,j0_) in enumerate(zip(PR_COLS,c0_),1):
+        c_=w_.cell(1,k_,PR_RENAME.get(h_,h_) or None); c_._style=copy.copy(s0_.cell(2,j0_)._style)
+        if h_ in ROP_NOTES: c_.comment=Comment(ROP_NOTES[h_],'4_Status'); c_.comment.width=320; c_.comment.height=120
+    r_o=2
+    for b_ in blocks:
+        for s_,cols_,r_ in b_:
+            for k_,j_ in enumerate(cols_,1):
+                if PR_COLS[k_-1]=='' : continue
+                a_=s_.cell(r_,j_); c_=w_.cell(r_o,k_,a_.value); c_._style=copy.copy(a_._style)
+            w_.row_dimensions[r_o].height=s_.row_dimensions[r_].height
+            r_o+=1
+    for k_ in range(1,len(PR_COLS)+1): w_.column_dimensions[L(k_)].width=STATUS_COL_W
+    w_.column_dimensions['C'].width=34
+    w_.row_dimensions[1].height=max(s0_.row_dimensions[2].height or 0,12*max(math.ceil(len(str(w_.cell(1,k_).value or ''))/(STATUS_COL_W-1)) for k_ in range(1,len(PR_COLS)+1)))
+    w_.freeze_panes='D2'; w_.auto_filter.ref=f'A1:{L(len(PR_COLS))}{max(2,r_o-1)}'; w_.sheet_properties.tabColor='E3120B'
+    ind_=sheet_new('dms','Indirect Materials')                                  # tab right after Indirect Materials
+    if ind_ in wb_.sheetnames: wb_.move_sheet(w_,offset=wb_.sheetnames.index(ind_)+1-wb_.sheetnames.index(n_))
+    return r_o-2
 def status_extras(dms_f, mrp_f, rop, usage=None):
     """Last step of 4_Status (user 4-Dec-2026), after the without-OEM columns: (1) 02 + 03: columns F:H (Line, Category, Item Category) = ONE
        collapsed outline group; (2) 02 + 03: band 'REORDER POINT · when / what to order' at the right end (`ROP_HEADS`, values of `status_rop_rows`,
@@ -268,6 +318,8 @@ def status_extras(dms_f, mrp_f, rop, usage=None):
     if usage and usage[1]:
         try: print(f'wsa_mrp: Usage per module sheet: {usage_sheet(wb_,usage)} materials x {len(usage[0])} customers',flush=True)
         except Exception as ex_: import traceback; traceback.print_exc(); print(f'WARNING: wsa_mrp Usage per module not added ({type(ex_).__name__}: {ex_})')
+    try: print(f'wsa_mrp: PR sheet (Direct + Indirect Materials combined): {pr_sheet(wb_)} rows',flush=True)          # user 4-Dec-2026
+    except Exception as ex_: import traceback; traceback.print_exc(); print(f'WARNING: wsa_mrp PR sheet not added ({type(ex_).__name__}: {ex_})')
     wb_.save(dms_f); xlsx_font(dms_f)
     return n_
 def make_status_l14(mis, prev):
