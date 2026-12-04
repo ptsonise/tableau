@@ -122,13 +122,9 @@ def _unit_tables():
     except Exception as _e_:            # half-loaded unit tables = quantities in the wrong unit or left out ('UNIT ?')
         stop_run('reading the units (PPC BOM UoM, PPC Count conversions, MB52 / MIS units)',_e_,file=PPC_SRC[0],sheet='BOM / Count / MB52')
     return UNIT_T
-def _ucode(code):
-    """The code whose unit / conversions apply: a '-DCR' code = its base code (same material, user 1-Dec-2026) when the base is in your BOM."""
-    c=str(code or '').strip()
-    return c[:-4] if c.upper().endswith('-DCR') and c[:-4] in _unit_tables()['bom'] else c
 def bom_unit(code):
     """Your BOM unit of a code (PPC BOM 'UoM', as written), '' = not in your BOM (the SAP unit stays, e.g. RMALF00000131 SET)."""
-    return _unit_tables()['bom'].get(_ucode(code),'')
+    return _unit_tables()['bom'].get(str(code or '').strip(),'')
 def sap_unit(code):
     T=_unit_tables(); c=str(code or '').strip()
     return T['sap'].get(c) or T['sap'].get(('count',c)) or ''
@@ -154,7 +150,7 @@ def to_bom(code, qty, unit=None, sup=None, src='', log=True):
        (None = the SAP unit of the code); sup = supplier code / name / SAP batch. Same unit or a synonym (EA = NOS = PC, LITER = L) = unchanged;
        other unit = x the PPC Count 'Quantity' of (code, unit, supplier); no conversion known = None (line LEFT OUT, Check 'UNIT ?')."""
     if not isinstance(qty,(int,float)) or isinstance(qty,bool): return qty
-    c0=str(code or '').strip(); c=_ucode(c0); b=bom_unit(c)          # '-DCR' code: base code's unit and conversions
+    c0=str(code or '').strip(); c=c0; b=bom_unit(c)
     u=_usyn(unit) if unit not in (None,'') else (sap_unit(c0) or sap_unit(c))
     if not b or not u or u==_usyn(b): return qty
     opts=_unit_tables()['fac'].get((c,u,_usyn(b)))
@@ -792,7 +788,7 @@ def _sheetnames_raw(p):
         with zipfile.ZipFile(p) as z_: x_=z_.read('xl/workbook.xml').decode('utf-8')
         return [html.unescape(n_) for n_ in re.findall(r'<(?:\w+:)?sheet\b[^>]*?\bname="([^"]*)"',x_)]
     except Exception as _e_: _swallow(591,_e_); return []
-CODE=re.compile(r'^(JW)?RM[A-Z]{3,5}\d+$')       # a raw-material code
+CODE=re.compile(r'^(JW)?RM[A-Z]{3,5}\d+(-DCR)?$')       # a raw-material code; '-DCR' = its OWN material, never folded into the base code (user 4-Dec-2026)
 def _is_wsa_file(p):
     """The planner's frozen WSA daily file (sheet Total_Plan_Req): no longer read since 4-Dec-2026 - an old command line / shortcut that still names it is ignored."""
     return bool({'Total_Plan_Req','PPC_Plan_Req'}&set(_sheetnames_raw(p)))
