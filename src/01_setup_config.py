@@ -68,7 +68,7 @@ OUT_SHEETS={
         ('MIS Layout','MISLayout'),('Definitions','Definitions')],
  'inb':[('ETD alert','ETD'),('Materials','Materials'),('Below zero','BelowZero'),('PPC In Transit','PPCTransit'),('Read me','ReadMe')],   # To chase / Inbound / By Week / Changes retired 3-Dec-2026 (WSA frozen)
  'dms':[('BOM Material Dashboard - Weekly','Dashboard'),('Material Status','Direct Materials'),('Indirect Materials','Indirect Materials'),
-        ('Module Plan','Module Plan'),('ALERT Plan lines','Lines Plan'),('MRP Daily','MRP Daily'),('BOM','BOM')]}      # + 1_MRP sheets 16 + 21 + 09 copied (user 4-Dec-2026, `status_extras`)      # user 1-Dec-2026: '01 Weekly' -> '01 Dashboard', RM Issues -> 1_MRP, '02 Status' -> '02 Direct Materials', + '03 Indirect Materials' (PPC CS_Usage)
+        ('Module Plan','Module Plan'),('ALERT Plan lines','Lines Plan'),('MRP Daily','MRP Daily'),('BOM','BOM'),('Usage per module','Usage per module')]}      # + 1_MRP sheets 16 + 21 + 09 copied (user 4-Dec-2026, `status_extras`)      # user 1-Dec-2026: '01 Weekly' -> '01 Dashboard', RM Issues -> 1_MRP, '02 Status' -> '02 Direct Materials', + '03 Indirect Materials' (PPC CS_Usage)
 PLAIN_SHEETS=('dms',)      # user 2-Dec-2026 '4_status, dont put number in sheet name': 4_Status / 4b sheets = plain names, tab order unchanged
 def _sheet_label(key,i_,s_): return s_ if key in PLAIN_SHEETS else f'{i_+1:02d} {s_}'
 def sheet_new(key,old):

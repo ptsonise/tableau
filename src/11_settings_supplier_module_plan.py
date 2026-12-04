@@ -855,6 +855,7 @@ def module_plan_from_pp(mrp_path, mis_path, plant, dates):
                 if kk not in seen_:                         # one count per MIS plan line
                     seen_.add(kk); mis_day.setdefault((pd.Timestamp(r[0]).normalize(),_line_key(r[1])),[]).append((cu,str(r[4]).strip(),r[3]))
     mis_bom={cu:max(d,key=d.get) for cu,d in cb.items()}
+    MIS_CUST_BOM.clear(); MIS_CUST_BOM.update(mis_bom)                 # for 4_Status 'Usage per module' (MIS customers with no plan row)
     def link(cu):
         n=' '.join(str(cu or '').split())
         for m in mis_bom:
