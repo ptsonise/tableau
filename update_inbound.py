@@ -1,4 +1,4 @@
-"""Loader for the raw-material planner. The code lives in src/*.py (15 area files, run in file-name order, ONE shared namespace).
+"""Loader for the raw-material planner. The code lives in src/*.py (17 area files, run in file-name order, ONE shared namespace).
 Run:  python update_inbound.py            Single file for the planner's PC:  python build_single.py  ->  dist/update_inbound.py
 Do NOT read dist/update_inbound.py (generated, 1 MB): edit the file in src/ that owns the area (see CLAUDE.md 'Code map')."""
 import os, glob
