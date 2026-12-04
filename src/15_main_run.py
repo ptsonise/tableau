@@ -16,22 +16,29 @@ def add_scen_cols(main_f, l14_f):
             return c0_,c1_
         ga_,gb_=grp(a_),grp(b_)
         if not ga_ or not gb_ or ga_[1]-ga_[0]!=gb_[1]-gb_[0]: print(f'NOTE: {sn_}: AGING ANALYSIS group not found - without-OEM columns not added to 4_Status'); continue
+        pk_=pick_take(a_)                                                      # customer picker columns leave the end of the sheet; `status_extras` puts them back last (user 4-Dec-2026 'move AD, AE to AV, AW')
+        if pk_: PICK_SAVED[sn_]=pk_
+        hu_=lambda w_: next((c_ for c_ in range(1,w_.max_column+1) if str(w_.cell(2,c_).value or '').strip()=='Usage/Day'),None)
+        src_=([(hu_(a_),hu_(b_))] if hu_(a_) and hu_(b_) else [])+[(ga_[0]+i_,gb_[0]+i_) for i_ in range(ga_[1]-ga_[0]+1)]   # user 4-Dec-2026 'Usage/Day (without OEM) before column AF' = first column of the without-OEM band
         def keyed(w_):
             d_={}; par_=''
             for r_ in range(3,w_.max_row+1):
                 code_=str(w_.cell(r_,2).value or '').strip(); par_=code_ or par_
                 d_.setdefault((code_ if code_ else par_+'|sub',str(w_.cell(r_,3).value or '').strip()),r_)
             return d_
-        kb_=keyed(b_); ka_=keyed(a_); w_n=ga_[1]-ga_[0]+1; at_=a_.max_column+1
-        for i_ in range(w_n):
-            cs_=ga_[0]+i_; cd_=at_+i_
+        kb_=keyed(b_); ka_=keyed(a_); w_n=len(src_); at_=a_.max_column+1
+        for i_,(cs_,cb_) in enumerate(src_):
+            cd_=at_+i_
             a_.column_dimensions[L(cd_)].width=a_.column_dimensions[L(cs_)].width or 11
-            for r_ in range(1,a_.max_row+1): a_.cell(r_,cd_)._style=copy.copy(a_.cell(r_,cs_)._style)
+            for r_ in range(1,a_.max_row+1): a_.cell(r_,cd_)._style=copy.copy(a_.cell(r_,cs_ if r_>1 else ga_[0])._style)
             a_.cell(2,cd_).value=str(a_.cell(2,cs_).value)+' (without OEM)'
+            if a_.cell(2,cs_).value=='Usage/Day':
+                from openpyxl.comments import Comment
+                a_.cell(2,cd_).comment=Comment('Usage/Day of the without-OEM scenario (module plan of USA Lines 1-4 only, no JW stock at the OEM): the same rule as Usage/Day.','4_Status')
             for k_,r_ in ka_.items():
                 rb_=kb_.get(k_)
                 if rb_ is not None:
-                    a_.cell(r_,cd_).value=b_.cell(rb_,gb_[0]+i_).value; a_.cell(r_,cd_).number_format=b_.cell(rb_,gb_[0]+i_).number_format; n_+=1
+                    a_.cell(r_,cd_).value=b_.cell(rb_,cb_).value; a_.cell(r_,cd_).number_format=b_.cell(rb_,cb_).number_format; n_+=1
         h_=a_.cell(1,at_); h_.value='AGING - WITHOUT OEM'; a_.merge_cells(start_row=1,start_column=at_,end_row=1,end_column=at_+w_n-1)
         a_.cell(1,ga_[0]).value='AGING - WITH OEM'
         # band headers of 02 + 03 (user 4-Dec-2026 'merge S1 to Y1 and group column when open the output, same for N1 to R1, J1 to M1'): row-1 label merged over its band,
@@ -44,17 +51,41 @@ def add_scen_cols(main_f, l14_f):
             for m_ in [m_ for m_ in a_.merged_cells.ranges if m_.min_row==1 and m_.min_col==c0_]: a_.unmerge_cells(str(m_))
             for c_ in range(c0_+1,c1_+1): a_.cell(1,c_)._style=copy.copy(a_.cell(1,c0_)._style)
             if c1_>c0_: a_.merge_cells(start_row=1,start_column=c0_,end_row=1,end_column=c1_)
-            for c_ in range(c0_+1,c1_+1): cd_=a_.column_dimensions[L(c_)]; cd_.outline_level=1; cd_.hidden=True
-            if c1_>c0_: a_.column_dimensions[L(c1_+1)].collapsed=True; a_.column_dimensions.max_outline=1
+            g0_=c0_+(2 if lab_=='AGING - WITHOUT OEM' and src_[0][0]!=ga_[0] else 1)   # without OEM: Usage/Day + Short from stay visible
+            for c_ in range(g0_,c1_+1): cd_=a_.column_dimensions[L(c_)]; cd_.outline_level=1; cd_.hidden=True
+            if c1_>=g0_: a_.column_dimensions[L(c1_+1)].collapsed=True; a_.column_dimensions.max_outline=1
     wm_.save(main_f)
     return n_
+PICK_SAVED={}        # 4_Status 02 / 03: customer picker groups taken off the sheet by `add_scen_cols`, put back last by `status_extras`
+def pick_take(w_, hr=2):
+    """Take the customer picker columns (`cust_filter_cols`: 'Customer (filter key)' + 'Show', + 'Customers' list) off a 4_Status sheet when they are its
+       LAST columns, so later columns are appended before them (user 4-Dec-2026 'move AD, AE to AV, AW' = picker at the right end). Returns
+       (groups, cover column, last row) for `pick_put`; groups = the picker groups (material row + its '↳' sub-rows, customers from the key, cover of
+       the material row) = the same `cust_filter_cols` input. None = no picker at the end. Presentation only."""
+    hd_={str(w_.cell(hr,c_).value or '').strip():c_ for c_ in range(1,w_.max_column+1)}
+    hk=hd_.get('Customer (filter key)'); jn=hd_.get('Item name'); jcv=hd_.get('Days of cover (stock only)')
+    if not hk or not jn or not jcv or any(str(w_.cell(hr,c_).value or '').strip() not in ('','Customers') for c_ in range(hk+2,w_.max_column+1)): return None
+    hs=hk+1; groups=[]
+    for n in range(hr+1,w_.max_row+1):
+        if w_.cell(n,hs).value is None: continue
+        cu_=[x_ for x_ in str(w_.cell(n,hk).value or '').split('|') if x_]
+        if groups and str(w_.cell(n,jn).value or '').lstrip().startswith('\u21b3') and groups[-1][1]==n-1: groups[-1][1]=n
+        else: groups.append([n,n,cu_,w_.cell(n,jcv).value])
+    for k_ in [k_ for k_ in w_._cells if k_[1]>=hk]: del w_._cells[k_]
+    for c_ in range(hk,hk+4):
+        if L(c_) in w_.column_dimensions: del w_.column_dimensions[L(c_)]
+    w_.data_validations.dataValidation=[d_ for d_ in w_.data_validations.dataValidation if f'{L(hk)}1' not in d_.sqref]
+    return ([tuple(g_) for g_ in groups],jcv,max((g_[1] for g_ in groups),default=hr)) if groups else None
+def pick_put(w_, pk_, hr=2):
+    """Put the customer picker back as the last columns of the sheet (`cust_filter_cols`, same groups / cover / filter Show = 1)."""
+    if pk_: cust_filter_cols(w_,hr,pk_[0],pk_[1],w_.max_column+1,pk_[2])
 STATUS_COL_W=11      # 4_Status Direct + Indirect Materials: every column width (user 4-Dec-2026)
-ROP_HEADS=('Lead time (days)','Service level (ABC x XYZ class)','Safety stock','Reorder point (ROP)','Open PO (not shipped, PPC PR_PO)',
+ROP_HEADS=('Transit lead time (days)','Service level (ABC x XYZ class)','Safety stock (days of cover)','Reorder point (ROP)','Open PO (not shipped, PPC PR_PO)',
            'Inventory position (stock + in transit + open PO)','Order by','Order qty','Order qty cover (days)',
            f'Order by ({ROP_ORDER_COVER_DAYS}-day lots)',f'Order qty ({ROP_ORDER_COVER_DAYS}-day lots)')
-ROP_NOTES={'Lead time (days)':'Transit lead time of the material = every day threshold (Settings TRANSIT LEAD TIME > lead time log median > fallback 49 RM / 14 CS-PM).',
+ROP_NOTES={'Transit lead time (days)':'Transit lead time of the material = every day threshold (Settings TRANSIT LEAD TIME > lead time log median > fallback 49 RM / 14 CS-PM).',
            'Service level (ABC x XYZ class)':'Class from ABC (value) x XYZ (weekly demand variation), PM for packaging; service level % = Settings SAFETY STOCK table; z = normal value of that %.',
-           'Safety stock':'z x SQRT(lead time x daily-usage std^2 + Usage/Day^2 x lead-time std^2) - `ss_rop`, the same number as 1_MRP MRP Daily row Safety stock.',
+           'Safety stock (days of cover)':'Safety stock / Usage/Day (unrounded) = days of usage the safety stock covers (user 4-Dec-2026). Safety stock = z x SQRT(lead time x daily-usage std^2 + Usage/Day^2 x lead-time std^2) - `ss_rop`, the same quantity as 1_MRP MRP Daily row Safety stock.',
            'Reorder point (ROP)':'Usage/Day x lead time + safety stock (`ss_rop`). Usage/Day = the unrounded value of the Usage/Day column.',
            'Open PO (not shipped, PPC PR_PO)':'PPC PR_PO PO lines not shipped yet with a delivery date (net of SAP GR + MIS In Transit; a supplier no customer may use is left out).',
            'Inventory position (stock + in transit + open PO)':'Stock the shortage dates use + MIS in transit + open PO (supply no customer may use is not counted).',
@@ -69,7 +100,7 @@ def rop_vals(code, need, lt, stock, it, sup=None, subst=None):
        (`prpo_open_po`, dated lines, dead supplier out); order by = the day the position falls to the reorder point at Usage/Day; order qty = up to
        reorder point + Usage/Day x lead time x ROP_ORDER_LT_X; cover = order qty / Usage/Day. Scenario (user 4-Dec-2026 'keep the exist calc, add 2 more
        column for adjust scenario ... coverage days is always 21 days'): same order-up-to level in lots of Usage/Day x ROP_ORDER_COVER_DAYS, ordered when
-       the position falls to order-up-to - one lot. Returns the 11 values of ROP_HEADS ('-' without a Usage/Day)."""
+       the position falls to order-up-to - one lot. Safety stock shown as days of cover = ss / Usage/Day (user 4-Dec-2026). Returns the 11 values of ROP_HEADS ('-' without a Usage/Day)."""
     d0=pd.Timestamp(ALERT_D0[0] or dt.date.today()).normalize(); L_=tgt_days(lt)
     if not isinstance(need,(int,float)) or isinstance(need,bool) or need<=0: return [L_,'-','-','-','-','-','no demand','-','-','no demand','-']
     sr=ss_rop(code,need,lt)
@@ -79,7 +110,7 @@ def rop_vals(code, need, lt, stock, it, sup=None, subst=None):
     else: when=d0+pd.Timedelta(days=int((pos-sr['rop'])//need)); qty=need*L_*ROP_ORDER_LT_X
     lot=math.ceil(need*ROP_ORDER_COVER_DAYS); trig=upto-need*ROP_ORDER_COVER_DAYS          # scenario: order one lot when the position falls to order-up-to - one lot
     when_l=d0 if pos<=trig else d0+pd.Timedelta(days=int((pos-trig)//need))
-    return [L_,f"{sr['cls']} {sr['sl']:g} % (z {sr['z']:.2f})",round(sr['ss']),round(sr['rop']),round(po),round(pos),when.to_pydatetime(),math.ceil(qty),
+    return [L_,f"{sr['cls']} {sr['sl']:g} % (z {sr['z']:.2f})",round(sr['ss']/need,1),round(sr['rop']),round(po),round(pos),when.to_pydatetime(),math.ceil(qty),
             round(math.ceil(qty)/need,1),when_l.to_pydatetime(),lot]
 def status_rop_rows(dms_f):
     """The REORDER POINT values of 4_Status 02 + 03, row by row = {sheet: {row: 8 values}} (`rop_vals`). Runs BEFORE the without-OEM scenario run
@@ -163,8 +194,9 @@ def status_extras(dms_f, mrp_f, rop, usage=None):
             for r_ in range(3,w_.max_row+1):
                 cd_=str(w_.cell(r_,2).value or '').strip()
                 if cd_: w_.cell(r_,1).value=('RM','PM','CS')[_heat_grp({'code':cd_})]; w_.cell(r_,1).alignment=Alignment(horizontal='center')
+        pk_=pick_take(w_) or PICK_SAVED.pop(sn_,None)                         # customer picker = the LAST 2 columns (user 4-Dec-2026 'move AD, AE to AV, AW'), after the REORDER POINT band
         vals=(rop or {}).get(sn_)
-        if not vals: continue
+        if not vals: pick_put(w_,pk_); continue
         at_=w_.max_column+1; src_=at_-1
         for i_,h_ in enumerate(ROP_HEADS):
             j_=at_+i_
@@ -176,11 +208,12 @@ def status_extras(dms_f, mrp_f, rop, usage=None):
         w_.cell(1,at_).value='REORDER POINT · when / what to order'; w_.merge_cells(start_row=1,start_column=at_,end_row=1,end_column=at_+len(ROP_HEADS)-1)
         for r_,v_ in vals.items():
             for i_,x_ in enumerate(v_):
-                c_=w_.cell(r_,at_+i_,x_); c_.number_format='dd-mmm-yy' if ROP_HEADS[i_].startswith('Order by') else ('0.0' if ROP_HEADS[i_]=='Order qty cover (days)' else ('#,##0' if isinstance(x_,(int,float)) else 'General'))
+                c_=w_.cell(r_,at_+i_,x_); c_.number_format='dd-mmm-yy' if ROP_HEADS[i_].startswith('Order by') else ('0.0' if ROP_HEADS[i_] in ('Order qty cover (days)','Safety stock (days of cover)') else ('#,##0' if isinstance(x_,(int,float)) else 'General'))
             for k_ in (6,9):                                                   # Order by + Order by (21-day lots): today = red bold (order now)
                 if isinstance(v_[k_],dt.datetime) and v_[k_].date()<=dt.date.today(): w_.cell(r_,at_+k_).font=Font(name='Calibri',size=9,bold=True,color='C00000')
             n_+=1
         if w_.auto_filter.ref: w_.auto_filter.ref=re.sub(r':[A-Z]+(\d+)$',lambda m_: ':'+L(at_+len(ROP_HEADS)-1)+m_.group(1),w_.auto_filter.ref)
+        pick_put(w_,pk_)
         for j_ in range(1,w_.max_column+1): w_.column_dimensions[L(j_)].width=STATUS_COL_W     # every column the same width (user 4-Dec-2026 'all column same width size 11')
         for j_ in range(at_+1,at_+ROP_HEADS.index('Order qty')+1):                          # user 4-Dec-2026 'group column AJ to AQ' = AK:AQ: AJ stays visible like every band's first column (AJ hidden would join the AGING group AG:AI = one group AG:AQ); AR stays visible
             cd_=w_.column_dimensions[L(j_)]; cd_.outline_level=1; cd_.hidden=True
@@ -189,7 +222,7 @@ def status_extras(dms_f, mrp_f, rop, usage=None):
         w_.row_dimensions[2].height=max(w_.row_dimensions[2].height or 0,12*ln_)               # header row tall enough for the wrapped names at that width
     try:                                                                      # 1_MRP sheets 16 + 21, values and look as they are
         with open(mrp_f,'rb') as h_: wm_=load_workbook(io.BytesIO(h_.read()))
-        for o_ in ('Module Plan','ALERT Plan lines','MRP Daily','BOM'):   # + '09 Daily' (user 4-Dec-2026 '4_status, i want sheet 09 from mrp') + '17 BOM' (user 4-Dec-2026 'want sheet bom from 1_mrp')
+        for o_ in ('BOM','Module Plan','ALERT Plan lines','MRP Daily'):    # user 4-Dec-2026 'move sheet BOM before sheet Module Plan'   # + '09 Daily' (user 4-Dec-2026 '4_status, i want sheet 09 from mrp') + '17 BOM' (user 4-Dec-2026 'want sheet bom from 1_mrp')
             s_=sheet_new('mrp',o_)
             if s_ not in wm_.sheetnames: print(f'NOTE: 1_MRP sheet {s_} not found - not copied to 4_Status'); continue
             n_o=sheet_new('dms',o_)                                         # runs after finalize_sheet_names: the final 4_Status name ('Lines Plan')

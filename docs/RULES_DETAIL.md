@@ -492,6 +492,14 @@ Request: "Deep dive into advance settings now, i want it back in mrp daily becau
   No MOQ / pack size, no plan shape (average Usage/Day).
   Dead-vendor sub-row = 'not counted'. ROP 4-Dec-2026 = MRP Daily 'Reorder point' day 1 (EPE 420 3,460,265). Old 'No INVENTORY on Material Status' still holds for
   the 1_MRP sheet; 4_Status shows the reorder point in this band only.
+- **4_Status 02 + 03 layout, 4-Dec-2026 (user 'Safety stock, show coverage days not quantity / Move column AD, AE to AV, AW / Lead time (days) rename to Transit
+  Lead time (days) / Usage/Day (without OEM) before column AF / Move sheet BOM before sheet Module Plan')**: (1) 'Safety stock (days of cover)' = `ss_rop` ss /
+  Usage/Day (unrounded), 1 decimal; ROP / order qty stay quantities. (2) 'Transit lead time (days)' (= `tgt_days(lt)`, unchanged). (3) 'Usage/Day (without OEM)' =
+  the scenario file's Usage/Day column, first column of the 'AGING - WITHOUT OEM' band (`add_scen_cols`); it + 'Short from (without OEM)' visible, rest grouped.
+  (4) Customer picker ('Customer (filter key)' + 'Show') = the LAST 2 columns: `pick_take` (in `add_scen_cols`, while they are still last) takes them off with their
+  groups, `pick_put` (end of `status_extras`, after REORDER POINT) rebuilds them with `cust_filter_cols` (same Show formula / hidden rows / filter Show = 1).
+  Letters after the change: A..AC unchanged, AD:AH without OEM, AI:AS REORDER POINT, AT:AU picker (the user's 'AV, AW' = the end; 2 columns left the middle).
+  (5) Sheet order: ... Usage per module, BOM, Module Plan, Lines Plan, MRP Daily.
 
 Old Settings rows (target days A/B/C/packaging/Z, line CRITICAL, daily report, look-ahead, safety, days of cover, weeks) are NOT read;
 user 21-Nov-2026: "delete rows" -> removed from MRP.xlsx Settings (cleaned copy sent); the script does not write them.
