@@ -15,7 +15,7 @@ def add_scen_cols(main_f, l14_f):
             while c1_+1<=w_.max_column and not str(w_.cell(1,c1_+1).value or '').strip(): c1_+=1
             return c0_,c1_
         ga_,gb_=grp(a_),grp(b_)
-        if not ga_ or not gb_ or ga_[1]-ga_[0]!=gb_[1]-gb_[0]: print(f'NOTE: {sn_}: AGING ANALYSIS group not found - without-OEM columns not added to 4_Status'); continue
+        if not ga_ or not gb_ or ga_[1]-ga_[0]!=gb_[1]-gb_[0]: print(f'NOTE: {sn_}: AGING ANALYSIS group not found - without-OEM columns not added to wsa_mrp'); continue
         pk_=pick_take(a_)                                                      # customer picker columns leave the end of the sheet; `status_extras` puts them back last (user 4-Dec-2026 'move AD, AE to AV, AW')
         if pk_: PICK_SAVED[sn_]=pk_
         hu_=lambda w_: next((c_ for c_ in range(1,w_.max_column+1) if str(w_.cell(2,c_).value or '').strip()=='Usage/Day'),None)
@@ -251,7 +251,7 @@ def status_extras(dms_f, mrp_f, rop, usage=None):
         with open(mrp_f,'rb') as h_: wm_=load_workbook(io.BytesIO(h_.read()))
         for o_ in ('BOM','Module Plan','ALERT Plan lines','MRP Daily'):    # user 4-Dec-2026 'move sheet BOM before sheet Module Plan'   # + '09 Daily' (user 4-Dec-2026 '4_status, i want sheet 09 from mrp') + '17 BOM' (user 4-Dec-2026 'want sheet bom from 1_mrp')
             s_=sheet_new('mrp',o_)
-            if s_ not in wm_.sheetnames: print(f'NOTE: 1_MRP sheet {s_} not found - not copied to 4_Status'); continue
+            if s_ not in wm_.sheetnames: print(f'NOTE: 1_MRP sheet {s_} not found - not copied to wsa_mrp'); continue
             n_o=sheet_new('dms',o_)                                         # runs after finalize_sheet_names: the final 4_Status name ('Lines Plan')
             if n_o in wb_.sheetnames: del wb_[n_o]
             k_=3 if o_=='ALERT Plan lines' else 0                      # user 4-Dec-2026: 'Lines Plan' without rows 1-3 (title, note, blank) = header in row 1
@@ -261,10 +261,10 @@ def status_extras(dms_f, mrp_f, rop, usage=None):
             if wm_[s_].auto_filter.ref: d_.auto_filter.ref=up_(wm_[s_].auto_filter.ref)
             for cf_ in wm_[s_].conditional_formatting:                 # colour rules (MRP Daily: Inv. Days red / yellow / green, stock < 0)
                 for ru_ in cf_.rules: d_.conditional_formatting.add(up_(str(cf_.sqref)),ru_)
-    except Exception as ex_: print(f'NOTE: 1_MRP Module Plan / ALERT Plan lines / MRP Daily / BOM not copied to 4_Status ({type(ex_).__name__}: {ex_})')
+    except Exception as ex_: print(f'NOTE: 1_MRP Module Plan / ALERT Plan lines / MRP Daily / BOM not copied to wsa_mrp ({type(ex_).__name__}: {ex_})')
     if usage and usage[1]:
-        try: print(f'4_Status: Usage per module sheet: {usage_sheet(wb_,usage)} materials x {len(usage[0])} customers',flush=True)
-        except Exception as ex_: import traceback; traceback.print_exc(); print(f'WARNING: 4_Status Usage per module not added ({type(ex_).__name__}: {ex_})')
+        try: print(f'wsa_mrp: Usage per module sheet: {usage_sheet(wb_,usage)} materials x {len(usage[0])} customers',flush=True)
+        except Exception as ex_: import traceback; traceback.print_exc(); print(f'WARNING: wsa_mrp Usage per module not added ({type(ex_).__name__}: {ex_})')
     wb_.save(dms_f); xlsx_font(dms_f)
     return n_
 def make_status_l14(mis, prev):
@@ -341,13 +341,13 @@ if __name__=='__main__':
         except Exception as ex_: stop_run('building 2_WSA from your WSA file',ex_,file=WSA_FILE[0])
         ROP_ROWS={}; USAGE_PM=None
         try: USAGE_PM=usage_per_module_table()                                 # BEFORE the scenario run (user 4-Dec-2026 'usage per module' sheet)
-        except Exception as ex_: import traceback; traceback.print_exc(); print(f'WARNING: 4_Status Usage per module not calculated ({type(ex_).__name__}: {ex_})')
+        except Exception as ex_: import traceback; traceback.print_exc(); print(f'WARNING: wsa_mrp Usage per module not calculated ({type(ex_).__name__}: {ex_})')
         try: ROP_ROWS=status_rop_rows(os.path.join(out_dir(),outfile_name('dms','xlsx')))      # BEFORE the scenario run (it overwrites the supplier rows / SS_STATS)
-        except Exception as ex_: import traceback; traceback.print_exc(); print(f'WARNING: 4_Status reorder point not calculated ({type(ex_).__name__}: {ex_})')
-        try: print(f'without-OEM scenario (USA Lines 1-4 only, no JW stock at the OEM) added to 4_Status: {make_status_l14(MIS,prev)} ALERT rows',flush=True)                      # 4b_Status_L1-4: the same run for USA Lines 1-4 without JW stock at the OEM (user 2-Dec-2026)
-        except Exception as ex_: import traceback; traceback.print_exc(); print(f'WARNING: without-OEM columns not added to 4_Status ({type(ex_).__name__}: {ex_})')
-        try: print(f"4_Status: REORDER POINT on {status_extras(os.path.join(out_dir(),outfile_name('dms','xlsx')),outn,ROP_ROWS,USAGE_PM)} rows, F:H grouped, + 1_MRP Module Plan / Lines Plan / MRP Daily / BOM",flush=True)   # user 4-Dec-2026
-        except Exception as ex_: import traceback; traceback.print_exc(); print(f'WARNING: 4_Status reorder point / extra sheets not added ({type(ex_).__name__}: {ex_})')
+        except Exception as ex_: import traceback; traceback.print_exc(); print(f'WARNING: wsa_mrp reorder point not calculated ({type(ex_).__name__}: {ex_})')
+        try: print(f'without-OEM scenario (USA Lines 1-4 only, no JW stock at the OEM) added to wsa_mrp: {make_status_l14(MIS,prev)} ALERT rows',flush=True)                      # 4b_Status_L1-4: the same run for USA Lines 1-4 without JW stock at the OEM (user 2-Dec-2026)
+        except Exception as ex_: import traceback; traceback.print_exc(); print(f'WARNING: without-OEM columns not added to wsa_mrp ({type(ex_).__name__}: {ex_})')
+        try: print(f"wsa_mrp: REORDER POINT on {status_extras(os.path.join(out_dir(),outfile_name('dms','xlsx')),outn,ROP_ROWS,USAGE_PM)} rows, F:H grouped, + 1_MRP Module Plan / Lines Plan / MRP Daily / BOM",flush=True)   # user 4-Dec-2026
+        except Exception as ex_: import traceback; traceback.print_exc(); print(f'WARNING: wsa_mrp reorder point / extra sheets not added ({type(ex_).__name__}: {ex_})')
     except PermissionError as ex_:                               # outputs are written in the staging folder: a lock here is an input / temp file
         print(f'ERROR building 1_MRP: a file was locked ({ex_}) - close it and run again. No output file was changed.')
     except SystemExit: raise

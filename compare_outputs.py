@@ -15,11 +15,11 @@ Exit code 0 = same output, 1 = differences (listed, first 15 per file), 2 = a fi
 import sys, os, re, datetime as dt, warnings
 warnings.filterwarnings('ignore')      # openpyxl: 'marked as a date but outside the limits' on the planner's own WSA cells (same in both runs)
 
-OUT_RX = re.compile(r'^[1-8]b?_[A-Za-z]+(?:_L1-4)?_\d{4}-\d{2}-\d{2}( \(2\))?\.(xlsx|html|eml|txt)$')
+OUT_RX = re.compile(r'^(?:[1-8]b?_[A-Za-z]+(?:_L1-4)?|wsa_mrp)_\d{4}-\d{2}-\d{2}( \(2\))?\.(xlsx|html|eml|txt)$')
 _DATE = re.compile(r'_\d{4}-\d{2}-\d{2}')
 
 
-def file_key(n): return _DATE.sub('', n)
+def file_key(n): return _DATE.sub('', re.sub(r'^4_Status_', 'wsa_mrp_', n))   # 4_Status renamed wsa_mrp (user 4-Dec-2026): old baseline pairs with the new file
 _TIME = re.compile(r'\b\d{1,2}:\d{2}(:\d{2})?\b')
 _SECS = re.compile(r'\b\d+(\.\d+)? ?s\b')
 _MIME = re.compile(r'={5,}\d+={0,2}|boundary="[^"]*"')

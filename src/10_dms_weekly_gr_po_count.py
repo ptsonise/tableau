@@ -79,7 +79,7 @@ def _bom_weekly_keep(w, hr=2):
                 if ds_: c_.value=min(ds_).to_pydatetime(); c_.number_format='dd-mmm-yy'
         hd={j:str(w.cell(hr,j).value or '').strip() for j in range(1,w.max_column+1)}
     miss=[h for h in DMS_WEEKLY_KEEP if h not in hd.values() and h not in (DMS_NAME2,SUB_HEAD)]
-    if miss: print(f"NOTE: {HEAT_NAME} (4_Status): column(s) not found, left out: {', '.join(miss)}",flush=True)
+    if miss: print(f"NOTE: {HEAT_NAME} (wsa_mrp): column(s) not found, left out: {', '.join(miss)}",flush=True)
     _del_cols(w,[j for j,h in hd.items() if h and h not in DMS_WEEKLY_KEEP and not wk(h)])
     hd={j:str(w.cell(hr,j).value or '').strip() for j in range(1,w.max_column+1)}
     je_=next((j for j,h in hd.items() if h=='Estimated stock today'),None); ji_=next((j for j,h in hd.items() if h=='In transit'),None)
@@ -406,7 +406,7 @@ def _dms_two_rows(w, ck, d0, hr=2):
     for r_ in mat:                                              # user 4-Dec-2026 'hide / unhide row 5, rows 3, 64, 107 still there': detail row + supplier / substitute
         for q in range(f(r_)+1,f(r_)+2+len(SUB_[r_])): w.row_dimensions[q].outline_level=1     # sub-rows = ONE row group under their material (expanded;
     w.sheet_properties.outlinePr.summaryBelow=False             # button 1 = one row per material, 2 = all); group label rows (RM / PM / CS) stay out of it
-    if miss: print(f"NOTE: {HEAT_NAME} (4_Status) detail row: no ALERT row for {', '.join(sorted(set(miss)))} - 'next:' shows '-'",flush=True)
+    if miss: print(f"NOTE: {HEAT_NAME} (wsa_mrp) detail row: no ALERT row for {', '.join(sorted(set(miss)))} - 'next:' shows '-'",flush=True)
     return len(mat)
 def _heat_final(w):
     """BOM Material Dashboard - Weekly, last step in both outputs (user, Nov 2026: "Bom material dashboard: group column E to N. Font size

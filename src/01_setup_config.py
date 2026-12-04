@@ -51,12 +51,13 @@ Needs: Python 3.9+, pandas, openpyxl, lxml
 import bisect
 import sys, os, re, glob, time, math, json, datetime as dt, warnings
 # OUTPUT FILE NAMES - ONE table (user, Nov 2026: short names that start with a number, so the planner can say "fix 3"). Change a name here only.
-OUT_NAME={'mrp':'1_MRP','wsa':'2_WSA','inb':'3_Inbound','dms':'4_Status','dms4':'4b_Status_L1-4','web':'5_Web','mail':'6_Email','sum':'7_Summary','rev':'8_Review'}
+OUT_NAME={'mrp':'1_MRP','wsa':'2_WSA','inb':'3_Inbound','dms':'wsa_mrp','dms4':'4b_Status_L1-4','web':'5_Web','mail':'6_Email','sum':'7_Summary','rev':'8_Review'}
 _OUT_OLD={'mrp':'MRP_Daily','wsa':'WSA_Daily','inb':'Inbound','dms':'Daily_Material_Status','dms4':'Daily_Material_Status_L1-4','web':'Material_Daily_Update','mail':'Daily_Email','sum':'Run_Summary','rev':'Review_Panel'}
 RETIRED_KINDS=('rev','dms4')    # no longer written; a previous file goes to backup/ at the next good run: 8_Review = 5_Web 'Review' tab since 29-Nov-2026; 2_WSA retired 3-Dec-2026 (WSA frozen, step 3); 4b_Status_L1-4 no longer an output 4-Dec-2026 (scenario = temp file, columns inside 4_Status)
 def outfile_name(k,ext=''): return f'{OUT_NAME[k]}_{dt.date.today():%Y-%m-%d}'+('.'+ext if ext else '')
-def out_rx(k): return '(?:'+OUT_NAME[k]+'|'+_OUT_OLD[k]+')'            # today's name or the old long name (old files are still cleaned up)
-def is_output_file(n): return n.startswith(tuple(v+'_' for v in OUT_NAME.values())+tuple(v+'_' for v in _OUT_OLD.values()))
+_OUT_OLDER={'dms':'4_Status'}   # user 4-Dec-2026 'Rename 4_status output to wsa_mrp': a previous 4_Status_<date>.xlsx is still an output (moved to backup, RM Issues read back)
+def out_rx(k): return '(?:'+'|'.join([OUT_NAME[k],_OUT_OLD[k]]+([_OUT_OLDER[k]] if k in _OUT_OLDER else []))+')'            # today's name or the old long name (old files are still cleaned up)
+def is_output_file(n): return n.startswith(tuple(v+'_' for v in OUT_NAME.values())+tuple(v+'_' for v in _OUT_OLD.values())+tuple(v+'_' for v in _OUT_OLDER.values()))
 # OUTPUT SHEET NAMES - ONE table (user, Nov 2026: "rename all sheets, you know the priority of each"). (name the code builds, short name) in PRIORITY
 # order: the tab order and the number in front follow it ('01 ALERT' = sheet 1 of that file). The files are built with the long names (formulas,
 # readers); once a file is finished `rename_sheets` renames it (formulas, print areas, links follow). 2_WSA keeps the planner's own sheet names.
@@ -222,7 +223,7 @@ def xlsx_font(path):
 #            A failed run changes no output; only its summary is kept as 7_Summary_<date>_FAILED.txt.
 STAGE_DIR='_new_outputs'; BACKUP_DIR='backup'
 STAGE={'dir':None,'own':False,'failed_note':True,'keep':False,'done':False}   # own = this process made it (step 2 of the alignment writes into its parent's)
-_KIND={v:k for k,v in list(_OUT_OLD.items())+list(OUT_NAME.items())}
+_KIND={v:k for k,v in list(_OUT_OLDER.items())+list(_OUT_OLD.items())+list(OUT_NAME.items())}
 _FINAL_RX=re.compile('('+'|'.join(map(re.escape,_KIND))+r')_\d{4}-\d{2}-\d{2}(?:_report\.txt|_FAILED\.txt| \(2\)\.xlsx|\.xlsx|\.html|\.eml|\.txt)')
 def output_kind(n):
     """'mrp' for '1_MRP_2026-11-29.xlsx' (exact script names only, old long names too); None for anything else (temp / part files)."""
