@@ -62,6 +62,7 @@ back through `old_names_copy`. New sheet = add it to the table.
   sharing a number = one group; MIS 'PPC GRN' covers the OLDEST SAP postings, only the rest ('unseen', `_gr_unseen`) leaves in transit / adds to the count; no invoice match = same PO + qty.
 - **OEM COUNTS** (user 1-Dec-2026 "dont ignore OEM production plan", replaces 'OEM in NO calculation'): OEM plan AND JW stock at the OEM are in every
   calculation (plan, stock, Balance). Supplier rows hold the JW stock of the OEM customers that may use that supplier (`jwq_` in src/12, user 2-Dec-2026; the material row = the sum). The without-OEM scenario (USA Lines 1-4, no JW) is shown ONLY on the Action List and in the separate file `4b_Status_L1-4` (below) = presentation.
+- **IGNORE FOR OEM** (user 4-Dec-2026): Settings section 'IGNORE FOR OEM' (one material code per row) = `OEM_IGNORE`; on OEM lines (Imperial, Runergy; `oem_ignored`, src/01) usage per module = 0 (`ubom_rate`, `bom_usage`, `cspm_from_bom_pp`) and the JW stock at the OEM = 0 (src/03); USA Lines 1-4 unchanged. CS_Usage fixed-rate codes (Indirect sheet) have no line = not affected.
 - **ARIZONA IGNORED** (user 1-Dec-2026 "ignore Arizona plant"): Arizona lines (PPC Arizona-1 / -2, MIS 'Arizona', `is_az_line`) are in NO calculation
   or output - dropped at the source (`ppc_plan_sheet`, MIS rows via `plan_line_ok`); Arizona stock is not read. Module Models on the PPC 'Index' sheet = the planner's.
 - **Open PO = PPC PR_PO ONLY** (user 3-Dec-2026, WSA frozen step 1 of 3): open PO not shipped yet = `prpo_open_po` (PO lines of `read_pr_po`:

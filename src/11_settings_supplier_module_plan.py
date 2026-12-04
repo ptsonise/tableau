@@ -38,11 +38,11 @@ def read_settings(paths):
         if not sn_: continue
         rows=[list(r)+[None]*8 for r in w[sn_].iter_rows(values_only=True)]
         key={a.lower():b for a,b,_ in SETTING_ROWS}
-        unl=set(); words=[]; rank={}; rmat={}; lhdr=None; cs_=[]; cps_=[]; subs=[]; sec=None; vhdr=None; lo={}; ltg={}; bsp={}; ct_=[]; lto={}; ssl={}; dc_=[]
+        unl=set(); oi_=set(); words=[]; rank={}; rmat={}; lhdr=None; cs_=[]; cps_=[]; subs=[]; sec=None; vhdr=None; lo={}; ltg={}; bsp={}; ct_=[]; lto={}; ssl={}; dc_=[]
         for r in rows:
             a=str(r[0] or '').strip(); al=a.lower()
             if al.startswith('line ranking'): lhdr=None
-            for t,sc in (('cs/pm source','cps'),('description code','dc'),('mis link','k'),('unlimited materials','u'),('allowed vendors','c'),('customer supplier','c'),('substitutes','s'),('pack conversions','p'),
+            for t,sc in (('ignore for oem','io'),('cs/pm source','cps'),('description code','dc'),('mis link','k'),('unlimited materials','u'),('allowed vendors','c'),('customer supplier','c'),('substitutes','s'),('pack conversions','p'),
                          ('line ranking','l'),('bom swap','w'),('vendor priority','v'),('batch supplier codes','b'),('customer daily target','t'),('transit lead time','lt'),('safety stock','ss'),('holidays','h'),('advanced','x'),('basic','x')):
                 if al.startswith(t): sec=sc; vhdr=None; break
             else:
@@ -73,6 +73,9 @@ def read_settings(paths):
                 if sec=='cps':                # CS/PM SOURCE: Customer | Line (blank = all) | Use BOM of customer | note (written by the script)
                     u_=' '.join(str(r[2] or '').split())
                     if a and u_ and not al.startswith('customer'): cps_.append(dict(cust=' '.join(a.split()),line=' '.join(str(r[1] or '').split()) or None,use=u_,line_key=_line_key(r[1]) if r[1] not in (None,'') else None))
+                    continue
+                if sec=='io':                 # IGNORE FOR OEM: material code | description (info)
+                    if re.match(r'^[A-Z][A-Z0-9]{7,}(-DCR)?$',a.upper()): oi_.add(a.upper())
                     continue
                 if sec=='w': continue         # old BOM SWAP section: not used (user 4-Dec-2026: BOM = PPC sheet 'Usage per module' only)
                 if sec=='h': continue         # old 'holidays' section (Review holiday risk deleted 30-Nov-2026): rows ignored, never read as safety stock
@@ -121,7 +124,7 @@ def read_settings(paths):
                         for j in range(3,len(vhdr)):
                             if vhdr[j] and isinstance(r[j],(int,float)) and r[j]>0:
                                 subs.append(dict(mrp=a,sub=str(r[2] or a),factor=1.0,lines={_line_key(vhdr[j])},fr=None,to=None,order=r[j]))
-        g['UNLIMITED_CODES']=unl; g['UNLIMITED_WORDS']=tuple(words)     # Settings is the only source: empty section = no unlimited material (user 4-Dec-2026)
+        OEM_IGNORE.clear(); OEM_IGNORE.update(oi_); g['UNLIMITED_CODES']=unl; g['UNLIMITED_WORDS']=tuple(words)     # Settings is the only source: empty section = no unlimited material (user 4-Dec-2026)
         g['LINE_RANK']=rank; g['LINE_RANK_MAT']=rmat
         LINE_TARGET.clear(); LINE_TARGET.update(ltg); BATCH_SUP.clear(); BATCH_SUP.update(bsp); LT_OVERRIDE.clear(); LT_OVERRIDE.update(lto); SS_SL.update(ssl); DESC_CODE[:]=dc_; CSPM_SOURCE[:]=cps_
         # no CUSTOMER DAILY TARGET section: each customer takes its LINE's daily target from Settings (e.g. USA Line 1 = 4,000)
@@ -230,6 +233,8 @@ def make_settings_sheet(path, src=None):
             'Lines blank = all lines (counted in the material stock); otherwise only for the lines listed (e.g. USA Line 1, USA Line 2). Dates blank = always.')
     r=table(r,['MRP material (code or description)','Substitute (code or description)','Factor (MRP units per 1 unit)','Lines (blank = all)','Use from','Use until','Order (1 = first)'],
             [[x['mrp'],x['sub'],x['factor'],', '.join(sorted(x['lines'])) if x['lines'] else None,x['fr'],x['to'],x['order']] for x in SUBS],[1,2,3,4,5,6],5,(4,5))+1
+    r=title(r,'IGNORE FOR OEM','Material codes the OEM lines (Imperial, Runergy) do NOT use: no OEM module-plan demand and no JW stock at the OEM for them. USA Lines 1-4 are unchanged. One material code per row (column B = description, for you).')
+    r=table(r,['Material code','Description'],[[c_,None] for c_ in sorted(OEM_IGNORE)],[0],6)+1
     r=title(r,'CS/PM SOURCE (customer without its own packaging / consumables BOM)','A plan customer whose column on the PPC sheet Usage per module has NO CS / PM rows takes the CS / PM usage per module of the customer in "Use BOM of customer" '
             '(its column, filtered by the production line). Line blank = all lines; a row for one line beats the blank-line row. A customer with no CS / PM rows and no row here = its CS / PM demand is NOT counted (console WARNING). Rows with an empty "Use BOM of customer" = what this run found.')
     r=table(r,['Customer','Line (blank = all)','Use BOM of customer','Note (this run)'],[[x['cust'],x['line'],x['use'],CSPM_SRC_NOTE.get(id(x),'your row')] for x in CSPM_SOURCE]
@@ -586,6 +591,7 @@ def cspm_from_bom_pp(bom, count, pp_rows, dates, sr0, count_hdr=None):
         for rows_ in lst:
             for c,q,ls_ in rows_:
                 if ls_ and lk is not None and lk not in ls_: continue            # a row for other lines only (the Imperial column of 'Usage per module')
+                if oem_ignored(c,line): continue                                  # Settings IGNORE FOR OEM
                 out[c]=out.get(c,0.0)+q/len(lst)
         return out
     plan={}; cust={}; cl={}; how={}; pls={}

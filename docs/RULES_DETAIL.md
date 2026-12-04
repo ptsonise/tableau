@@ -704,3 +704,7 @@ User: "4.status is too complicated due to with and without oem. Splits in 2 outp
 
 ## 4_Status 'PR' sheet (user 4-Dec-2026)
 `pr_sheet(wb_)` (src/15) runs at the end of `status_extras`: reads the FINISHED Direct Materials + Indirect Materials sheets by header text (row 2), copies value + style of `PR_COLS` (18 columns, D = the blank column), renames the two 21-day-lot columns (`PR_RENAME`: 'Order by (adjust)', 'Order qty (adjust)'), rows blocks (material + its sub-rows) sorted RM, PM, CS. A missing column = exception -> WARNING, sheet not added. Presentation only; sheet registered in `OUT_SHEETS['dms']`.
+
+
+## IGNORE FOR OEM (user 4-Dec-2026)
+Settings section `IGNORE FOR OEM` (read_settings sec 'io', rows = material code | description). `oem_ignored(code, line)` (src/01): code listed AND line is an OEM line (not L1-4, not blank / '(other)') -> usage 0. Used in `ubom_rate` (RM + codes of Usage per module), `bom_usage`, `cspm_from_bom_pp.avg`; `rm_plan_from_mis` takes the per-line branch for these codes. JW stock at the OEM of a listed code = 0 (`jw`, 'to OEM' lines, src/03). Test 4-Dec-2026 real inputs: CST000001141 / 517 / 697 / 710 Usage/Day with OEM = without OEM (4.9 -> 3.1, 19 -> 12.1, 116 -> 73.7); C15000000027 / C15150000001 unchanged (PPC CS_Usage fixed rate, no line).
