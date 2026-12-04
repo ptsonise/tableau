@@ -19,6 +19,7 @@ ADV_ROWS=[('ABC: A = top % of value','ABC_A_PCT','80'),('ABC: B = up to % of val
 SETTING_ROWS=BASIC_ROWS+ADV_ROWS
 SUBS_X=[]          # substitutes of this run, one per substitute code ('A or B' split), resolved to material codes
 DESC_CODE=[]       # Settings DESCRIPTION CODE rows: dict(sup, text, code) - Supplier blank = any (user 3-Dec-2026)
+CSPM_SOURCE=[]     # Settings CS/PM SOURCE (user 4-Dec-2026): dict(cust, line, use, line_key) - a plan customer takes the CS / PM rows of another customer's 'Usage per module' column
 SUBS=[]            # substitutes from the Settings sheet: dict(mrp, sub, factor, lines(set or None), fr, to, order) - text as typed
 def _date(x):
     try: return pd.Timestamp(x).normalize() if x not in (None,'') else None
@@ -37,11 +38,11 @@ def read_settings(paths):
         if not sn_: continue
         rows=[list(r)+[None]*8 for r in w[sn_].iter_rows(values_only=True)]
         key={a.lower():b for a,b,_ in SETTING_ROWS}
-        unl=set(); words=[]; rank={}; rmat={}; lhdr=None; cs_=[]; subs=[]; sec=None; vhdr=None; lo={}; ltg={}; bsp={}; ct_=[]; lto={}; ssl={}; dc_=[]
+        unl=set(); words=[]; rank={}; rmat={}; lhdr=None; cs_=[]; cps_=[]; subs=[]; sec=None; vhdr=None; lo={}; ltg={}; bsp={}; ct_=[]; lto={}; ssl={}; dc_=[]
         for r in rows:
             a=str(r[0] or '').strip(); al=a.lower()
             if al.startswith('line ranking'): lhdr=None
-            for t,sc in (('description code','dc'),('mis link','k'),('unlimited materials','u'),('allowed vendors','c'),('customer supplier','c'),('substitutes','s'),('pack conversions','p'),
+            for t,sc in (('cs/pm source','cps'),('description code','dc'),('mis link','k'),('unlimited materials','u'),('allowed vendors','c'),('customer supplier','c'),('substitutes','s'),('pack conversions','p'),
                          ('line ranking','l'),('bom swap','w'),('vendor priority','v'),('batch supplier codes','b'),('customer daily target','t'),('transit lead time','lt'),('safety stock','ss'),('holidays','h'),('advanced','x'),('basic','x')):
                 if al.startswith(t): sec=sc; vhdr=None; break
             else:
@@ -68,6 +69,10 @@ def read_settings(paths):
                     cd_=str(r[2] or '').strip().upper()
                     if a.lower().startswith('supplier') or not re.match(r'^[A-Z]{2}[A-Z0-9]{6,}$',cd_) or r[1] in (None,''): continue
                     dc_.append(dict(sup=a,text=_dnorm(r[1]),code=cd_))
+                    continue
+                if sec=='cps':                # CS/PM SOURCE: Customer | Line (blank = all) | Use BOM of customer | note (written by the script)
+                    u_=' '.join(str(r[2] or '').split())
+                    if a and u_ and not al.startswith('customer'): cps_.append(dict(cust=' '.join(a.split()),line=' '.join(str(r[1] or '').split()) or None,use=u_,line_key=_line_key(r[1]) if r[1] not in (None,'') else None))
                     continue
                 if sec=='w': continue         # old BOM SWAP section: not used (user 4-Dec-2026: BOM = PPC sheet 'Usage per module' only)
                 if sec=='h': continue         # old 'holidays' section (Review holiday risk deleted 30-Nov-2026): rows ignored, never read as safety stock
@@ -118,7 +123,7 @@ def read_settings(paths):
                                 subs.append(dict(mrp=a,sub=str(r[2] or a),factor=1.0,lines={_line_key(vhdr[j])},fr=None,to=None,order=r[j]))
         g['UNLIMITED_CODES']=unl; g['UNLIMITED_WORDS']=tuple(words)     # Settings is the only source: empty section = no unlimited material (user 4-Dec-2026)
         g['LINE_RANK']=rank; g['LINE_RANK_MAT']=rmat
-        LINE_TARGET.clear(); LINE_TARGET.update(ltg); BATCH_SUP.clear(); BATCH_SUP.update(bsp); LT_OVERRIDE.clear(); LT_OVERRIDE.update(lto); SS_SL.update(ssl); DESC_CODE[:]=dc_
+        LINE_TARGET.clear(); LINE_TARGET.update(ltg); BATCH_SUP.clear(); BATCH_SUP.update(bsp); LT_OVERRIDE.clear(); LT_OVERRIDE.update(lto); SS_SL.update(ssl); DESC_CODE[:]=dc_; CSPM_SOURCE[:]=cps_
         # no CUSTOMER DAILY TARGET section: each customer takes its LINE's daily target from Settings (e.g. USA Line 1 = 4,000)
         CUST_TARGET[:]=ct_ or [(c_,l_,((ltg.get(_line_key(l_)) or (None,None))[1] or t_),o_) for c_,l_,t_,o_ in CUST_TARGET_DEFAULT]
         g['SET_CUSTSUP']=[x for x in cs_ if x.get('Customer')]; g['SUBS']=subs; LINK_OVERRIDE.clear(); LINK_OVERRIDE.update(lo); src=pth; break
@@ -225,6 +230,10 @@ def make_settings_sheet(path, src=None):
             'Lines blank = all lines (counted in the material stock); otherwise only for the lines listed (e.g. USA Line 1, USA Line 2). Dates blank = always.')
     r=table(r,['MRP material (code or description)','Substitute (code or description)','Factor (MRP units per 1 unit)','Lines (blank = all)','Use from','Use until','Order (1 = first)'],
             [[x['mrp'],x['sub'],x['factor'],', '.join(sorted(x['lines'])) if x['lines'] else None,x['fr'],x['to'],x['order']] for x in SUBS],[1,2,3,4,5,6],5,(4,5))+1
+    r=title(r,'CS/PM SOURCE (customer without its own packaging / consumables BOM)','A plan customer whose column on the PPC sheet Usage per module has NO CS / PM rows takes the CS / PM usage per module of the customer in "Use BOM of customer" '
+            '(its column, filtered by the production line). Line blank = all lines; a row for one line beats the blank-line row. A customer with no CS / PM rows and no row here = its CS / PM demand is NOT counted (console WARNING). Rows with an empty "Use BOM of customer" = what this run found.')
+    r=table(r,['Customer','Line (blank = all)','Use BOM of customer','Note (this run)'],[[x['cust'],x['line'],x['use'],CSPM_SRC_NOTE.get(id(x),'your row')] for x in CSPM_SOURCE]
+            +[[c_,None,None,'no CS / PM rows on Usage per module - type the customer whose packaging it uses'] for c_ in CSPM_MISSING if not any(_norm(x['cust'])==_norm(c_) for x in CSPM_SOURCE)],[0,1,2],3)+1
     r=title(r,'CUSTOMER DAILY TARGET','Daily need of a material = sum over these customers of: daily target x usage per module (MIS Standard BOM / your BOM for CS-PM), '
             'like your PPC Usage sheet. OEM = Yes counts only in the "with OEM" columns.')
     r=table(r,['Customer','Line','Daily target (modules)','OEM (Yes / No)'],[[c_,l_,v_,o_] for c_,l_,v_,o_ in (CUST_TARGET or CUST_TARGET_DEFAULT)],[3],3)+1
@@ -558,9 +567,9 @@ def make_line_view_xlsx(A, LR, d0, nd, path, TD=None, AL_COLS=None):
 
 def cspm_from_bom_pp(bom, count, pp_rows, dates, sr0, count_hdr=None):
     """CS / PM plan straight from YOUR BOM and YOUR Production Plan, row by row:
-       the Production Plan customer is found in the BOM by customer name; if not, by its Module Model (the BOM of that model).
+       the Production Plan customer's own CS / PM rows, else the customer of its Settings CS/PM SOURCE row (`cspm_source`; never by Module Model / FG Material).
        Returns (blocks, Check rows for Production Plan customers that have no BOM)."""
-    nd=len(dates); iss=[]; bom=cspm_alt_fold(bom)
+    nd=len(dates); iss=[]; bom=cspm_alt_fold(bom); cspm_source_check()
     bycm={}                                            # (customer, model) -> [(component, qty, line keys or None)] (rows of one model add up)
     meta={}
     for d in bom:
@@ -569,9 +578,9 @@ def cspm_from_bom_pp(bom, count, pp_rows, dates, sr0, count_hdr=None):
         cu=_norm(d.get('Customer')); mdl=str(d.get('Module Model') or '').strip()
         bycm.setdefault((cu,mdl),[]).append((c,float(d['Quantity']),d.get('Lines')))
         meta.setdefault(c,(d.get('Component desciption'),d.get('UoM')))
-    bycust={}; bymodel={}
-    for (cu,mdl),rows_ in bycm.items():
-        bycust.setdefault(cu,[]).append(rows_); bymodel.setdefault(mdl,[]).append(rows_)
+    bycust={}
+    for (cu,mdl),rows_ in bycm.items(): bycust.setdefault(cu,[]).append(rows_)
+    have_={cu:[ls_ for rows_ in lst_ for _,_,ls_ in rows_] for cu,lst_ in bycust.items()}     # customer -> line sets of its CS / PM rows (cspm_source)
     def avg(lst,line,cuk=''):
         out={}; lk=_line_key(line) if line not in (None,'') else None
         for rows_ in lst:
@@ -581,21 +590,22 @@ def cspm_from_bom_pp(bom, count, pp_rows, dates, sr0, count_hdr=None):
         return out
     plan={}; cust={}; cl={}; how={}; pls={}
     for x in pp_rows or []:
-        key=_norm(x['cust']); mdl=str(x.get('model') or '').strip(); cu=(LINKS.get(x['cust']) or {}).get('mis') or x['cust']   # MIS name shown
-        if key in bycust: comp=avg(bycust[key],x['line'],x['cust']); how[cu]='customer'
-        elif mdl and mdl in bymodel: comp=avg(bymodel[mdl],x['line'],x['cust']); how[cu]=f'model {mdl[:14]}'
+        cu=(LINKS.get(x['cust']) or {}).get('mis') or x['cust']   # MIS name shown
+        key,via=cspm_source(x['cust'],x['line'],have_,warn=bool(sum(x['v'])))     # by CUSTOMER only (user 4-Dec-2026): own CS / PM rows, else Settings CS/PM SOURCE - never by module model / FG Material
+        if key: comp=avg(bycust[key],x['line'],x['cust']); how[cu]=via
         else:
-            if sum(x['v']) and cu not in how:
-                how[cu]=None
-                iss.append(dict(area='Plan',check='Production Plan customer has no packaging BOM (CS / PM not planned)',sev='Medium',material=x['cust'],code=x['line'],
+            if sum(x['v']) and (cu,x['line']) not in how:
+                how[(cu,x['line'])]=None
+                iss.append(dict(area='Plan',check='Production Plan customer has no packaging BOM (CS / PM not planned)',sev='High',material=x['cust'],code=x['line'],
                                 a_lab='',a=None,b_lab='Modules in horizon',b=round(sum(x['v'])),diff=None,
-                                detail=f"{x['cust']} ({mdl or 'no model'}): not in your BOM by customer or by model",action='Add its BOM rows, or the Module Model on your Production Plan / Index'))
+                                detail=f"{x['cust']} ({x['line']}): no CS / PM rows on its PPC 'Usage per module' column and no Settings CS/PM SOURCE row - CS / PM demand NOT counted",
+                                action="Add a Settings CS/PM SOURCE row (Customer | Line | Use BOM of customer), or its CS / PM quantities on 'Usage per module'"))
             continue
         for c,q in comp.items():
             p_=plan.setdefault(c,[0.0]*nd); a_=cust.setdefault(c,{}).setdefault(cu,[0.0]*nd); l_=cl.setdefault(c,{}).setdefault((cu,x['line']),[0.0]*nd)
             for k in range(nd):
                 v=q*x['v'][k]; p_[k]+=v; a_[k]+=v; l_[k]+=v
-            pls.setdefault(c,[]).append(dict(cu=cu,ln=x['line'],bn=None,rate=q,mods=list(x['v']),src="Usage per module (packaging)"))
+            pls.setdefault(c,[]).append(dict(cu=cu,ln=x['line'],bn=None,rate=q,mods=list(x['v']),src="Usage per module (packaging)"+(f" - {via}" if via!='own column' else '')))
     qi=count_qty_idx(count_hdr)
     stock=cspm_alt_stock({str(r[0]).strip():(float(r[qi]) if len(r)>qi and isinstance(r[qi],(int,float)) else 0.0) for r in count if r and r[0]})
     hl=[str(h).strip().lower() if h is not None else '' for h in (count_hdr or [])]

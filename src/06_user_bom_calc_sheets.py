@@ -129,6 +129,53 @@ def load_rates(alias, factor):
         if c[:2].upper() not in ('CS','PM'): continue
         k=(_norm(d.get('Customer')),c); CS_RATE[k]=CS_RATE.get(k,0.0)+float(d['Quantity']); CS_LINES.setdefault(k,[]).append((float(d['Quantity']),d.get('Lines')))
 
+CSPM_SRC_NOTE={}   # id(Settings CS/PM SOURCE row) -> what the run did with it (Settings sheet 'Note (this run)')
+CSPM_MISSING=[]    # plan customers with modules, no CS / PM rows and no CS/PM SOURCE row (listed on the Settings sheet with an empty 'Use BOM of customer')
+def _cps_match(nm):
+    """Normalised plan customer of a name typed on Settings CS/PM SOURCE: plan / MIS LINK spelling, else the same 'Usage per module' column name ('Lucky 7' = 'Lucky 7 Solar Farm LLC'). None = not found."""
+    n_=_norm(nm)
+    if not n_: return None
+    pool=list(dict.fromkeys(list(PP_CUSTS)+list(LINKS)+[d_['Customer'] for d_ in upm_rows() if d_.get('Customer')]))
+    hit=next((c_ for c_ in pool if _norm(c_)==n_),None) or next((c_ for c_ in pool if _norm(usage_cust_label(c_))==_norm(usage_cust_label(nm))),None)
+    return _norm(hit) if hit else None
+def _cps_have():
+    """Normalised customer -> line sets of its CS / PM rows on 'Usage per module' (None = all lines; NotLines = every line but Imperial)."""
+    h_={}
+    for (cu_,_c),qs_ in CS_LINES.items(): h_.setdefault(cu_,[]).extend(ls_ for _,ls_ in qs_)
+    return h_
+def _cps_covers(lines_, lk_):
+    """True when CS / PM rows with these line sets give demand on plan line lk_ (None = any line)."""
+    return any(ls_ is None or lk_ is None or lk_ in ls_ for ls_ in (lines_ or []))
+def cspm_source(cust, line, have=None, warn=False):
+    """ONE rule (user 4-Dec-2026): whose CS / PM rows of 'Usage per module' a plan customer uses on a line -> (normalised customer or None, how).
+       Linked by CUSTOMER, never by module model / FG Material: 1) Settings CS/PM SOURCE row of the customer for this line, 2) its blank-line row,
+       3) the customer's own CS / PM rows FOR THIS LINE (an Imperial-only column does not cover USA Line 1). None = CS / PM demand NOT counted
+       (warn=True: console WARNING once, rule 8). have = {customer: [line sets of its CS / PM rows]} (default: CS_LINES)."""
+    have=have if have is not None else _cps_have()
+    cu_n=_norm(cust); lk_=_line_key(line) if line not in (None,'') else None
+    own_=_cps_covers(have.get(cu_n),lk_)
+    rows_=[x for x in CSPM_SOURCE if _cps_match(x['cust'])==cu_n]
+    row_=next((x for x in rows_ if lk_ is not None and x['line_key']==lk_),None) or next((x for x in rows_ if x['line_key'] is None),None) or (rows_[0] if (rows_ and lk_ is None) else None)
+    if row_ is not None:
+        src_=_cps_match(row_['use'])
+        if src_ and _cps_covers(have.get(src_),lk_):
+            CSPM_SRC_NOTE[id(row_)]=f"used: CS / PM of {row_['use']}"+(' (instead of its own CS / PM rows)' if own_ else '')
+            return src_,f"CS/PM SOURCE: BOM of {row_['use']}"
+        why_=(f"'{row_['use']}' is not a customer" if not src_ else f"'{row_['use']}' has no CS / PM rows"+(f' for {line}' if lk_ else ''))
+        CSPM_SRC_NOTE[id(row_)]=f"NOT used: {why_}"+(' - own CS / PM rows used' if own_ else ' - CS / PM NOT counted')
+        if warn: _swap_note(f"WARNING: Settings CS/PM SOURCE row '{row_['cust']}' -> '{row_['use']}': {why_} on PPC '{UPM_NAME}' - "
+                            +(f"its own CS / PM rows are used for '{cust}' ({line})." if own_ else f"CS / PM demand of '{cust}' ({line}) is NOT counted.")+" Type a customer that has a CS / PM column.")
+        return (cu_n,'own column') if own_ else (None,'')
+    if own_: return cu_n,'own column'
+    if warn:
+        if cust not in CSPM_MISSING: CSPM_MISSING.append(cust)
+        _swap_note(f"WARNING: plan customer '{cust}' has no CS / PM rows on PPC '{UPM_NAME}' for {line} and no Settings CS/PM SOURCE row - its packaging / consumables demand on that line is NOT counted. Add a row (Customer | Line | Use BOM of customer).")
+    return None,''
+def cspm_source_check():
+    """Settings CS/PM SOURCE rows whose customer / source customer is not found (NOTE, once)."""
+    for x in CSPM_SOURCE:
+        if not _cps_match(x['cust']): _swap_note(f"NOTE: Settings CS/PM SOURCE customer '{x['cust']}' is not a plan customer this run - row not used"); CSPM_SRC_NOTE[id(x)]='not a plan customer this run'
+
 def usage_cust_label(nm):
     """Column name of a customer on 'Usage per module' (user 4-Dec-2026): company filler words and ' - project' left out ('Lucky 7 Solar Farm LLC' = Lucky 7,
        'PGR Ho-fel - Fundamental' = PGR Ho-fel); the 'Cleanera' spelling = 'Clenera'. Presentation only."""
@@ -151,7 +198,8 @@ def bom_usage(mat, cs, pp_row):
     cu_n=_norm(pp_row.get('cust'))
     if cs:
         lk_=_line_key(pp_row.get('line')) if pp_row.get('line') not in (None,'') else None
-        qs_=CS_LINES.get((cu_n,mat),[])
+        src_=cspm_source(pp_row.get('cust'),pp_row.get('line'))[0]      # own CS / PM rows, else Settings CS/PM SOURCE (= cspm_from_bom_pp)
+        qs_=CS_LINES.get((src_,mat),[]) if src_ else []
         if lk_ is None:                      # no line given: the largest usage over the customer's line groups (Imperial column not added to its own column)
             ks_={k for _,ls_ in qs_ if ls_ for k in ls_}
             return max([sum(q_ for q_,ls_ in qs_ if not ls_ or k in ls_) for k in ks_|{'(other)'}]) if ks_ else sum(q_ for q_,_ in qs_)
