@@ -521,7 +521,7 @@ function show(i){const r=R[i];CUR=i;const L=lead(r),stt=stl(r);
    ${r.bu?`<div class="dt"><div class="ic">🧩</div><div class="t">Per module ${r.bu}<small>${(r.bl||[]).join('<br>')}</small></div></div>`:''}
    ${r.sb?`<div class="dt"><div class="ic">⇄</div><div class="t">Covered by substitute<small>${r.sb}</small></div></div>`:''}
    <div class="dt"><div class="ic">🚚</div><div class="t">${r.nx?'Next arrival '+r.nx[0]+' · '+q0(r.nx[1])+' '+r.u:'No next arrival'}<small>Days of cover (+ next arrival only) ${f1(r.dn)} · incl. in transit ${f1(r.di)}</small></div></div><div class="dt"><div class="ic">#</div><div class="t">${r.c}<small>${r.d||'No BOM description'}</small></div></div></div>`;
-  h+=`<h3>BOM Material Dashboard</h3><div class="card">${r.bd&&r.bd.length?`<table>${r.bd.map(x=>`<tr><td style="color:var(--mu);font-size:12.5px;width:42%">${x[0]}</td><td style="font-size:13px">${brk(x[1])}</td></tr>`).join('')}</table>`:'<div class="empty">Not on the BOM Material Dashboard of 4_Status.</div>'}</div>`;
+  h+=`<h3>BOM Material Dashboard</h3><div class="card">${r.bd&&r.bd.length?`<table>${r.bd.map(x=>`<tr><td style="color:var(--mu);font-size:12.5px;width:42%">${x[0]}</td><td style="font-size:13px">${brk(x[1])}</td></tr>`).join('')}</table>`:'<div class="empty">Not on the BOM Material Dashboard of wsa_mrp.</div>'}</div>`;
   if(r.ch)h+=`<h3>Projected stock, arrivals and open deliveries</h3>${detBlock(r)}`;
   const ta=[...r.ar].sort((a,b)=>b[1]-a[1]).slice(0,3);
   h+=`<h3>Top arrivals</h3><div class="card">${ta.length?`<table><tr><th>#</th><th>Arrival</th><th class="r">Qty = Inv. days</th></tr>${ta.map((x,k)=>`<tr><td>${k+1}</td><td style="white-space:nowrap">${dd(x[0])}${x[0]>r.lt?' (after lead time)':''}</td><td class="r"><span class="rate${k==0?' g':''}">${qd(x[1],r)}</span></td></tr>`).join('')}</table>`:'<div class="empty">No PPC arrivals in the horizon.</div>'}</div>`;}
@@ -893,7 +893,7 @@ def usage_part_cols(w, hr, ucol, codes):
                 c_=w.cell(r_,ju+k_,v_); c_.alignment=Alignment(horizontal=('left' if k_ in (1,5) else 'center'),vertical='center',wrap_text=False)
                 if f_ and not isinstance(v_,str): c_.number_format=f_
             filled+=1
-    if bad: print(f"NOTE: 4_Status '{w.title}': module lines do not add up to the plan need for {', '.join(sorted(set(bad)))} - module columns '-'",flush=True)
+    if bad: print(f"NOTE: wsa_mrp '{w.title}': module lines do not add up to the plan need for {', '.join(sorted(set(bad)))} - module columns '-'",flush=True)
     for m_ in list(w.merged_cells.ranges):                         # a band ending at Usage/Day covers the new columns too
         if m_.min_row<hr and m_.max_col==ju:
             r1,c1,r2=m_.min_row,m_.min_col,m_.max_row; w.unmerge_cells(str(m_)); w.merge_cells(start_row=r1,start_column=c1,end_row=r2,end_column=ju+n)

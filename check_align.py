@@ -67,8 +67,8 @@ def same(a, b):
     return a == b
 
 def main(folder):
-    M, S, W, E, I = (latest(folder, p) for p in ('1_MRP_*.xlsx', '4_Status_*.xlsx', '5_Web_*.html', '6_Email_*.html', '3_Inbound_*.xlsx'))
-    miss = [n for n, p in (('1_MRP', M), ('4_Status', S), ('5_Web', W), ('6_Email', E), ('3_Inbound', I)) if not p]
+    M, S, W, E, I = (latest(folder, p) for p in ('1_MRP_*.xlsx', 'wsa_mrp_*.xlsx', '5_Web_*.html', '6_Email_*.html', '3_Inbound_*.xlsx'))
+    miss = [n for n, p in (('1_MRP', M), ('wsa_mrp', S), ('5_Web', W), ('6_Email', E), ('3_Inbound', I)) if not p]
     if miss: print('FAIL: outputs not found in', folder, '-', ', '.join(miss)); return 1
     AL = by_code(rows_of(M, 'ALERT', 'Code'), 'Code')
     ST = by_code(rows_of(S, 'Direct Materials', 'Item code'), 'Item code')       # Material Status = 4_Status since 30-Nov-2026

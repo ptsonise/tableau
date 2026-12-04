@@ -17,7 +17,7 @@ ROOT = os.path.join(HERE, 'output', 'regress')
 INPUTS, BASE, LATEST = (os.path.join(ROOT, n) for n in ('inputs', 'baseline', 'latest'))
 WORK = os.path.join(ROOT, 'work')
 MANIFEST = os.path.join(BASE, 'manifest.json')
-OUT_RX = re.compile(r'^[1-8]b?_[A-Za-z0-9_-]+?_\d{4}-\d{2}-\d{2}( \(2\))?\.(xlsx|html|eml|txt)$')
+OUT_RX = re.compile(r'^(?:[1-8]b?_[A-Za-z0-9_-]+?|wsa_mrp)_\d{4}-\d{2}-\d{2}( \(2\))?\.(xlsx|html|eml|txt)$')
 UPLOAD_PREFIX = re.compile(r'^[0-9a-f]{8}-')          # claude.ai upload names: 'eec69628-MIS_RM_Dashboard_-_WSA.xlsx'
 CANON = {'wsa - raw material planning per day': 'WSA - Raw Material planning per day.xlsx',
          'mis rm dashboard - wsa': 'MIS RM Dashboard - WSA.xlsx'}
