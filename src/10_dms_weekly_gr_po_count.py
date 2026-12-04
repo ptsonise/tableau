@@ -288,6 +288,12 @@ def _dms_two_rows(w, ck, d0, hr=2):
     from openpyxl.cell.rich_text import CellRichText, TextBlock
     from openpyxl.cell.text import InlineFont
     from openpyxl.worksheet.filters import FilterColumn, CustomFilters, CustomFilter
+    j0=next((c.column for c in w[hr] if str(c.value or '').strip()=='Item name'),None)
+    if j0 and not any(str(c.value or '').strip()=='Customer' for c in w[hr]):          # 'Customer' + 'Line' right after Item name (user 3-Dec-2026), values below (`plan_cust_lines`)
+        _ins_cols(w,j0+1,2)
+        for k_,(h_,wd_) in enumerate((('Customer',30),('Line',16))):
+            for r_ in range(1,w.max_row+1): w.cell(r_,j0+1+k_)._style=_cp.copy(w.cell(r_,j0+3)._style)
+            w.cell(hr,j0+1+k_).value=h_; w.column_dimensions[L(j0+1+k_)].width=wd_
     last=max([c.column for c in w[hr] if c.value is not None]+[1])
     heads={c:str(w.cell(hr,c).value or '').strip() for c in range(1,last+1)}
     col=lambda h: next((c for c in range(1,last+1) if heads[c]==h),None)
@@ -296,7 +302,7 @@ def _dms_two_rows(w, ck, d0, hr=2):
     wkc=[c for c in range(1,last+1) if isw(heads[c])]
     mat=sorted(r_ for r_ in ck if r_>hr)
     if not (mat and jn and jc and wkc and jz): return 0
-    lastwk=max(wkc); keep={c for c in (jn,ju,js,jc) if c}|set(wkc)|{c for c in range(1,last+1) if heads[c] in DMS_CHECK}   # + the check columns (user 1-Dec-2026)
+    lastwk=max(wkc); keep={c for c in (jn,col('Customer'),col('Line'),ju,js,jc) if c}|set(wkc)|{c for c in range(1,last+1) if heads[c] in DMS_CHECK}   # + the check columns (user 1-Dec-2026)
     WRED='C9372C'; WMUT='5C5C5C'; WLINE='DCDCDC'; WAMB='F5A623'; FN='Segoe UI'      # = `_dms_weekly_style` / 5_Web
     hid={r_:bool(w.row_dimensions[r_].hidden) for r_ in range(hr+1,w.max_row+1)}
     per={r_:w.cell(r_,jz).value for r_ in mat}; days={r_:w.cell(r_,jc).value for r_ in mat}
@@ -308,7 +314,7 @@ def _dms_two_rows(w, ck, d0, hr=2):
         ar=next((x for x in cand if id(x) not in used and norm(x.get('per'))==pt and (not isinstance(days[r_],(int,float)) or x.get('days') is None or abs(float(x['days'])-days[r_])<0.06)),None) \
            or next((x for x in cand if id(x) not in used),None) or (cand[0] if cand else None)
         if ar is not None: used.add(id(ar))
-        AR_[r_]=ar; SUB_[r_]=vp_subs(ar) if ar is not None else []    # Settings ALLOWED VENDORS: one sub-row per supplier under the detail row (user 28-Nov-2026)
+        AR_[r_]=ar; SUB_[r_]=(vp_subs(ar)+subst_subs(ar)) if ar is not None else []    # Settings ALLOWED VENDORS: one sub-row per supplier under the detail row (user 28-Nov-2026)
     cum=[0]
     for r_ in mat: cum.append(cum[-1]+1+len(SUB_[r_]))
     f=lambda r_: r_+cum[bisect.bisect_left(mat,r_)]                  # a material row keeps its place, its detail row + supplier sub-rows follow; rows below move down
@@ -358,6 +364,17 @@ def _dms_two_rows(w, ck, d0, hr=2):
             y.alignment=Alignment(horizontal='left',vertical='center',indent=1)
             w.merge_cells(start_row=q,start_column=min(wkc),end_row=q,end_column=lastwk)
             w.row_dimensions[q].height=14; w.row_dimensions[q].hidden=h_
+    jcu,jli=col('Customer'),col('Line')
+    if jcu and jli:                                               # Customer + Line of every material row and supplier sub-row (user 3-Dec-2026)
+        for r_ in mat:
+            n=f(r_); cu_,li_=plan_cust_lines((AR_[r_] or {}).get('plan_l'))
+            for k_,s_ in enumerate([None]+SUB_[r_]):
+                q=n if s_ is None else n+1+k_; cu_s,li_s=(cu_,li_) if s_ is None else (s_.get('cl') or ('-','-'))
+                for c_,v_ in ((jcu,cu_s),(jli,li_s)):
+                    y=w.cell(q,c_,v_)
+                    if s_ is None: y.font=Font(name=FN,size=9,color='FF1F2D3D')
+                    else: y.font=Font(name=FN,size=8,italic=True,color='FF'+('9AA19E' if s_['nc'] else WMUT))
+                    y.alignment=Alignment(horizontal='left',vertical='center',indent=1 if c_==jcu else 0)
     for r_,h_ in hid.items():
         if r_ not in ck: w.row_dimensions[f(r_)].hidden=h_         # group band rows keep their shown / hidden state
     hc=last+1; hm=last+2; w.cell(hr,hc,'Cover (filter key)')._style=_cp.copy(w.cell(hr,jc)._style)
@@ -383,6 +400,9 @@ def _dms_two_rows(w, ck, d0, hr=2):
             if isinstance(t_,str) and 0<vis<len(t_)*1.25: w.cell(1,m_.min_col).value=t_.split(' ')[0]
     end=max(f(r_)+1+len(SUB_[r_]) for r_ in mat)
     cust_filter_cols(w,hr,[(f(r_),f(r_)+1+len(SUB_[r_]),sorted({str(l_['cu']) for l_ in ((AR_[r_] or {}).get('plan_l') or []) if l_.get('mods')}),days[r_]) for r_ in mat],hc,hm+1,end)   # customer picker (user 2-Dec-2026)
+    for c in range(hc-6,hc+5):                                  # user 3-Dec-2026 'group column AO to AY': the last 6 weeks + the 4 filter keys + the customer list = AO..AY before the 2 new columns, now AQ..BA; expanded, the - / + button above collapses it
+        if c>=1: w.column_dimensions[L(c)].outline_level=1
+    w.column_dimensions.max_outline=1
     if miss: print(f"NOTE: {HEAT_NAME} (4_Status) detail row: no ALERT row for {', '.join(sorted(set(miss)))} - 'next:' shows '-'",flush=True)
     return len(mat)
 def _heat_final(w):

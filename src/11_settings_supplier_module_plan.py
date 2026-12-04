@@ -18,6 +18,7 @@ ADV_ROWS=[('ABC: A = top % of value','ABC_A_PCT','80'),('ABC: B = up to % of val
           ('Lead-time variation for safety stock when the WSA history has under 2 deliveries or a std under 1 day (% of lead time)','SS_LT_SD_PCT','25')]
 SETTING_ROWS=BASIC_ROWS+ADV_ROWS
 SUBS_X=[]          # substitutes of this run, one per substitute code ('A or B' split), resolved to material codes
+DESC_CODE=[]       # Settings DESCRIPTION CODE rows: dict(sup, text, code) - Supplier blank = any (user 3-Dec-2026)
 SUBS=[]            # substitutes from the Settings sheet: dict(mrp, sub, factor, lines(set or None), fr, to, order) - text as typed
 def _date(x):
     try: return pd.Timestamp(x).normalize() if x not in (None,'') else None
@@ -36,11 +37,11 @@ def read_settings(paths):
         if not sn_: continue
         rows=[list(r)+[None]*8 for r in w[sn_].iter_rows(values_only=True)]
         key={a.lower():b for a,b,_ in SETTING_ROWS}
-        unl=set(); words=[]; rank={}; rmat={}; lhdr=None; cs_=[]; subs=[]; sec=None; vhdr=None; lo={}; ltg={}; bsp={}; ct_=[]; lto={}; ssl={}; bsw=[]
+        unl=set(); words=[]; rank={}; rmat={}; lhdr=None; cs_=[]; subs=[]; sec=None; vhdr=None; lo={}; ltg={}; bsp={}; ct_=[]; lto={}; ssl={}; bsw=[]; dc_=[]
         for r in rows:
             a=str(r[0] or '').strip(); al=a.lower()
             if al.startswith('line ranking'): lhdr=None
-            for t,sc in (('mis link','k'),('unlimited materials','u'),('allowed vendors','c'),('customer supplier','c'),('substitutes','s'),('pack conversions','p'),
+            for t,sc in (('description code','dc'),('mis link','k'),('unlimited materials','u'),('allowed vendors','c'),('customer supplier','c'),('substitutes','s'),('pack conversions','p'),
                          ('line ranking','l'),('bom swap','w'),('vendor priority','v'),('batch supplier codes','b'),('customer daily target','t'),('transit lead time','lt'),('safety stock','ss'),('holidays','h'),('advanced','x'),('basic','x')):
                 if al.startswith(t): sec=sc; vhdr=None; break
             else:
@@ -62,6 +63,11 @@ def read_settings(paths):
                 if sec=='lt':                 # TRANSIT LEAD TIME: code | material | type | WSA history | deliveries | YOUR lead time | used | source
                     v_=r[5] if len(r)>5 else None
                     if a and not al.startswith('code') and isinstance(v_,(int,float)) and not isinstance(v_,bool) and v_>0: lto[a.upper()]=int(round(float(v_)))
+                    continue
+                if sec=='dc':                 # DESCRIPTION CODE: supplier (blank = any) | description (text or its distinctive part) | code to use | what the script did
+                    cd_=str(r[2] or '').strip().upper()
+                    if a.lower().startswith('supplier') or not re.match(r'^[A-Z]{2}[A-Z0-9]{6,}$',cd_) or r[1] in (None,''): continue
+                    dc_.append(dict(sup=a,text=_dnorm(r[1]),code=cd_))
                     continue
                 if sec=='w':                  # BOM SWAP: customer | line (blank = all) | PPC BOM code | MIS BOM code | Use (MIS / PPC / a code)
                     if a and not al.startswith('customer') and r[2] not in (None,''):
@@ -116,7 +122,7 @@ def read_settings(paths):
                                 subs.append(dict(mrp=a,sub=str(r[2] or a),factor=1.0,lines={_line_key(vhdr[j])},fr=None,to=None,order=r[j]))
         if unl or words: g['UNLIMITED_CODES']=unl; g['UNLIMITED_WORDS']=tuple(words)     # empty Settings section = keep the script list (523 / 338, user rule)
         g['LINE_RANK']=rank; g['LINE_RANK_MAT']=rmat
-        LINE_TARGET.clear(); LINE_TARGET.update(ltg); BATCH_SUP.clear(); BATCH_SUP.update(bsp); LT_OVERRIDE.clear(); LT_OVERRIDE.update(lto); SS_SL.update(ssl); BOM_SWAP[:]=bsw
+        LINE_TARGET.clear(); LINE_TARGET.update(ltg); BATCH_SUP.clear(); BATCH_SUP.update(bsp); LT_OVERRIDE.clear(); LT_OVERRIDE.update(lto); SS_SL.update(ssl); BOM_SWAP[:]=bsw; DESC_CODE[:]=dc_
         # no CUSTOMER DAILY TARGET section: each customer takes its LINE's daily target from Settings (e.g. USA Line 1 = 4,000)
         CUST_TARGET[:]=ct_ or [(c_,l_,((ltg.get(_line_key(l_)) or (None,None))[1] or t_),o_) for c_,l_,t_,o_ in CUST_TARGET_DEFAULT]
         g['SET_CUSTSUP']=[x for x in cs_ if x.get('Customer')]; g['SUBS']=subs; LINK_OVERRIDE.clear(); LINK_OVERRIDE.update(lo); src=pth; break
@@ -250,6 +256,11 @@ def make_settings_sheet(path, src=None):
     bs_rows=[[x['cust'],', '.join(sorted(LINE_DISP.get(l_,l_) for l_ in x['lines'])) if x['lines'] else None,x['frm'],x['mis'] or None,x['use'] or None,x.get('note')] for x in BOM_SWAP]
     bs_rows+=[[e_['cust'],e_['line'] or None,e_['frm'],e_['mis'],None,'DIFFERENCE: '+e_['text']] for e_ in BOM_QUESTIONS]
     r=table(r,['Customer','Line (blank = all)','PPC BOM code','MIS BOM code','Use (MIS / PPC / code)','Note'],bs_rows,[4],2)+1
+    r=title(r,'DESCRIPTION CODE (which material is a MIS In Transit description)','Use it when the script cannot find the right code from the Description (EPE 420 / 480: same text; no BOM material). Type the code in Use code: every shipment whose description '
+            'contains the Description text (and, if filled, the Supplier) gets that code - it beats MIS Final RM Code and the scoring. Rows with an empty Use code = what the script could not decide this run.')
+    dc_rows=[[x['sup'] or None,x['text'],x['code'],'your row'] for x in DESC_CODE]
+    dc_rows+=[[q_['sup'],q_['desc'],None,f"{q_['qty']:,.0f} · {q_['why']}"] for q_ in IT_DESC_Q]
+    r=table(r,['Supplier (blank = any)','Description (text, or its distinctive part)','Use code','Note'],dc_rows,[0,1,2],3)+1
     r=title(r,'MIS LINK (Production Plan customer -> MIS plan / BOM)','How each customer of your Production Plan is linked to the MIS plan (for raw-material usage). '
             'Found by the script: same day + same production line in both plans (no names needed). Only if it is wrong: type the MIS BOM Name (and MIS customer) in the yellow cells')
     lk_rows=[[cu,L_.get('mis'),L_.get('bom'),(f"{L_['how']}"+(f" ({L_['conf']:.0%})" if L_.get('conf') is not None else '')),
@@ -560,27 +571,32 @@ def cspm_from_bom_pp(bom, count, pp_rows, dates, sr0, count_hdr=None):
        the Production Plan customer is found in the BOM by customer name; if not, by its Module Model (the BOM of that model).
        Returns (blocks, Check rows for Production Plan customers that have no BOM)."""
     nd=len(dates); iss=[]; bom=cspm_alt_fold(bom)
-    bycm={}                                            # (customer, model) -> {component: qty per module} (rows of one model add up)
+    bycm={}                                            # (customer, model) -> [(component, qty, line keys or None)] (rows of one model add up)
     meta={}
     for d in bom:
         c=str(d.get('Component') or '').strip()
         if c[:2].upper() not in ('CS','PM') or not isinstance(d.get('Quantity'),(int,float)): continue
         cu=_norm(d.get('Customer')); mdl=str(d.get('Module Model') or '').strip()
-        bycm.setdefault((cu,mdl),{}); bycm[(cu,mdl)][c]=bycm[(cu,mdl)].get(c,0.0)+float(d['Quantity'])
+        bycm.setdefault((cu,mdl),[]).append((c,float(d['Quantity']),d.get('Lines')))
         meta.setdefault(c,(d.get('Component desciption'),d.get('UoM')))
     bycust={}; bymodel={}
-    for (cu,mdl),comp in bycm.items():
-        bycust.setdefault(cu,[]).append(comp); bymodel.setdefault(mdl,[]).append(comp)
-    def avg(lst):
-        out={}
-        for comp in lst:
-            for c,q in comp.items(): out[c]=out.get(c,0.0)+q/len(lst)
+    for (cu,mdl),rows_ in bycm.items():
+        bycust.setdefault(cu,[]).append(rows_); bymodel.setdefault(mdl,[]).append(rows_)
+    off_={}; vsum_={x['line']:x['v'] for x in pp_rows or []}
+    def avg(lst,line,cuk=''):
+        out={}; lk=_line_key(line) if line not in (None,'') else None
+        for rows_ in lst:
+            for c,q,ls_ in rows_:
+                if ls_ and lk is not None and lk not in ls_:                    # a BOM row for other lines only (its own 'Line' column)
+                    if sum(vsum_.get(line,[0])): off_.setdefault((cuk,line),set()).add(c)
+                    continue
+                out[c]=out.get(c,0.0)+q/len(lst)
         return out
     plan={}; cust={}; cl={}; how={}; pls={}
     for x in pp_rows or []:
         key=_norm(x['cust']); mdl=str(x.get('model') or '').strip(); cu=(LINKS.get(x['cust']) or {}).get('mis') or x['cust']   # MIS name shown
-        if key in bycust: comp=avg(bycust[key]); how[cu]='customer'
-        elif mdl and mdl in bymodel: comp=avg(bymodel[mdl]); how[cu]=f'model {mdl[:14]}'
+        if key in bycust: comp=avg(bycust[key],x['line'],x['cust']); how[cu]='customer'
+        elif mdl and mdl in bymodel: comp=avg(bymodel[mdl],x['line'],x['cust']); how[cu]=f'model {mdl[:14]}'
         else:
             if sum(x['v']) and cu not in how:
                 how[cu]=None
@@ -594,6 +610,9 @@ def cspm_from_bom_pp(bom, count, pp_rows, dates, sr0, count_hdr=None):
             for k in range(nd):
                 v=q*x['v'][k]; p_[k]+=v; a_[k]+=v; l_[k]+=v
             pls.setdefault(c,[]).append(dict(cu=cu,ln=x['line'],bn=None,rate=q,mods=list(x['v']),src=f"your BOM (packaging, by {how.get(cu) or 'customer'})"))
+    for (cuk,ln_),cs_ in sorted(off_.items()):
+        m_=f"NOTE: PPC BOM 'Line' column: {cuk} has modules on {ln_} but {len(cs_)} BOM row(s) name other lines only ({', '.join(sorted(cs_)[:4])}{' ...' if len(cs_)>4 else ''}) - not used on {ln_} (add the line to the BOM row if it is used there)"
+        if m_ not in BOM_CUST_NOTE: BOM_CUST_NOTE.add(m_); print(m_,flush=True)
     qi=count_qty_idx(count_hdr)
     stock=cspm_alt_stock({str(r[0]).strip():(float(r[qi]) if len(r)>qi and isinstance(r[qi],(int,float)) else 0.0) for r in count if r and r[0]})
     hl=[str(h).strip().lower() if h is not None else '' for h in (count_hdr or [])]

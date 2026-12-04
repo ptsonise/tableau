@@ -82,7 +82,7 @@ def vp_subs(r):
             ub=usage_by_customer(dict(up=px['up'],P=px.get('plan_sub') or [],plan_l=pl_,uom=r.get('uom')))
         pb_=px.get('b') or {}; sp_=[float(q_) for k_,q_ in (pb_.get('sup_sap') or {}).items() if _vend_hit(px['sup_row'],k_)]     # SAP stock (MB52) / physical count of THIS supplier (batch Make; count by supplier)
         cp_=[float(q_) for k_,q_ in (pb_.get('sup_cnt') or {}).items() if _vend_hit(px['sup_row'],k_)]
-        out.append(dict(ev=ev,up=px.get('up') if need else None,ub=ub,need=need,uom=str(r.get('uom') or ''),lt=lt_,sap=(sum(sp_) if sp_ else None),cnt=(sum(cp_) if cp_ else None),
+        out.append(dict(ev=ev,up=px.get('up') if need else None,ub=ub,cl=plan_cust_lines(px.get('plan_l_sub') if need else None),need=need,uom=str(r.get('uom') or ''),lt=lt_,sap=(sum(sp_) if sp_ else None),cnt=(sum(cp_) if cp_ else None),
                         nxd=min((s_['raw'] for s_ in own_sh if s_['raw']>=d0),default=None) if d0 is not None else None,
                         ovd=sum(s_['qty'] for s_ in own_sh if d0 is not None and s_['raw']<d0),
                         sup=str(px['sup_row']),custs=('no customer may use this vendor' if nc else str(px.get('custs') or '')),nc=nc,
@@ -90,6 +90,24 @@ def vp_subs(r):
                         per=('not counted: no customer demand yet' if nc else (used or (wins_txt(wins,d0,r.get('lt')) if d0 is not None else ''))),
                         first=(d0+pd.Timedelta(days=wins[0][0]) if (wins and not nc and d0 is not None) else None),ata=ata,
                         nxl='next: '+(' | '.join(x_.strip() for x_ in str(ata).split('\n') if x_.strip()) if ata else 'none')))
+    return out
+def subst_subs(r):
+    """Settings SUBSTITUTES sub-rows of 4_Status (user 3-Dec-2026 'for case like epe420, i want sub row to know the situation of epe480 the substituted materials'): under a main
+       material (EPE 420) one sub-row per substitute (EPE 480) with the substitute's OWN ALERT numbers (its stock, in transit, Usage/Day, cover, stock-zero, arrivals = `ata_show`
+       of ITS row; the substitute stays a separate material, `sub_cover` text unchanged). Same dict shape as `vp_subs` so every 4_Status column fills the same way; 'sub' = the
+       substitute's code. Customer + Line = the main material's (the customers this substitute can cover). Presentation only, no number is calculated here."""
+    m=str(r.get('code') or '').strip(); d0=ALERT_D0[0]; out=[]
+    if r.get('where') or d0 is None: return out
+    for c,f,fr,to in SUBG.get(m,[]):
+        rs=next((a for a in ALERT_ROWS if str(a.get('code') or '').strip()==c and not a.get('where') and not a.get('sup_row')),None)
+        if rs is None: continue
+        nm=str(rs['name']).split('\n')[0].strip()
+        nx_=next_arrival_text(rs,d0)                               # the substitute's own label ('next (EPE 480 own):') comes from `next_arrival_text`
+        out.append(dict(ev=rs,up=rs.get('up'),ub=(usage_by_customer(rs) if rs.get('up') else None),need=rs.get('need') or None,uom=str(rs.get('uom') or ''),lt=rs.get('lt'),
+                        sap=rs.get('sap'),cnt=rs.get('cnt'),nxd=(rs['nx'][0] if rs.get('nx') else None),ovd=(rs.get('ovd') or 0) if isinstance(rs.get('ovd'),(int,float)) else 0,
+                        sup=f'Substitute {nm} {c}',custs=f"its OWN stock, plan and arrivals (covers {m} when {m} runs out)",nc=False,sub=c,
+                        cl=plan_cust_lines(r.get('plan_l')),st=float(stock_show(rs) or 0.0),it=float(rs.get('it') or 0.0),per=rs.get('per') or '',first=rs.get('first'),
+                        ata=ata_show(rs.get('ata'),[c],rs.get('need'),rs.get('uom') or ''),nxl=nx_))
     return out
 def sup_ata(x, ships, d0):
     """'Arrival at plant (Final AtA)' of an Action List row (material or supplier row) - ONE rule for the Action List and the supplier sub-rows.

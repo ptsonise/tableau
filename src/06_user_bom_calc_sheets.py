@@ -4,7 +4,7 @@ BOM_HDR_MAP={'customer name':'Customer','customer':'Customer','material code':'C
              'per module consumption':'Quantity','quantity':'Quantity','uom':'UoM','module model':'Module Model','material group':'Material group',
              'module type':'Module type','valid from':'Valid From','valid to':'Valid to','mis bom name':'MIS BOM Name',
              'fg material':'FG Material','material':'Component','description':'Component desciption','qty per module':'Quantity','line #':'Line #',
-             'customers':'Customer group','supplier code':'Supplier Code'}
+             'customers':'Customer group','supplier code':'Supplier Code','line':'Line list'}
 PP_MODELS={}       # Production Plan customer -> Module Model (to link the BOM's FG Material / customer group to your customers)
 def _model_prefix(m):
     m=str(m or '').strip().upper(); i=m.find('-MC4')
@@ -56,6 +56,16 @@ def bom_cust_names(rows_d):
         for cu,mdl in PP_MODELS.items():
             if _model_prefix(mdl)==pre and _norm(cu) not in own: own[_norm(cu)]=fg; out[fg].append(cu)
     return out
+def _row_names(t):
+    return {_norm(_bom_cust_plan(' '.join(n.split()))):_bom_cust_plan(' '.join(n.split())) for n in re.split(r'[,;\n]+',str(t or '')) if n.strip()}
+def _row_lines(t):
+    return frozenset(_line_key(n) for n in re.split(r'[,;\n]+',str(t or '')) if n.strip())
+def row_scope(d, d0):
+    """(customers, lines) a PPC BOM row is for when its OWN 'Customers' / 'Line' columns are NARROWER than the FG Material's first row (user 3-Dec-2026, PMPKM00000527
+       'Rowdy Creek, Banita / Imperial' under a Lucky 7 / Pepper BOM): ({normalised: plan name} of its own customers, or None = the FG's list, frozenset of line keys or None = all lines)."""
+    c_=_row_names(d.get('Customer group')); c0=_row_names((d0 or {}).get('Customer group'))
+    l_=_row_lines(d.get('Line list')); l0=_row_lines((d0 or {}).get('Line list'))
+    return (c_ if c_ and set(c_)!=set(c0) else None),(l_ if l_ and l_!=l0 else None)
 def bom_rows_std(rows):
     """Rows of your BOM sheet with standard field names, old layout (Customer / Component / Quantity) or new layout
        (Customer Name / Material Code / Per module Consumption). Returns (list of dicts) or None when no header is found."""
@@ -73,22 +83,26 @@ def bom_rows_std(rows):
                 d['Component']=str(d['Component']).strip()
                 if isinstance(d.get('Customer'),str): d['Customer']=' '.join(d['Customer'].split())
                 rd.append(d)
-            fgc=bom_cust_names(rd)
+            fgc=bom_cust_names(rd); fgl={}; main_fg={_norm(c_):f_ for f_,cs_ in fgc.items() for c_ in cs_}     # customer -> its main FG Material (a row for 'other' customers keeps their model)
+            for d in rd:                                                  # the FG Material's own list (first row) = the rows that are NOT narrower
+                if d.get('FG Material') and not d.get('Customer') and d['FG Material'] not in fgl: fgl[d['FG Material']]=d
             for d in rd:
                 if d.get('Customer') or not d.get('FG Material'): out.append(d); continue
                 # PPC 'Order' layout: one row per FG Material -> every customer of its 'Customers' list + plan customers with that Index model
-                for cu in fgc.get(d['FG Material']) or []:
-                    e=dict(d); e['Customer']=cu; e['Module Model']=PP_MODELS.get(cu) or d['FG Material']; out.append(e)
+                rc_,rl_=row_scope(d,fgl.get(d['FG Material']))
+                for cu in (list(rc_.values()) if rc_ is not None else fgc.get(d['FG Material']) or []):     # a row with its OWN customer list = those customers (even if their main FG Material is another)
+                    e=dict(d); e['Customer']=cu; e['Module Model']=PP_MODELS.get(cu) or main_fg.get(_norm(cu)) or d['FG Material']; e['Lines']=rl_; out.append(e)
                 if not fgc.get(d['FG Material']): e=dict(d); e['Customer']=d['FG Material']; e['Module Model']=d['FG Material']; out.append(e)
             return out
     return None
 
 UBOM_DEMAND=True   # False: raw-material demand = MIS Standard BOM; your BOM (MRP.xlsx) = ALTERNATIVE BOM, used when a standard material is short
 UBOM_RM={}         # your BOM, raw materials: normalised customer -> {code: [per-module quantities]} (a code listed twice = two layers, added up)
+UBOM_LKEYS={}      # customer -> line keys named by rows of its BOM that are for some lines only (those rows are worked out per line)
 UBOM_ALT={}        # customer -> {alternative code: its standard code} from your BOM 'Line #' = '<standard>_Alt'
 def load_user_bom_rm(mrp_path):
     """Raw-material lines of your BOM (codes RM...), for the parts the MIS BOM does not have (MIS BOM first, `mis_first_rate`)."""
-    UBOM_RM.clear(); UBOM_ALT.clear(); META={}
+    UBOM_RM.clear(); UBOM_ALT.clear(); UBOM_LKEYS.clear(); META={}
     if not mrp_path or not os.path.exists(mrp_path): return META
     try:
         rows=[list(r) for r in wb_ro(mrp_path)['BOM'].iter_rows(values_only=True)]
@@ -99,7 +113,8 @@ def load_user_bom_rm(mrp_path):
         ln_=str(d.get('Line #') or '').strip()
         if ln_.lower().endswith('_alt'):                                 # your BOM marks an alternative: Line # = '<standard code>_Alt'
             UBOM_ALT.setdefault(_norm(d['Customer']),{})[c]=ln_[:-4].strip()
-        UBOM_RM.setdefault(_norm(d['Customer']),{}).setdefault(c,[]).append((float(d['Quantity']),str(d.get('UoM') or '').strip().upper()))
+        UBOM_RM.setdefault(_norm(d['Customer']),{}).setdefault(c,[]).append((float(d['Quantity']),str(d.get('UoM') or '').strip().upper(),d.get('Lines')))
+        if d.get('Lines'): UBOM_LKEYS.setdefault(_norm(d['Customer']),set()).update(d['Lines'])
         META.setdefault(c,dict(desc=d.get('Component desciption'),uom=d.get('UoM'),group=d.get('Material group'),mtype=d.get('Module type')))
     return META
 
@@ -184,7 +199,7 @@ def bom_mis_questions(mis_path, pp_rows):
         bns={b_ for b_ in bns if b_ in sb}
         if len(bns)!=1: continue                                            # no MIS BOM (or 2 on one line) = nothing to compare
         bn=next(iter(bns)); mis_c={base(c) for c in sb[bn] if c.upper().startswith('RM')}
-        ppc_c={base(c) for c in swap_codes(UBOM_RM[cn],cn,x['line']) if c.upper().startswith('RM')}
+        ppc_c={base(c) for c in swap_codes({k_:v_ for k_,v_ in UBOM_RM[cn].items() if any(not t_[2] or lk in t_[2] for t_ in v_)},cn,x['line']) if c.upper().startswith('RM')}     # rows for other lines only are left out
         bg_m={}; bg_p={}
         for c in mis_c: bg_m.setdefault(grp(c),set()).add(c)
         for c in ppc_c: bg_p.setdefault(grp(c),set()).add(c)
@@ -228,7 +243,8 @@ def ubom_rate(ucust_norm, block_code, alias, factor, buom=None, bname=None, line
     for c,qs in rows.items():
         if alias.get(c,c)!=block_code or c in alts_: continue
         tot=0.0
-        for q,u in qs:
+        for q,u,ls_ in qs:
+            if ls_ and line not in (None,'') and _line_key(line) not in ls_: continue      # this row is for other lines only (its own 'Line' column)
             if bu and u and _usyn(u)!=_usyn(bu) and not (c!=block_code and c in factor):     # your unit differs from the MRP unit (= your BOM unit)
                 if (ucust_norm,c,u,bu) not in UBOM_UNIT_ISSUES: UBOM_UNIT_ISSUES.append((ucust_norm,c,u,bu))
             tot+=q
@@ -316,10 +332,11 @@ def build_alt_bom(mis_path, alias):
 
 BOM_ALIAS=[{},{}]  # alias / factor of this run (for your-BOM usage)
 STD_RATE={}        # (planned material, MIS BOM name) -> usage per module from the MIS Standard BOM (layers added, alternate codes converted)
+CS_LINES={}        # (customer, CS/PM code) -> [(qty, line keys or None)]: rows for some lines only
 CS_RATE={}         # (normalised customer, CS/PM code) -> usage per module from your BOM;  ('model', Module Model, code) -> same by model
 def load_rates(mis_path, mrp_path, alias, factor):
     """Usage per module straight from the BOMs (no requirement / module ratios)."""
-    STD_RATE.clear(); CS_RATE.clear(); MIS_BOM.clear(); MGRP.clear(); BOM_ALIAS[0]=alias; BOM_ALIAS[1]=factor
+    STD_RATE.clear(); CS_RATE.clear(); CS_LINES.clear(); MIS_BOM.clear(); MGRP.clear(); BOM_ALIAS[0]=alias; BOM_ALIAS[1]=factor
     try:
         for r in list(wb_ro(mis_path)['Standard BOM'].iter_rows(values_only=True))[1:]:
             if r and len(r)>5 and r[2] and r[3] and isinstance(r[5],(int,float)):
@@ -334,7 +351,7 @@ def load_rates(mis_path, mrp_path, alias, factor):
         for d in (bom_rows_std([list(r) for r in wb_ro(mrp_path)['BOM'].iter_rows(values_only=True)]) or [] if mrp_path and os.path.exists(mrp_path) else []):
             c=d['Component']
             if c[:2].upper() not in ('CS','PM') or not isinstance(d.get('Quantity'),(int,float)): continue
-            k=(_norm(d.get('Customer')),c); CS_RATE[k]=CS_RATE.get(k,0.0)+float(d['Quantity'])
+            k=(_norm(d.get('Customer')),c); CS_RATE[k]=CS_RATE.get(k,0.0)+float(d['Quantity']); CS_LINES.setdefault(k,[]).append((float(d['Quantity']),d.get('Lines')))
             mdl=str(d.get('Module Model') or '').strip()
             if mdl: CS_RATE.setdefault(('model',mdl,c),0.0); CS_RATE[('model',mdl,c)]=max(CS_RATE[('model',mdl,c)],CS_RATE[k])
     except Exception as _e_: stop_run('reading the usage per module (CS / PM, your BOM)',_e_,file=PPC_SRC[0] or mrp_path,sheet='BOM')
@@ -351,7 +368,7 @@ def _ppc_forced(cu_n, line=None):
     return out
 def bom_line_keys(cu_n):
     """Lines with a line-only Settings BOM SWAP row (any Use) for this customer: its usage per module is worked out per line there."""
-    return sorted({lk for s_ in BOM_SWAP if _norm(_bom_cust_plan(s_['cust']))==cu_n and s_['lines'] for lk in s_['lines']})
+    return sorted({lk for s_ in BOM_SWAP if _norm(_bom_cust_plan(s_['cust']))==cu_n and s_['lines'] for lk in s_['lines']}|UBOM_LKEYS.get(cu_n,set()))
 def mis_first_rate(cu_n, c, bn, q_mis, line=None, alias=None, fac=None, buom=None, bname=None):
     """Usage per module of material c for one plan customer / line (user 1-Dec-2026 'scanning MIS BOM first ... then my BOM for material that
        can't find from MIS BOM'): MIS Standard BOM of its BOM Name first; your PPC BOM only for a part the MIS BOM does not have (no code of
@@ -381,7 +398,9 @@ def bom_usage(mat, cs, pp_row):
     cu_n=_norm(pp_row.get('cust')); m_=bom_swap_map(cu_n,pp_row.get('line'))         # Settings BOM SWAP of this customer / line
     if cs:
         src_=[f_ for f_,t_ in m_.items() if t_==mat]+([] if mat in m_ else [mat])
-        return (sum(CS_RATE.get((cu_n,f_)) or 0.0 for f_ in src_) or (0.0 if mat in m_ else CS_RATE.get(('model',str(pp_row.get('model') or '').strip(),mat))) or 0.0)
+        lk_=_line_key(pp_row.get('line')) if pp_row.get('line') not in (None,'') else None
+        cr_=lambda f_: sum(q_ for q_,ls_ in CS_LINES.get((cu_n,f_),[]) if not ls_ or lk_ is None or lk_ in ls_)     # a row for other lines only does not count here
+        return (sum(cr_(f_) for f_ in src_) or (0.0 if mat in m_ else CS_RATE.get(('model',str(pp_row.get('model') or '').strip(),mat))) or 0.0)
     return mis_first_rate(cu_n,mat,pp_row.get('bom'),STD_RATE.get((mat,str(pp_row.get('bom') or '').strip())),pp_row.get('line'))[0]   # MIS BOM first, then your BOM
 
 def rm_plan_from_mis(DS, mis_path, modplan, lineplan=None):

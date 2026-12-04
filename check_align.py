@@ -46,7 +46,7 @@ def by_code(rows, key):
     out = collections.defaultdict(list)
     for r in rows:
         c = str(r.get(key) or '').strip()
-        if CODE.match(c): out[c].append(r)
+        if CODE.match(c) and not str(r.get('Item name') or '').lstrip().startswith('\u21b3'): out[c].append(r)      # a supplier sub-row shows its material's code (user 3-Dec-2026) - it is not a second material row
     return out
 
 def num(v):
@@ -150,7 +150,8 @@ def main(folder):
             nt = r.get('Detail next')
             if nt is None: bad_n.append((c, 'no detail row')); continue
             want = 'next: ' + (flat(r.get('Arrival at plant (Final AtA)')) if r.get('Arrival at plant (Final AtA)') not in (None, '', '-') else 'none')
-            if flat(nt) != want: bad_n.append((c, f'detail "{flat(nt)[:110]}" vs column "{want[:110]}"'))
+            if re.sub(r'^next \([^)]*own\):', 'next:', flat(nt)) != want:      # 'next (EPE 420 own):' = a material with a substitute (user 3-Dec-2026)
+                bad_n.append((c, f'detail "{flat(nt)[:110]}" vs column "{want[:110]}"'))
     print(f"{'OK  ' if not bad_n else 'DIFF'}  4_Status 'next:' line = the Arrival at plant column text: {len(bad_n)} difference(s)")
     for c, m in bad_n[:8]: print('        ', c, m)
     bad += len(bad_n)
