@@ -48,6 +48,7 @@ def add_scen_cols(main_f, l14_f):
             if c1_>c0_: a_.column_dimensions[L(c1_+1)].collapsed=True; a_.column_dimensions.max_outline=1
     wm_.save(main_f)
     return n_
+STATUS_COL_W=11      # 4_Status Direct + Indirect Materials: every column width (user 4-Dec-2026)
 ROP_HEADS=('Lead time (days)','Service level (ABC x XYZ class)','Safety stock','Reorder point (ROP)','Open PO (not shipped, PPC PR_PO)',
            'Inventory position (stock + in transit + open PO)','Order by','Order qty','Order qty cover (days)')
 ROP_NOTES={'Lead time (days)':'Transit lead time of the material = every day threshold (Settings TRANSIT LEAD TIME > lead time log median > fallback 49 RM / 14 CS-PM).',
@@ -106,7 +107,7 @@ def status_rop_rows(dms_f):
 def status_extras(dms_f, mrp_f, rop):
     """Last step of 4_Status (user 4-Dec-2026), after the without-OEM columns: (1) 02 + 03: columns F:H (Line, Category, Item Category) = ONE
        collapsed outline group; (2) 02 + 03: band 'REORDER POINT · when / what to order' at the right end (`ROP_HEADS`, values of `status_rop_rows`,
-       header notes = `ROP_NOTES`); (3) 1_MRP sheets 16 'Module Plan' + 21 'ALERT Plan lines' (= 'Lines Plan', rows 1-3 left out) + 09 'MRP Daily' copied in as they are. Presentation of `ss_rop`, no new rule."""
+       header notes = `ROP_NOTES`, row-1 look of 'AGING - WITHOUT OEM'), then every column width STATUS_COL_W; (3) 1_MRP sheets 16 'Module Plan' + 21 'ALERT Plan lines' (= 'Lines Plan', rows 1-3 left out) + 09 'MRP Daily' copied in as they are. Presentation of `ss_rop`, no new rule."""
     import copy, io
     from openpyxl.comments import Comment
     wb_=load_workbook(dms_f); n_=0
@@ -120,9 +121,12 @@ def status_extras(dms_f, mrp_f, rop):
         if not vals: continue
         at_=w_.max_column+1; src_=at_-1
         for i_,h_ in enumerate(ROP_HEADS):
-            j_=at_+i_; w_.column_dimensions[L(j_)].width=13 if i_ not in (1,5) else 17
+            j_=at_+i_
             for r_ in range(1,w_.max_row+1): w_.cell(r_,j_)._style=copy.copy(w_.cell(r_,src_)._style)
             c_=w_.cell(2,j_,h_); c_.comment=Comment(ROP_NOTES[h_],'4_Status'); c_.comment.width=320; c_.comment.height=120
+        ag_=next((c_ for c_ in range(1,at_) if str(w_.cell(1,c_).value or '').strip()=='AGING - WITHOUT OEM'),None)
+        for j_ in range(at_,at_+len(ROP_HEADS)):                             # band header = the look of 'AGING - WITHOUT OEM' (user 4-Dec-2026)
+            if ag_: w_.cell(1,j_)._style=copy.copy(w_.cell(1,ag_)._style)
         w_.cell(1,at_).value='REORDER POINT · when / what to order'; w_.merge_cells(start_row=1,start_column=at_,end_row=1,end_column=at_+len(ROP_HEADS)-1)
         for r_,v_ in vals.items():
             for i_,x_ in enumerate(v_):
@@ -130,6 +134,9 @@ def status_extras(dms_f, mrp_f, rop):
             if isinstance(v_[6],dt.datetime) and v_[6].date()<=dt.date.today(): w_.cell(r_,at_+6).font=Font(name='Calibri',size=9,bold=True,color='C00000')   # order now
             n_+=1
         if w_.auto_filter.ref: w_.auto_filter.ref=re.sub(r':[A-Z]+(\d+)$',lambda m_: ':'+L(at_+len(ROP_HEADS)-1)+m_.group(1),w_.auto_filter.ref)
+        for j_ in range(1,w_.max_column+1): w_.column_dimensions[L(j_)].width=STATUS_COL_W     # every column the same width (user 4-Dec-2026 'all column same width size 11')
+        ln_=max([math.ceil(len(str(w_.cell(2,j_).value or ''))/(STATUS_COL_W-1)) for j_ in range(1,w_.max_column+1)]+[2])
+        w_.row_dimensions[2].height=max(w_.row_dimensions[2].height or 0,12*ln_)               # header row tall enough for the wrapped names at that width
     try:                                                                      # 1_MRP sheets 16 + 21, values and look as they are
         with open(mrp_f,'rb') as h_: wm_=load_workbook(io.BytesIO(h_.read()))
         for o_ in ('Module Plan','ALERT Plan lines','MRP Daily'):         # + '09 Daily' (user 4-Dec-2026 '4_status, i want sheet 09 from mrp')
