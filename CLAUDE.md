@@ -209,4 +209,5 @@ updated yet. DMS 'Other Materials' mostly 'No demand' (PPC Count col K XLOOKUP).
 - -DCR + physical count: today the count is taken as covering the -DCR rolls (checker: 17-Nov count put DCR busbar under the base code). Ask: does the PPC count include -DCR stock? If NOT, add it.
 - Substitute RTV drum RMRTV00000006-DCR (DR) / RMRTV00000013 (ML): no KG conversion known -> substitute cover blank. Ask: KG per DR / per ML (PPC Count row).
 - A counted material whose SAP GR is posted BEFORE its count date is also in stock twice (count + pending line). Not in 5 A. Ask: drop those too?
+- Blank-FG BOM blocks (4-Dec-2026): Banita / Rowdy Creek on USA Line 1 / 2 get the Imperial block's PM / CS (527, 112, 534, 428) - right packaging for USA lines? The Imperial block has 2 pallets (535 + 534) and 2 edge protectors (428 + 527), both counted - one or the other?
 - Speed (~70 s): which outputs are opened daily + 'Timing:' line from user's PC - not answered.
