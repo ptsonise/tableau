@@ -632,7 +632,7 @@ def make_bom_sheet(bom, mis_names, path):
     from openpyxl.worksheet.table import Table, TableStyleInfo
     wb=Workbook(); ws=wb.active; ws.title='BOM'
     src_=os.path.basename(PPC_SRC[0]) if PPC_SRC[0] and 'BOM' in _sheetnames(PPC_SRC[0]) else BOM_SRC_NAME[0]
-    ws['A1']=(f'Copy of the BOM in {src_} - edit it THERE. MIS BOM Name (link to the MIS plan) comes from the module plan (customers using each Module Model).'
+    ws['A1']=(f'Copy of the BOM in {src_} - edit it THERE. MIS BOM Name (link to the MIS plan) = Module Model of the PPC Index sheet, else the customer Settings MIS LINK.'
               if BOM_SRC_NAME and BOM_SRC_NAME[0] and not BOM_SRC_NAME[0].startswith('1_MRP') else
               'BOM - your input. Edit, add or delete rows here; the next run uses this sheet. MIS BOM Name links each model to the MIS production plan.')
     ws['A1'].font=Font(name='Arial',size=10,bold=True,color='C00000')

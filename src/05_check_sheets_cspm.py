@@ -307,6 +307,9 @@ def read_user_inputs(prev_daily, old_mrp, mis_names, model2bn=None):
                 d={c:d0_.get(c) for c in BOM_COLS}; d['Material group']=d0_.get('Material group'); d['Line #']=d0_.get('Line #'); d['Lines']=d0_.get('Lines')
                 mdl=str(d['Module Model'] or '').strip()
                 if mdl and not d['MIS BOM Name']: d['MIS BOM Name']=model2bn.get(mdl) or _guess_mis_bom(mdl,mis_names)
+                if not d['MIS BOM Name']:                                 # no Module Model on PPC 'Index' (Banita, Rowdy Creek, PGR): the customer's Settings MIS LINK (user 4-Dec-2026 'MIS BOM name why blank')
+                    lk_=LINKS.get(d['Customer']) or next((v_ for k_,v_ in LINKS.items() if _norm(k_)==_norm(d['Customer'])),None)
+                    if lk_ and lk_.get('bom'): d['MIS BOM Name']=lk_['bom']
                 bom.append(d)
             src=src or path
         if 'Stock Count' in wb.sheetnames and count_hdr is None and PPC_SRC[0] and path==old_mrp:   # ONLY the PPC 'Count' sheet
