@@ -199,6 +199,9 @@ def usage_sheet(wb_, usage):
                 else: c_.number_format='0.######'
             elif j_ in (j0_+nc_+3,): c_.fill=PatternFill('solid',fgColor=FG[k]); c_.alignment=Alignment(wrap_text=True,vertical='top')
     for j_,wd_ in enumerate([12,18,22,38,7]+[11]*nc_+[9,50,50,34,9,9,24],1): w_.column_dimensions[L(j_)].width=wd_
+    for j_ in range(j0_+nc_,len(heads)+1):                                    # user 4-Dec-2026 'group column N to T': the summary columns (count .. Source) = ONE collapsed outline group
+        cd_=w_.column_dimensions[L(j_)]; cd_.outline_level=1; cd_.hidden=True
+    w_.column_dimensions[L(len(heads)+1)].collapsed=True
     w_.freeze_panes=w_.cell(2,j0_); w_.auto_filter.ref=f'A1:{L(len(heads))}{max(2,len(rows)+1)}'; w_.sheet_properties.tabColor='E3120B'
     ind_=sheet_new('dms','Indirect Materials')                                  # user 4-Dec-2026 'Move Usage per module after indirect': tab right after Indirect Materials
     if ind_ in wb_.sheetnames: wb_.move_sheet(w_,offset=wb_.sheetnames.index(ind_)+1-wb_.sheetnames.index(n_))
@@ -254,7 +257,7 @@ def status_extras(dms_f, mrp_f, rop, usage=None):
             if s_ not in wm_.sheetnames: print(f'NOTE: 1_MRP sheet {s_} not found - not copied to wsa_mrp'); continue
             n_o=sheet_new('dms',o_)                                         # runs after finalize_sheet_names: the final 4_Status name ('Lines Plan')
             if n_o in wb_.sheetnames: del wb_[n_o]
-            k_=3 if o_=='ALERT Plan lines' else 0                      # user 4-Dec-2026: 'Lines Plan' without rows 1-3 (title, note, blank) = header in row 1
+            k_=3 if o_=='ALERT Plan lines' else 2                      # user 4-Dec-2026: 'Lines Plan' without rows 1-3 (title, note, blank) = header in row 1; BOM / Module Plan / MRP Daily without rows 1-2 (user 4-Dec-2026 'delete row 1,2')
             up_=lambda a_: re.sub(r'([A-Z]+)(\d+)',lambda m_: m_.group(1)+str(max(1,int(m_.group(2))-k_)),a_)
             d_=wb_.create_sheet(n_o); _copy_sheet_to(wm_[s_],d_,k_)
             if wm_[s_].freeze_panes: d_.freeze_panes=up_(wm_[s_].freeze_panes)
