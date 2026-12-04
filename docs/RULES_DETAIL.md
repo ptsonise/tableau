@@ -481,10 +481,11 @@ Request: "Deep dive into advance settings now, i want it back in mrp daily becau
   safety stock ...', TRANSIT LEAD TIME column I 'WSA history std (days, safety stock)' (information).
 
 - **4_Status REORDER POINT band** (user 4-Dec-2026 'I want reorder point in 4_status so that I could know when and what qty to order'): 02 + 03, last band
-  (AJ:AQ). `rop_vals`: SS / ROP = `ss_rop(code, Usage/Day, lt)` (material row = ALERT row `need` unrounded; sub-row = `vp_subs` / `subst_subs` need; 03 = CS_Usage
+  (AJ:AR). `rop_vals`: SS / ROP = `ss_rop(code, Usage/Day, lt)` (material row = ALERT row `need` unrounded; sub-row = `vp_subs` / `subst_subs` need; 03 = CS_Usage
   fixed rate, lead time LT_BY_CODE else 14); position = max(0, counted stock) + counted in transit + open PO (PPC PR_PO, dated, dead supplier out; sub-row = that
-  supplier's lines); Order by = today when position <= ROP, else today + floor((position - ROP) / Usage/Day) (red bold = order now); Order qty = ceil(ROP +
-  Usage/Day x LT x `ROP_ORDER_LT_X` - position) when ordering now, else Usage/Day x LT x `ROP_ORDER_LT_X`. No MOQ / pack size, no plan shape (average Usage/Day).
+  supplier's lines); Order by = today when position <= ROP, else today + floor((position - ROP) / Usage/Day) (red bold = order now); Order qty = ceil(Usage/Day x
+  `ROP_ORDER_COVER_DAYS` 21) (user 4-Dec-2026 'coverage days is always 21 days'; replaced 'fill up to ROP + Usage/Day x LT'); 'Order qty cover (days)' = Order qty /
+  Usage/Day (AR). A position far below ROP needs more than one 21-day order (order by stays today). No MOQ / pack size, no plan shape (average Usage/Day).
   Dead-vendor sub-row = 'not counted'. ROP 4-Dec-2026 = MRP Daily 'Reorder point' day 1 (EPE 420 3,460,265). Old 'No INVENTORY on Material Status' still holds for
   the 1_MRP sheet; 4_Status shows the reorder point in this band only.
 

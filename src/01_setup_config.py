@@ -68,7 +68,7 @@ OUT_SHEETS={
         ('MIS Layout','MISLayout'),('Definitions','Definitions')],
  'inb':[('ETD alert','ETD'),('Materials','Materials'),('Below zero','BelowZero'),('PPC In Transit','PPCTransit'),('Read me','ReadMe')],   # To chase / Inbound / By Week / Changes retired 3-Dec-2026 (WSA frozen)
  'dms':[('BOM Material Dashboard - Weekly','Dashboard'),('Material Status','Direct Materials'),('Indirect Materials','Indirect Materials'),
-        ('Module Plan','Module Plan'),('ALERT Plan lines','ALERT Plan lines'),('MRP Daily','MRP Daily')]}      # + 1_MRP sheets 16 + 21 + 09 copied (user 4-Dec-2026, `status_extras`)      # user 1-Dec-2026: '01 Weekly' -> '01 Dashboard', RM Issues -> 1_MRP, '02 Status' -> '02 Direct Materials', + '03 Indirect Materials' (PPC CS_Usage)
+        ('Module Plan','Module Plan'),('ALERT Plan lines','Lines Plan'),('MRP Daily','MRP Daily')]}      # + 1_MRP sheets 16 + 21 + 09 copied (user 4-Dec-2026, `status_extras`)      # user 1-Dec-2026: '01 Weekly' -> '01 Dashboard', RM Issues -> 1_MRP, '02 Status' -> '02 Direct Materials', + '03 Indirect Materials' (PPC CS_Usage)
 PLAIN_SHEETS=('dms',)      # user 2-Dec-2026 '4_status, dont put number in sheet name': 4_Status / 4b sheets = plain names, tab order unchanged
 def _sheet_label(key,i_,s_): return s_ if key in PLAIN_SHEETS else f'{i_+1:02d} {s_}'
 def sheet_new(key,old):
@@ -519,7 +519,7 @@ def usage_day(P, lt, k0=0):
 #   SS = z(service level of the ABC x XYZ class) x sqrt(LT x sd_day^2 + Usage/Day^2 x sd_LT^2) ; ROP = Usage/Day x LT + SS
 SS_SL={'AX':98,'AY':97,'AZ':95,'BX':95,'BY':95,'BZ':92,'CX':90,'CY':90,'CZ':90,'PM':90}   # service level % per class - Settings table SAFETY STOCK
 SS_LT_SD_PCT=25                     # lead-time variation (% of lead time) when the lead time log has < 2 shipments - Settings row
-ROP_ORDER_LT_X=1                    # 4_Status REORDER POINT: order qty = Usage/Day x lead time x this (order-up-to = reorder point + that), user 4-Dec-2026, value not confirmed
+ROP_ORDER_COVER_DAYS=21             # 4_Status REORDER POINT: order qty = Usage/Day x 21 = always 21 days of cover (user 4-Dec-2026 'coverage days is always 21 days')
 INPUT_MAX_AGE_DAYS=2                # input check (validate_inputs): WARNING when an input file was saved more than 2 days ago - Settings row 'Input file max age (days)' / --max-age N
 SS_STATS={}                         # material code -> dict(cv = daily demand variation, sd_lt = lead-time std days, n_lt, cls = 'AX'..'PM')
 def demand_cv(P, lt, k0=0):
