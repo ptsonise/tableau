@@ -53,7 +53,7 @@ import sys, os, re, glob, time, math, json, datetime as dt, warnings
 # OUTPUT FILE NAMES - ONE table (user, Nov 2026: short names that start with a number, so the planner can say "fix 3"). Change a name here only.
 OUT_NAME={'mrp':'1_MRP','wsa':'2_WSA','inb':'3_Inbound','dms':'4_Status','dms4':'4b_Status_L1-4','web':'5_Web','mail':'6_Email','sum':'7_Summary','rev':'8_Review'}
 _OUT_OLD={'mrp':'MRP_Daily','wsa':'WSA_Daily','inb':'Inbound','dms':'Daily_Material_Status','dms4':'Daily_Material_Status_L1-4','web':'Material_Daily_Update','mail':'Daily_Email','sum':'Run_Summary','rev':'Review_Panel'}
-RETIRED_KINDS=('rev',)    # no longer written; a previous file goes to backup/ at the next good run: 8_Review = 5_Web 'Review' tab since 29-Nov-2026; 2_WSA retired 3-Dec-2026 (WSA frozen, step 3)
+RETIRED_KINDS=('rev','dms4')    # no longer written; a previous file goes to backup/ at the next good run: 8_Review = 5_Web 'Review' tab since 29-Nov-2026; 2_WSA retired 3-Dec-2026 (WSA frozen, step 3); 4b_Status_L1-4 no longer an output 4-Dec-2026 (scenario = temp file, columns inside 4_Status)
 def outfile_name(k,ext=''): return f'{OUT_NAME[k]}_{dt.date.today():%Y-%m-%d}'+('.'+ext if ext else '')
 def out_rx(k): return '(?:'+OUT_NAME[k]+'|'+_OUT_OLD[k]+')'            # today's name or the old long name (old files are still cleaned up)
 def is_output_file(n): return n.startswith(tuple(v+'_' for v in OUT_NAME.values())+tuple(v+'_' for v in _OUT_OLD.values()))
