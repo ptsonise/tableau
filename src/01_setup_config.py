@@ -14,7 +14,7 @@ WHAT IT DOES
 
 HOW TO RUN
   Put these two files in the same folder as the script (MRP.xlsx is no longer needed since 1-Dec-2026: its sheets are in the PPC file;
-  your frozen WSA file is NOT read any more since 4-Dec-2026 - leave it out, or leave it there: it is ignored):
+  your WSA file is read ONLY for the 2_WSA output since 4-Dec-2026 (src/14b) - no WSA file = no 2_WSA, nothing else changes):
     1. PPC*.xlsx
     2. MIS RM Dashboard - WSA.xlsx
 
@@ -24,7 +24,7 @@ HOW TO RUN
   Or with the file names:
     python update_inbound.py "PPC.xlsx" "MIS RM Dashboard - WSA.xlsx"
 
-  ONE RUN, NO WSA FILE (4-Dec-2026): every number comes from MIS, the PPC workbook and Settings. There is NO 2_WSA output (retired 3-Dec-2026).
+  ONE RUN (4-Dec-2026): every number comes from MIS, the PPC workbook and Settings. 2_WSA = your WSA workbook rebuilt from those numbers, written last (src/14b).
     SAFE SAVE: every output is written into the folder '_new_outputs' first. Only when the whole run worked and every new
     file reads back are they moved in; the previous set goes to the folder 'backup' (one set: the one before is deleted).
     A failed run changes no output (its summary: 7_Summary_<date>_FAILED.txt). An output file open in Excel = the run
@@ -53,7 +53,7 @@ import sys, os, re, glob, time, math, json, datetime as dt, warnings
 # OUTPUT FILE NAMES - ONE table (user, Nov 2026: short names that start with a number, so the planner can say "fix 3"). Change a name here only.
 OUT_NAME={'mrp':'1_MRP','wsa':'2_WSA','inb':'3_Inbound','dms':'4_Status','dms4':'4b_Status_L1-4','web':'5_Web','mail':'6_Email','sum':'7_Summary','rev':'8_Review'}
 _OUT_OLD={'mrp':'MRP_Daily','wsa':'WSA_Daily','inb':'Inbound','dms':'Daily_Material_Status','dms4':'Daily_Material_Status_L1-4','web':'Material_Daily_Update','mail':'Daily_Email','sum':'Run_Summary','rev':'Review_Panel'}
-RETIRED_KINDS=('rev','wsa')    # no longer written; a previous file goes to backup/ at the next good run: 8_Review = 5_Web 'Review' tab since 29-Nov-2026; 2_WSA retired 3-Dec-2026 (WSA frozen, step 3)
+RETIRED_KINDS=('rev',)    # no longer written; a previous file goes to backup/ at the next good run: 8_Review = 5_Web 'Review' tab since 29-Nov-2026; 2_WSA retired 3-Dec-2026 (WSA frozen, step 3)
 def outfile_name(k,ext=''): return f'{OUT_NAME[k]}_{dt.date.today():%Y-%m-%d}'+('.'+ext if ext else '')
 def out_rx(k): return '(?:'+OUT_NAME[k]+'|'+_OUT_OLD[k]+')'            # today's name or the old long name (old files are still cleaned up)
 def is_output_file(n): return n.startswith(tuple(v+'_' for v in OUT_NAME.values())+tuple(v+'_' for v in _OUT_OLD.values()))

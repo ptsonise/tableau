@@ -103,6 +103,10 @@ if __name__=='__main__':
         except Exception as ex_: import traceback; traceback.print_exc(); print(f'NOTE: daily email not written ({type(ex_).__name__}: {ex_})')
         try: write_material_daily_update(ALERT_ROWS,ALERT_D0[0],os.path.dirname(os.path.abspath(outn)))     # 5_Web (+ 'Review' tab = old 8_Review, user 29-Nov-2026)
         except Exception as ex_: print(f'NOTE: Material Daily Update not written ({type(ex_).__name__}: {ex_})')
+        WSA_BUILT[0]=None
+        try: WSA_BUILT[0]=write_wsa_output()                    # 2_WSA (user 4-Dec-2026): the WSA file is read ONLY here, after the main outputs; BEFORE 4b_Status_L1-4 (its scenario run overwrites CAP[0])
+        except SystemExit: raise
+        except Exception as ex_: stop_run('building 2_WSA from your WSA file',ex_,file=WSA_FILE[0])
         try: print(f'4b_Status_L1-4 saved (USA Lines 1-4 only, no JW stock at the OEM): {make_status_l14(MIS,prev)} ALERT rows',flush=True)                      # 4b_Status_L1-4: the same run for USA Lines 1-4 without JW stock at the OEM (user 2-Dec-2026)
         except Exception as ex_: import traceback; traceback.print_exc(); print(f'WARNING: 4b_Status_L1-4 not written ({type(ex_).__name__}: {ex_}) - the previous file is kept')
     except PermissionError as ex_:                               # outputs are written in the staging folder: a lock here is an input / temp file
@@ -114,6 +118,6 @@ if __name__=='__main__':
         print(f'ERROR building 1_MRP: {type(ex_).__name__}: {ex_} (line {tb_.lineno}, {tb_.name}). No output file was changed (the previous set is kept).')
     print(f'Run took {time.time()-t0:.0f} s',flush=True)
     _ERRS=lambda: [m_ for m_ in RUN_NOTES if m_.startswith('ERROR')]
-    if not _ERRS() and commit_outputs(['inb','mrp']): lt_log_save()   # lead time log only after a good save   # safe save: all new files checked, previous set -> backup, new set in
+    if not _ERRS() and commit_outputs(['inb','mrp']+(['wsa'] if WSA_BUILT[0] else [])): lt_log_save()   # lead time log only after a good save   # safe save: all new files checked, previous set -> backup, new set in
     run_summary('1_MRP + Inbound',extra=[f"Materials with no demand (no status / action): {', '.join(c_+' '+n_[:20] for c_,n_,w_ in NODEM_)}"] if NODEM_ else [])
     if _ERRS(): sys.exit(1)        # an ERROR above = this run is not complete (exit code 1 for a scheduled run)
