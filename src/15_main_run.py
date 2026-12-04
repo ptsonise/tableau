@@ -32,7 +32,20 @@ def add_scen_cols(main_f, l14_f):
                 rb_=kb_.get(k_)
                 if rb_ is not None:
                     a_.cell(r_,cd_).value=b_.cell(rb_,gb_[0]+i_).value; a_.cell(r_,cd_).number_format=b_.cell(rb_,gb_[0]+i_).number_format; n_+=1
-        h_=a_.cell(1,at_); h_.value='AGING ANALYSIS - WITHOUT OEM (USA Lines 1-4, no JW)'; a_.merge_cells(start_row=1,start_column=at_,end_row=1,end_column=at_+w_n-1)
+        h_=a_.cell(1,at_); h_.value='AGING - WITHOUT OEM'; a_.merge_cells(start_row=1,start_column=at_,end_row=1,end_column=at_+w_n-1)
+        a_.cell(1,ga_[0]).value='AGING - WITH OEM'
+        # band headers of 02 + 03 (user 4-Dec-2026 'merge S1 to Y1 and group column when open the output, same for N1 to R1, J1 to M1'): row-1 label merged over its band,
+        # band = label column .. the column before the next row-1 label; the band's first column stays visible, the rest is ONE collapsed outline group (like the Usage/Day parts)
+        hdr_=[c_ for c_ in range(1,a_.max_column+1) if str(a_.cell(1,c_).value or '').strip()]
+        for lab_ in ('STORE · stock','WAREHOUSE · supply','PRODUCTION'):
+            c0_=next((c_ for c_ in hdr_ if str(a_.cell(1,c_).value).strip()==lab_),None)
+            if not c0_: print(f'NOTE: {sn_}: band header {lab_!r} not found - not merged / grouped'); continue
+            c1_=min([c_ for c_ in hdr_ if c_>c0_]+[a_.max_column+1])-1
+            for m_ in [m_ for m_ in a_.merged_cells.ranges if m_.min_row==1 and m_.min_col==c0_]: a_.unmerge_cells(str(m_))
+            for c_ in range(c0_+1,c1_+1): a_.cell(1,c_)._style=copy.copy(a_.cell(1,c0_)._style)
+            if c1_>c0_: a_.merge_cells(start_row=1,start_column=c0_,end_row=1,end_column=c1_)
+            for c_ in range(c0_+1,c1_+1): cd_=a_.column_dimensions[L(c_)]; cd_.outline_level=1; cd_.hidden=True
+            if c1_>c0_: a_.column_dimensions[L(c1_+1)].collapsed=True; a_.column_dimensions.max_outline=1
     wm_.save(main_f)
     return n_
 def make_status_l14(mis, prev):
