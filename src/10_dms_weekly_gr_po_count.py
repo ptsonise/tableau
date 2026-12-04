@@ -288,6 +288,12 @@ def _dms_two_rows(w, ck, d0, hr=2):
     from openpyxl.cell.rich_text import CellRichText, TextBlock
     from openpyxl.cell.text import InlineFont
     from openpyxl.worksheet.filters import FilterColumn, CustomFilters, CustomFilter
+    if str(w.cell(hr,1).value or '').strip()!='Material type':        # column A = 'Material type' RM / PM / CS = the same as column A of 02 Direct Materials (user 4-Dec-2026); values below
+        from openpyxl.comments import Comment
+        _ins_cols(w,1,1)
+        for r_ in range(1,w.max_row+1): w.cell(r_,1)._style=_cp.copy(w.cell(r_,2)._style)
+        w.cell(hr,1).value='Material type'; w.column_dimensions['A'].width=11
+        w.cell(hr,1).comment=Comment('RM = RAW MATERIALS, PM = PACKAGING MATERIALS, CS = CONSUMABLES (same rule as the BOM Dashboard groups: PPC Count Item, consumables list). Filter this column.','4_Status')
     j0=next((c.column for c in w[hr] if str(c.value or '').strip()=='Item name'),None)
     if j0 and not any(str(c.value or '').strip()=='Customer' for c in w[hr]):          # 'Customer' + 'Line' right after Item name (user 3-Dec-2026), values below (`plan_cust_lines`)
         _ins_cols(w,j0+1,2)
@@ -302,7 +308,7 @@ def _dms_two_rows(w, ck, d0, hr=2):
     wkc=[c for c in range(1,last+1) if isw(heads[c])]
     mat=sorted(r_ for r_ in ck if r_>hr)
     if not (mat and jn and jc and wkc and jz): return 0
-    lastwk=max(wkc); keep={c for c in (jn,col('Customer'),col('Line'),ju,js,jc) if c}|set(wkc)|{c for c in range(1,last+1) if heads[c] in DMS_CHECK}   # + the check columns (user 1-Dec-2026)
+    lastwk=max(wkc); keep={c for c in (1,jn,col('Customer'),col('Line'),ju,js,jc) if c}|set(wkc)|{c for c in range(1,last+1) if heads[c] in DMS_CHECK}   # + the check columns (user 1-Dec-2026)
     WRED='C9372C'; WMUT='5C5C5C'; WLINE='DCDCDC'; WAMB='F5A623'; FN='Segoe UI'      # = `_dms_weekly_style` / 5_Web
     hid={r_:bool(w.row_dimensions[r_].hidden) for r_ in range(hr+1,w.max_row+1)}
     per={r_:w.cell(r_,jz).value for r_ in mat}; days={r_:w.cell(r_,jc).value for r_ in mat}
@@ -354,6 +360,10 @@ def _dms_two_rows(w, ck, d0, hr=2):
             y.alignment=Alignment(horizontal='left',vertical='center',indent=1)
             w.merge_cells(start_row=q,start_column=min(wkc),end_row=q,end_column=lastwk)
             w.row_dimensions[q].height=14; w.row_dimensions[q].hidden=h_
+    for r_ in mat:                                                # Material type of every material row and its supplier / substitute sub-rows (`_heat_grp` = the ONE RM / PM / CS rule)
+        t_=('RM','PM','CS')[_heat_grp({'code':ck[r_].strip()})]
+        for q in range(f(r_),f(r_)+1+len(SUB_[r_])):
+            y=w.cell(q,1,t_); y.font=Font(name=FN,size=9); y.alignment=Alignment(horizontal='center',vertical='center')
     jcu,jli=col('Customer'),col('Line')
     if jcu and jli:                                               # Customer + Line of every material row and supplier sub-row (user 3-Dec-2026)
         for r_ in mat:
