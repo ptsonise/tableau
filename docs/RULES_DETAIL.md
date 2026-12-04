@@ -480,6 +480,14 @@ Request: "Deep dive into advance settings now, i want it back in mrp daily becau
 - Settings: table 'SAFETY STOCK - service level %' (class | X | Y | Z, PM in X; values 50..<100 read), ADVANCED row 'Lead-time variation for
   safety stock ...', TRANSIT LEAD TIME column I 'WSA history std (days, safety stock)' (information).
 
+- **4_Status REORDER POINT band** (user 4-Dec-2026 'I want reorder point in 4_status so that I could know when and what qty to order'): 02 + 03, last band
+  (AJ:AQ). `rop_vals`: SS / ROP = `ss_rop(code, Usage/Day, lt)` (material row = ALERT row `need` unrounded; sub-row = `vp_subs` / `subst_subs` need; 03 = CS_Usage
+  fixed rate, lead time LT_BY_CODE else 14); position = max(0, counted stock) + counted in transit + open PO (PPC PR_PO, dated, dead supplier out; sub-row = that
+  supplier's lines); Order by = today when position <= ROP, else today + floor((position - ROP) / Usage/Day) (red bold = order now); Order qty = ceil(ROP +
+  Usage/Day x LT x `ROP_ORDER_LT_X` - position) when ordering now, else Usage/Day x LT x `ROP_ORDER_LT_X`. No MOQ / pack size, no plan shape (average Usage/Day).
+  Dead-vendor sub-row = 'not counted'. ROP 4-Dec-2026 = MRP Daily 'Reorder point' day 1 (EPE 420 3,460,265). Old 'No INVENTORY on Material Status' still holds for
+  the 1_MRP sheet; 4_Status shows the reorder point in this band only.
+
 Old Settings rows (target days A/B/C/packaging/Z, line CRITICAL, daily report, look-ahead, safety, days of cover, weeks) are NOT read;
 user 21-Nov-2026: "delete rows" -> removed from MRP.xlsx Settings (cleaned copy sent); the script does not write them.
 
