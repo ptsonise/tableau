@@ -668,7 +668,7 @@ class _RedirWB:
     def __init__(self,base,ppc): self._b=base; self._p=ppc
     def _has_plan(self): return _has_ppc_plan(self._p.sheetnames)
     @property
-    def sheetnames(self): return list(dict.fromkeys(list(self._b.sheetnames)+list(self.MAP)+(['Production Plan'] if self._has_plan() else [])))
+    def sheetnames(self): return list(dict.fromkeys(list(self._b.sheetnames)+[k for k,v in self.MAP.items() if v in self._p.sheetnames]+(['Production Plan'] if self._has_plan() else [])))   # only sheets the PPC file has (its 'BOM' sheet is retired, 4-Dec-2026)
     def __contains__(self,n): return n in self.sheetnames
     def __getitem__(self,n):
         if n=='Production Plan' and self._has_plan(): return ppc_plan_sheet(self._p,self._b)

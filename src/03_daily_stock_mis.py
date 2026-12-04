@@ -317,7 +317,7 @@ def build_daily_stock(mis_path, start=None, ndays=None):
     alias={}
     def _al(code,name):
         c_=str(code or '').strip(); n_=str(name or '').strip().lower()
-        if c_ and n_ in dash_by_name and c_!=dash_by_name[n_] and not c_.upper().startswith('JW') and not c_.upper().endswith('-DCR'):      # a '-DCR' code is its own material (user 4-Dec-2026)
+        if c_ and n_ in dash_by_name and c_!=dash_by_name[n_] and not c_.upper().startswith('JW') and not c_.upper().endswith('-DCR') and not dash_by_name[n_].upper().endswith('-DCR'):      # a '-DCR' code is its own material, both ways (user 4-Dec-2026; base RMEPE00000053's count was read as RMEPE00000053-DCR's: same Common Name)
             alias.setdefault(c_,dash_by_name[n_])
     # ONLY RULE: the MIS 'Common Name' sheet (A = Material Code, D = Common Name). A code is linked to a dashboard material when its
     # Common Name there equals the dashboard material's Common Name. To link another code, add / correct its row on that sheet.

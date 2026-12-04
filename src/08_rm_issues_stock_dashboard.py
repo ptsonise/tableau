@@ -725,7 +725,7 @@ def _remap_rows(w, f):
         r1,r2=[int(x) for x in _re.findall(r'\d+',pt)][:2]
         keep=[f(x) for x in range(r1,r2+1) if f(x) is not None]
         w.print_title_rows=f"{min(keep)}:{max(keep)}" if keep else None
-IT_SUP_HEAD='In transit supplier name (qty)'; IT_CODE=re.compile(r'^(JW)?[A-Z]{1,8}\d{4,}$')     # any material code (RM / PM / CS)
+IT_SUP_HEAD='In transit supplier name (qty)'; IT_CODE=re.compile(r'^(JW)?[A-Z]{1,8}\d{4,}(-DCR)?$')     # any material code (RM / PM / CS); '-DCR' = its own material (user 4-Dec-2026)
 def _sup_short(n):
     """Supplier name without the legal form ('FLAT (HONG KONG) CO., LIMITED' -> 'FLAT (HONG KONG)')."""
     t=' '.join(str(n or '').split())

@@ -596,7 +596,7 @@ def audit_workbook(path):
         order=[]; short=set(); STOCKOUT={ALERT_CLS[0][0],ALERT_CLS[1][0]}        # reference list = the ALERT rows (class, then first stock-zero day)
         for r in wb['ALERT'].iter_rows(min_row=ALERT_HR+1,values_only=True):
             cls_,code_=r[1],r[2]
-            if not code_ or not isinstance(code_,str) or not re.match(r'^(JW)?(RM|PM)[A-Z]*\d+$',code_.strip()): continue
+            if not code_ or not isinstance(code_,str) or not re.match(r'^(JW)?(RM|PM)[A-Z]*\d+(-DCR)?$',code_.strip()): continue
             if code_ not in order: order.append(code_)
             if cls_ in STOCKOUT: short.add(code_)                                   # short in the plan (inside or after the transit lead time)
         if not order: print('NOTE: self-check skipped (ALERT sheet has no rows)'); return
