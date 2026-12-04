@@ -544,9 +544,10 @@ def ss_xl(code, lt):
     s=SS_STATS.get(str(code or '').upper()) or {}; q=ss_rop(code,1.0,lt)
     return dict(z=q['z'],cv=float(s.get('cv') or 0.0),sd=q['sd_lt'])
 
-# materials treated as UNLIMITED stock (never short, left out of shortage planning)
-UNLIMITED_CODES = {'PMPKM00000338','PMPKM00000523'}   # material codes
-UNLIMITED_WORDS = ('plastic bag',)                     # or any material whose description contains these words
+# materials treated as UNLIMITED stock (never short, left out of shortage planning) = Settings UNLIMITED MATERIALS ONLY
+# (user 4-Dec-2026 'A': a blank Settings table = no unlimited material; was the script list 338 / 523 + 'plastic bag')
+UNLIMITED_CODES = set()          # material codes (filled from Settings)
+UNLIMITED_WORDS = ()             # description words (filled from Settings)
 
 # other codes of the SAME material in another pack / unit to count for an MRP material:  {code: (MRP code, factor)}
 # factor = how many MRP units one unit of the code is.  Example:  PACK_FACTORS = {'RMBUS00000032': ('RMBUS00000047', 1)}

@@ -93,7 +93,8 @@ Standing rule (was 'one logic, two places' while the aligned plan existed): a ca
   has no standard line (never on top - it doubled the wrapping-roll demand), its count stock (`cspm_alt_stock`), MB52 and GR since count
   (`estimate_counted_stock`) go to the standard code; one row on every sheet, not offered on Substitute Advice. RM busbars 047 / 048 are
   two materials (both in every module); their Settings SUBSTITUTES (016 / 032, 005 / 033) are already in their stock (PACK_FACTORS alias).
-- **Settings UNLIMITED MATERIALS empty = the script list `UNLIMITED_CODES` (523 / 338) stays** (user 22-Nov-2026); help sentences under
+- **Settings UNLIMITED MATERIALS = the ONLY source; empty = no unlimited material** (user 4-Dec-2026 'A', PMPKM00000523 missing from Lines Plan with a blank
+  table; replaces 22-Nov-2026 'empty = script list 523 / 338 + word plastic bag', deleted); help sentences under
   UNLIMITED / ALLOWED VENDORS are not read as rows. MIS LINK overrides of customers not in this run's plan are still written to the Settings sheet.
 - **Action List supplier rows** (glass per supplier + every material with a Settings ALLOWED VENDORS rule, user 28-Nov-2026: RTV 006 DOW / HU):
   'Usage per module by customer' = only the customers allowed that vendor (a customer with 2 vendor rows is on both); none ->
@@ -457,7 +458,7 @@ After agreeing a change: update the code, this table and `check_rules.py` in the
 | `SS_SL` service level % per ABC x XYZ | AX 98, AY 97, AZ 95, BX 95, BY 95, BZ 92, CX/CY/CZ 90, PM 90 | DEFAULT 28-Nov | Settings 'SAFETY STOCK' table |
 | `SS_LT_SD_PCT` | 25 % of lead time | DEFAULT 28-Nov | lead-time std when the WSA ETD -> plant history has < 2 deliveries; Settings ADVANCED row |
 | `PRINT_MIN_SCALE` A4 print zoom floor | 55 % | DEFAULT 25-Nov | ALERT / Action List / BOM Weekly print (`print_a4`) |
-| `IT_STATUS_ONLY` / `UNLIMITED_CODES` | False / PMPKM338, 523 | USER 21-Nov | |
+| `IT_STATUS_ONLY` / `UNLIMITED_CODES` | False / none (Settings only) | USER 21-Nov / 4-Dec | |
 | PPC line without ATA | Revised ETA Port + 5 days | USER 21-Nov | since the ETD+ETA+BL#+AtA rule: only when the sheet has NO Final AtA column |
 | PPC In_Transit line counts only with | ETD + ETA + BL# + Final AtA | USER 21-Nov | `PPC_IT_NEED`; STATUS text still not used |
 | Status WATCH | lead time + 14 | USER 21-Nov | line CRITICAL (2/3 of lead time) retired 30-Nov-2026 with the Material Status boxes |

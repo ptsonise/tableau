@@ -120,7 +120,7 @@ def read_settings(paths):
                         for j in range(3,len(vhdr)):
                             if vhdr[j] and isinstance(r[j],(int,float)) and r[j]>0:
                                 subs.append(dict(mrp=a,sub=str(r[2] or a),factor=1.0,lines={_line_key(vhdr[j])},fr=None,to=None,order=r[j]))
-        if unl or words: g['UNLIMITED_CODES']=unl; g['UNLIMITED_WORDS']=tuple(words)     # empty Settings section = keep the script list (523 / 338, user rule)
+        g['UNLIMITED_CODES']=unl; g['UNLIMITED_WORDS']=tuple(words)     # Settings is the only source: empty section = no unlimited material (user 4-Dec-2026)
         g['LINE_RANK']=rank; g['LINE_RANK_MAT']=rmat
         LINE_TARGET.clear(); LINE_TARGET.update(ltg); BATCH_SUP.clear(); BATCH_SUP.update(bsp); LT_OVERRIDE.clear(); LT_OVERRIDE.update(lto); SS_SL.update(ssl); BOM_SWAP[:]=bsw; DESC_CODE[:]=dc_
         # no CUSTOMER DAILY TARGET section: each customer takes its LINE's daily target from Settings (e.g. USA Line 1 = 4,000)
