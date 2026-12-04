@@ -106,6 +106,7 @@ def map_in_transit(lines, cat):
                 if ka[f] and kb[f] and (ka[f]-kb[f]) and (kb[f]-ka[f]): s_-=3          # a size / thickness / HS / GSM that contradicts
             if k1 and k2: s_+=4 if k1==k2 else -6
             if sup_ok(c): s_+=1.5
+            if c.upper().endswith('-DCR')!=('DCR' in str(desc).upper()): s_-=6   # '-DCR' = its own material (user 4-Dec-2026): only a 'DCR' description fits it, and the other way round
             sc[c]=s_+ev.get(c,0)
         def fits(c):                       # same product type and nothing in the description contradicts it
             kb,k2=keys(cat[c]['desc'])

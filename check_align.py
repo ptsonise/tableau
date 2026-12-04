@@ -41,7 +41,7 @@ def weekly_detail(path):
             z, _, n = str(rs[i + 1][0]).partition('   |   next'); out[str(rs[i][0]).strip()].append((z.strip(), ('next' + n).strip()))
     return out
 
-CODE = re.compile(r'^[A-Z]{2,}\d{4,}$')
+CODE = re.compile(r'^[A-Z]{2,}\d{4,}(-DCR)?$')   # '-DCR' = its own material (user 4-Dec-2026)
 def by_code(rows, key):
     out = collections.defaultdict(list)
     for r in rows:
