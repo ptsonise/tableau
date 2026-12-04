@@ -107,7 +107,7 @@ def status_rop_rows(dms_f):
 def status_extras(dms_f, mrp_f, rop):
     """Last step of 4_Status (user 4-Dec-2026), after the without-OEM columns: (1) 02 + 03: columns F:H (Line, Category, Item Category) = ONE
        collapsed outline group; (2) 02 + 03: band 'REORDER POINT · when / what to order' at the right end (`ROP_HEADS`, values of `status_rop_rows`,
-       header notes = `ROP_NOTES`, row-1 look of 'AGING - WITHOUT OEM'), then every column width STATUS_COL_W; (3) 1_MRP sheets 16 'Module Plan' + 21 'ALERT Plan lines' (= 'Lines Plan', rows 1-3 left out) + 09 'MRP Daily' copied in as they are. Presentation of `ss_rop`, no new rule."""
+       header notes = `ROP_NOTES`, row-1 look of 'AGING - WITHOUT OEM'), then every column width STATUS_COL_W; (3) 1_MRP sheets 16 'Module Plan' + 21 'ALERT Plan lines' (= 'Lines Plan', rows 1-3 left out) + 09 'MRP Daily' + 17 'BOM' copied in as they are. Presentation of `ss_rop`, no new rule."""
     import copy, io
     from openpyxl.comments import Comment
     wb_=load_workbook(dms_f); n_=0
@@ -142,7 +142,7 @@ def status_extras(dms_f, mrp_f, rop):
         w_.row_dimensions[2].height=max(w_.row_dimensions[2].height or 0,12*ln_)               # header row tall enough for the wrapped names at that width
     try:                                                                      # 1_MRP sheets 16 + 21, values and look as they are
         with open(mrp_f,'rb') as h_: wm_=load_workbook(io.BytesIO(h_.read()))
-        for o_ in ('Module Plan','ALERT Plan lines','MRP Daily'):         # + '09 Daily' (user 4-Dec-2026 '4_status, i want sheet 09 from mrp')
+        for o_ in ('Module Plan','ALERT Plan lines','MRP Daily','BOM'):   # + '09 Daily' (user 4-Dec-2026 '4_status, i want sheet 09 from mrp') + '17 BOM' (user 4-Dec-2026 'want sheet bom from 1_mrp')
             s_=sheet_new('mrp',o_)
             if s_ not in wm_.sheetnames: print(f'NOTE: 1_MRP sheet {s_} not found - not copied to 4_Status'); continue
             n_o=sheet_new('dms',o_)                                         # runs after finalize_sheet_names: the final 4_Status name ('Lines Plan')
@@ -154,7 +154,7 @@ def status_extras(dms_f, mrp_f, rop):
             if wm_[s_].auto_filter.ref: d_.auto_filter.ref=up_(wm_[s_].auto_filter.ref)
             for cf_ in wm_[s_].conditional_formatting:                 # colour rules (MRP Daily: Inv. Days red / yellow / green, stock < 0)
                 for ru_ in cf_.rules: d_.conditional_formatting.add(up_(str(cf_.sqref)),ru_)
-    except Exception as ex_: print(f'NOTE: 1_MRP Module Plan / ALERT Plan lines / MRP Daily not copied to 4_Status ({type(ex_).__name__}: {ex_})')
+    except Exception as ex_: print(f'NOTE: 1_MRP Module Plan / ALERT Plan lines / MRP Daily / BOM not copied to 4_Status ({type(ex_).__name__}: {ex_})')
     wb_.save(dms_f); xlsx_font(dms_f)
     return n_
 def make_status_l14(mis, prev):
@@ -234,7 +234,7 @@ if __name__=='__main__':
         except Exception as ex_: import traceback; traceback.print_exc(); print(f'WARNING: 4_Status reorder point not calculated ({type(ex_).__name__}: {ex_})')
         try: print(f'without-OEM scenario (USA Lines 1-4 only, no JW stock at the OEM) added to 4_Status: {make_status_l14(MIS,prev)} ALERT rows',flush=True)                      # 4b_Status_L1-4: the same run for USA Lines 1-4 without JW stock at the OEM (user 2-Dec-2026)
         except Exception as ex_: import traceback; traceback.print_exc(); print(f'WARNING: without-OEM columns not added to 4_Status ({type(ex_).__name__}: {ex_})')
-        try: print(f"4_Status: REORDER POINT on {status_extras(os.path.join(out_dir(),outfile_name('dms','xlsx')),outn,ROP_ROWS)} rows, F:H grouped, + 1_MRP Module Plan / Lines Plan / MRP Daily",flush=True)   # user 4-Dec-2026
+        try: print(f"4_Status: REORDER POINT on {status_extras(os.path.join(out_dir(),outfile_name('dms','xlsx')),outn,ROP_ROWS)} rows, F:H grouped, + 1_MRP Module Plan / Lines Plan / MRP Daily / BOM",flush=True)   # user 4-Dec-2026
         except Exception as ex_: import traceback; traceback.print_exc(); print(f'WARNING: 4_Status reorder point / extra sheets not added ({type(ex_).__name__}: {ex_})')
     except PermissionError as ex_:                               # outputs are written in the staging folder: a lock here is an input / temp file
         print(f'ERROR building 1_MRP: a file was locked ({ex_}) - close it and run again. No output file was changed.')
