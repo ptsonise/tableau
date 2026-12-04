@@ -652,23 +652,28 @@ def add_stock_mgmt_dashboard(path, AL_ORDER, mlog, ships, d0, mis_path):
     wb.move_sheet('Material Status',offset=-wb.sheetnames.index('Material Status'))
     pass                                                           # saved once at the end (post_flush)
 
-def _copy_sheet_to(src, dst):
-    """Copy one finished sheet (values, styles, merges, widths, heights) into a sheet of ANOTHER workbook."""
+def _copy_sheet_to(src, dst, skip=0):
+    """Copy one finished sheet (values, styles, merges, widths, heights) into a sheet of ANOTHER workbook. skip = leave out the first N rows
+       (the rest moves up N rows; formulas follow, `Translator`)."""
     from copy import copy
+    from openpyxl.formula.translate import Translator
     _sc={}        # SPEED: a cell's style is copied once per distinct style (the copies are never changed afterwards), not once per cell
-    for row in src.iter_rows():
+    for row in src.iter_rows(min_row=skip+1):
         for c in row:
-            n=dst.cell(c.row,c.column,c.value)
+            v=c.value
+            if skip and isinstance(v,str) and v.startswith('='): v=Translator(v,origin=c.coordinate).translate_formula(f'{c.column_letter}{c.row-skip}')
+            n=dst.cell(c.row-skip,c.column,v)
             if c.has_style:
                 k_=tuple(c._style); v_=_sc.get(k_)
                 if v_ is None: v_=_sc[k_]=(copy(c.font),copy(c.fill),copy(c.border),copy(c.alignment),c.number_format)
                 n.font,n.fill,n.border,n.alignment,n.number_format=v_
-    for rng in src.merged_cells.ranges: dst.merge_cells(str(rng))
+    for rng in src.merged_cells.ranges:
+        if rng.min_row>skip: dst.merge_cells(start_row=rng.min_row-skip,start_column=rng.min_col,end_row=rng.max_row-skip,end_column=rng.max_col)
     for k,d in src.column_dimensions.items():
         if d.width: dst.column_dimensions[k].width=d.width
         if d.hidden: dst.column_dimensions[k].hidden=True
     for k,d in src.row_dimensions.items():
-        if d.height: dst.row_dimensions[k].height=d.height
+        if d.height and k>skip: dst.row_dimensions[k-skip].height=d.height
     dst.sheet_view.showGridLines=src.sheet_view.showGridLines; dst.sheet_view.zoomScale=src.sheet_view.zoomScale
     if src.sheet_properties.tabColor is not None: dst.sheet_properties.tabColor=copy(src.sheet_properties.tabColor)
 

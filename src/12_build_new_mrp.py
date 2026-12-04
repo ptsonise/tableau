@@ -840,7 +840,7 @@ def build_new_mrp(DS, mis_path, out_path, prev_path=None, TD=None, old_mrp=None)
                    action='Ask MIS to correct the Final RM Code (or the PO material)') for f in IT_FIX]
         ucodes={b['mat'] for b in unlimited}
         iss=[x for x in iss if x.get('code') not in ucodes]+[dict(area='Master data',check='Treated as unlimited stock',sev='Low',material=b['desc'],code=b['mat'],a_lab='',a=None,
-                 b_lab='Plan next 30 d',b=round(sum(b['plan'][:30])),diff=None,detail='Not planned for shortages (unlimited stock)',action='Remove from UNLIMITED_CODES at the top of the script if this changes') for b in unlimited]
+                 b_lab='Plan next 30 d',b=round(sum(b['plan'][:30])),diff=None,detail='Not planned for shortages (unlimited stock)',action='Remove from Settings UNLIMITED MATERIALS if this changes') for b in unlimited]
         cnt=make_check_xlsx(iss,DS,sec('ck'))
         combine_sheets(sec('ck'),[sec('ml'),sec('sg'),sec('uc'),sec('pk'),sec('pc'),sec('sc')],part,collapse=True)
         graft_sheet(tmp,part,'Check',tab_color=GREY); os.remove(part)

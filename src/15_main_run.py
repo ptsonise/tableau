@@ -48,8 +48,10 @@ def add_scen_cols(main_f, l14_f):
             if c1_>c0_: a_.column_dimensions[L(c1_+1)].collapsed=True; a_.column_dimensions.max_outline=1
     wm_.save(main_f)
     return n_
+STATUS_COL_W=11      # 4_Status Direct + Indirect Materials: every column width (user 4-Dec-2026)
 ROP_HEADS=('Lead time (days)','Service level (ABC x XYZ class)','Safety stock','Reorder point (ROP)','Open PO (not shipped, PPC PR_PO)',
-           'Inventory position (stock + in transit + open PO)','Order by','Order qty')
+           'Inventory position (stock + in transit + open PO)','Order by','Order qty','Order qty cover (days)',
+           f'Order by ({ROP_ORDER_COVER_DAYS}-day lots)',f'Order qty ({ROP_ORDER_COVER_DAYS}-day lots)')
 ROP_NOTES={'Lead time (days)':'Transit lead time of the material = every day threshold (Settings TRANSIT LEAD TIME > lead time log median > fallback 49 RM / 14 CS-PM).',
            'Service level (ABC x XYZ class)':'Class from ABC (value) x XYZ (weekly demand variation), PM for packaging; service level % = Settings SAFETY STOCK table; z = normal value of that %.',
            'Safety stock':'z x SQRT(lead time x daily-usage std^2 + Usage/Day^2 x lead-time std^2) - `ss_rop`, the same number as 1_MRP MRP Daily row Safety stock.',
@@ -57,20 +59,28 @@ ROP_NOTES={'Lead time (days)':'Transit lead time of the material = every day thr
            'Open PO (not shipped, PPC PR_PO)':'PPC PR_PO PO lines not shipped yet with a delivery date (net of SAP GR + MIS In Transit; a supplier no customer may use is left out).',
            'Inventory position (stock + in transit + open PO)':'Stock the shortage dates use + MIS in transit + open PO (supply no customer may use is not counted).',
            'Order by':'Inventory position <= reorder point: today (order now). Else today + (inventory position - reorder point) / Usage/Day = the day the position reaches the reorder point.',
-           'Order qty':'Order-up-to level - inventory position on the order date; order-up-to = reorder point + Usage/Day x lead time (ROP_ORDER_LT_X). Order now = ROP + Usage/Day x lead time - position; later = Usage/Day x lead time. No MOQ / pack size.'}
+           'Order qty':'Order-up-to level - inventory position on the order date; order-up-to = reorder point + Usage/Day x lead time (ROP_ORDER_LT_X). Order now = ROP + Usage/Day x lead time - position; later = Usage/Day x lead time. No MOQ / pack size.',
+           'Order qty cover (days)':'Order qty / Usage/Day (unrounded) = days of usage the Order qty covers.',
+           f'Order by ({ROP_ORDER_COVER_DAYS}-day lots)':f'Scenario: the same order-up-to level, ordered in lots of {ROP_ORDER_COVER_DAYS} days of usage. Order when the inventory position falls to order-up-to - Usage/Day x {ROP_ORDER_COVER_DAYS} (= reorder point + Usage/Day x (lead time - {ROP_ORDER_COVER_DAYS})): today if it is already there, else today + (position - that level) / Usage/Day. Earlier than Order by when the lead time is over {ROP_ORDER_COVER_DAYS} days.',
+           f'Order qty ({ROP_ORDER_COVER_DAYS}-day lots)':f'Scenario: Usage/Day x {ROP_ORDER_COVER_DAYS}, rounded up = always {ROP_ORDER_COVER_DAYS} days of cover (ROP_ORDER_COVER_DAYS). A position far below the reorder point needs more than one lot.'}
 def rop_vals(code, need, lt, stock, it, sup=None, subst=None):
     """The REORDER POINT columns of one 4_Status row (user 4-Dec-2026 'I want reorder point in 4_status so that I could know when and what qty to order'):
        safety stock + reorder point = `ss_rop` (the ONE function); inventory position = counted stock + counted in transit + open PO not shipped
        (`prpo_open_po`, dated lines, dead supplier out); order by = the day the position falls to the reorder point at Usage/Day; order qty = up to
-       reorder point + Usage/Day x lead time x ROP_ORDER_LT_X. Returns the 8 values of ROP_HEADS ('-' without a Usage/Day)."""
+       reorder point + Usage/Day x lead time x ROP_ORDER_LT_X; cover = order qty / Usage/Day. Scenario (user 4-Dec-2026 'keep the exist calc, add 2 more
+       column for adjust scenario ... coverage days is always 21 days'): same order-up-to level in lots of Usage/Day x ROP_ORDER_COVER_DAYS, ordered when
+       the position falls to order-up-to - one lot. Returns the 11 values of ROP_HEADS ('-' without a Usage/Day)."""
     d0=pd.Timestamp(ALERT_D0[0] or dt.date.today()).normalize(); L_=tgt_days(lt)
-    if not isinstance(need,(int,float)) or isinstance(need,bool) or need<=0: return [L_,'-','-','-','-','-','no demand','-']
+    if not isinstance(need,(int,float)) or isinstance(need,bool) or need<=0: return [L_,'-','-','-','-','-','no demand','-','-','no demand','-']
     sr=ss_rop(code,need,lt)
     po=sum(float(z['qty'] or 0) for z in prpo_open_po([subst or code],sup=sup) if z.get('date') is not None and not z.get('dead'))
     pos=max(0.0,float(stock or 0.0))+float(it or 0.0)+po; upto=sr['rop']+need*L_*ROP_ORDER_LT_X
     if pos<=sr['rop']: when=d0; qty=upto-pos
     else: when=d0+pd.Timedelta(days=int((pos-sr['rop'])//need)); qty=need*L_*ROP_ORDER_LT_X
-    return [L_,f"{sr['cls']} {sr['sl']:g} % (z {sr['z']:.2f})",round(sr['ss']),round(sr['rop']),round(po),round(pos),when.to_pydatetime(),math.ceil(qty)]
+    lot=math.ceil(need*ROP_ORDER_COVER_DAYS); trig=upto-need*ROP_ORDER_COVER_DAYS          # scenario: order one lot when the position falls to order-up-to - one lot
+    when_l=d0 if pos<=trig else d0+pd.Timedelta(days=int((pos-trig)//need))
+    return [L_,f"{sr['cls']} {sr['sl']:g} % (z {sr['z']:.2f})",round(sr['ss']),round(sr['rop']),round(po),round(pos),when.to_pydatetime(),math.ceil(qty),
+            round(math.ceil(qty)/need,1),when_l.to_pydatetime(),lot]
 def status_rop_rows(dms_f):
     """The REORDER POINT values of 4_Status 02 + 03, row by row = {sheet: {row: 8 values}} (`rop_vals`). Runs BEFORE the without-OEM scenario run
        (it overwrites the supplier rows / SS_STATS of the main run); `status_extras` writes them after it. Material row = its ALERT row (counted
@@ -98,14 +108,14 @@ def status_rop_rows(dms_f):
                 a_=alert_(par)
                 sb=next((x_ for x_ in (vp_subs(a_)+subst_subs(a_) if a_ else []) if ' '.join(vp_sub_name(x_).split())==' '.join(nm.split())),None)
                 if sb is None: d_[i_]=['-']*len(ROP_HEADS)
-                elif sb.get('nc'): d_[i_]=[tgt_days(sb.get('lt'))]+['-']*5+['not counted: no customer may use this vendor','-']
+                elif sb.get('nc'): d_[i_]=[tgt_days(sb.get('lt'))]+['-']*5+['not counted: no customer may use this vendor','-','-','-','-']
                 elif sb.get('sub'): d_[i_]=rop_vals(sb['sub'],sb.get('need'),sb.get('lt'),(sb.get('ev') or {}).get('stock'),(sb.get('ev') or {}).get('tr_tot'),subst=sb['sub'])
                 else: d_[i_]=rop_vals(par,sb.get('need'),sb.get('lt'),sb.get('st'),sb.get('it'),sup=sb.get('sup'))
     return out
 def status_extras(dms_f, mrp_f, rop):
     """Last step of 4_Status (user 4-Dec-2026), after the without-OEM columns: (1) 02 + 03: columns F:H (Line, Category, Item Category) = ONE
        collapsed outline group; (2) 02 + 03: band 'REORDER POINT · when / what to order' at the right end (`ROP_HEADS`, values of `status_rop_rows`,
-       header notes = `ROP_NOTES`); (3) 1_MRP sheets 16 'Module Plan' + 21 'ALERT Plan lines' + 09 'MRP Daily' copied in as they are. Presentation of `ss_rop`, no new rule."""
+       header notes = `ROP_NOTES`, row-1 look of 'AGING - WITHOUT OEM'), then every column width STATUS_COL_W; (3) 1_MRP sheets 16 'Module Plan' + 21 'ALERT Plan lines' (= 'Lines Plan', rows 1-3 left out) + 09 'MRP Daily' + 17 'BOM' copied in as they are. Presentation of `ss_rop`, no new rule."""
     import copy, io
     from openpyxl.comments import Comment
     wb_=load_workbook(dms_f); n_=0
@@ -119,27 +129,41 @@ def status_extras(dms_f, mrp_f, rop):
         if not vals: continue
         at_=w_.max_column+1; src_=at_-1
         for i_,h_ in enumerate(ROP_HEADS):
-            j_=at_+i_; w_.column_dimensions[L(j_)].width=13 if i_ not in (1,5) else 17
+            j_=at_+i_
             for r_ in range(1,w_.max_row+1): w_.cell(r_,j_)._style=copy.copy(w_.cell(r_,src_)._style)
             c_=w_.cell(2,j_,h_); c_.comment=Comment(ROP_NOTES[h_],'4_Status'); c_.comment.width=320; c_.comment.height=120
+        ag_=next((c_ for c_ in range(1,at_) if str(w_.cell(1,c_).value or '').strip()=='AGING - WITHOUT OEM'),None)
+        for j_ in range(at_,at_+len(ROP_HEADS)):                             # band header = the look of 'AGING - WITHOUT OEM' (user 4-Dec-2026)
+            if ag_: w_.cell(1,j_)._style=copy.copy(w_.cell(1,ag_)._style)
         w_.cell(1,at_).value='REORDER POINT · when / what to order'; w_.merge_cells(start_row=1,start_column=at_,end_row=1,end_column=at_+len(ROP_HEADS)-1)
         for r_,v_ in vals.items():
             for i_,x_ in enumerate(v_):
-                c_=w_.cell(r_,at_+i_,x_); c_.number_format='dd-mmm-yy' if ROP_HEADS[i_]=='Order by' else ('#,##0' if isinstance(x_,(int,float)) else 'General')
-            if isinstance(v_[6],dt.datetime) and v_[6].date()<=dt.date.today(): w_.cell(r_,at_+6).font=Font(name='Calibri',size=9,bold=True,color='C00000')   # order now
+                c_=w_.cell(r_,at_+i_,x_); c_.number_format='dd-mmm-yy' if ROP_HEADS[i_].startswith('Order by') else ('0.0' if ROP_HEADS[i_]=='Order qty cover (days)' else ('#,##0' if isinstance(x_,(int,float)) else 'General'))
+            for k_ in (6,9):                                                   # Order by + Order by (21-day lots): today = red bold (order now)
+                if isinstance(v_[k_],dt.datetime) and v_[k_].date()<=dt.date.today(): w_.cell(r_,at_+k_).font=Font(name='Calibri',size=9,bold=True,color='C00000')
             n_+=1
         if w_.auto_filter.ref: w_.auto_filter.ref=re.sub(r':[A-Z]+(\d+)$',lambda m_: ':'+L(at_+len(ROP_HEADS)-1)+m_.group(1),w_.auto_filter.ref)
+        for j_ in range(1,w_.max_column+1): w_.column_dimensions[L(j_)].width=STATUS_COL_W     # every column the same width (user 4-Dec-2026 'all column same width size 11')
+        for j_ in range(at_+1,at_+ROP_HEADS.index('Order qty')+1):                          # user 4-Dec-2026 'group column AJ to AQ' = AK:AQ: AJ stays visible like every band's first column (AJ hidden would join the AGING group AG:AI = one group AG:AQ); AR stays visible
+            cd_=w_.column_dimensions[L(j_)]; cd_.outline_level=1; cd_.hidden=True
+        w_.column_dimensions[L(at_+ROP_HEADS.index('Order qty')+1)].collapsed=True; w_.column_dimensions.max_outline=1
+        ln_=max([math.ceil(len(str(w_.cell(2,j_).value or ''))/(STATUS_COL_W-1)) for j_ in range(1,w_.max_column+1)]+[2])
+        w_.row_dimensions[2].height=max(w_.row_dimensions[2].height or 0,12*ln_)               # header row tall enough for the wrapped names at that width
     try:                                                                      # 1_MRP sheets 16 + 21, values and look as they are
         with open(mrp_f,'rb') as h_: wm_=load_workbook(io.BytesIO(h_.read()))
-        for o_ in ('Module Plan','ALERT Plan lines','MRP Daily'):         # + '09 Daily' (user 4-Dec-2026 '4_status, i want sheet 09 from mrp')
+        for o_ in ('Module Plan','ALERT Plan lines','MRP Daily','BOM'):   # + '09 Daily' (user 4-Dec-2026 '4_status, i want sheet 09 from mrp') + '17 BOM' (user 4-Dec-2026 'want sheet bom from 1_mrp')
             s_=sheet_new('mrp',o_)
             if s_ not in wm_.sheetnames: print(f'NOTE: 1_MRP sheet {s_} not found - not copied to 4_Status'); continue
-            if o_ in wb_.sheetnames: del wb_[o_]
-            d_=wb_.create_sheet(o_); _copy_sheet_to(wm_[s_],d_); d_.freeze_panes=wm_[s_].freeze_panes
-            if wm_[s_].auto_filter.ref: d_.auto_filter.ref=wm_[s_].auto_filter.ref
+            n_o=sheet_new('dms',o_)                                         # runs after finalize_sheet_names: the final 4_Status name ('Lines Plan')
+            if n_o in wb_.sheetnames: del wb_[n_o]
+            k_=3 if o_=='ALERT Plan lines' else 0                      # user 4-Dec-2026: 'Lines Plan' without rows 1-3 (title, note, blank) = header in row 1
+            up_=lambda a_: re.sub(r'([A-Z]+)(\d+)',lambda m_: m_.group(1)+str(max(1,int(m_.group(2))-k_)),a_)
+            d_=wb_.create_sheet(n_o); _copy_sheet_to(wm_[s_],d_,k_)
+            if wm_[s_].freeze_panes: d_.freeze_panes=up_(wm_[s_].freeze_panes)
+            if wm_[s_].auto_filter.ref: d_.auto_filter.ref=up_(wm_[s_].auto_filter.ref)
             for cf_ in wm_[s_].conditional_formatting:                 # colour rules (MRP Daily: Inv. Days red / yellow / green, stock < 0)
-                for ru_ in cf_.rules: d_.conditional_formatting.add(str(cf_.sqref),ru_)
-    except Exception as ex_: print(f'NOTE: 1_MRP Module Plan / ALERT Plan lines / MRP Daily not copied to 4_Status ({type(ex_).__name__}: {ex_})')
+                for ru_ in cf_.rules: d_.conditional_formatting.add(up_(str(cf_.sqref)),ru_)
+    except Exception as ex_: print(f'NOTE: 1_MRP Module Plan / ALERT Plan lines / MRP Daily / BOM not copied to 4_Status ({type(ex_).__name__}: {ex_})')
     wb_.save(dms_f); xlsx_font(dms_f)
     return n_
 def make_status_l14(mis, prev):
@@ -219,7 +243,7 @@ if __name__=='__main__':
         except Exception as ex_: import traceback; traceback.print_exc(); print(f'WARNING: 4_Status reorder point not calculated ({type(ex_).__name__}: {ex_})')
         try: print(f'without-OEM scenario (USA Lines 1-4 only, no JW stock at the OEM) added to 4_Status: {make_status_l14(MIS,prev)} ALERT rows',flush=True)                      # 4b_Status_L1-4: the same run for USA Lines 1-4 without JW stock at the OEM (user 2-Dec-2026)
         except Exception as ex_: import traceback; traceback.print_exc(); print(f'WARNING: without-OEM columns not added to 4_Status ({type(ex_).__name__}: {ex_})')
-        try: print(f"4_Status: REORDER POINT on {status_extras(os.path.join(out_dir(),outfile_name('dms','xlsx')),outn,ROP_ROWS)} rows, F:H grouped, + 1_MRP Module Plan / ALERT Plan lines",flush=True)   # user 4-Dec-2026
+        try: print(f"4_Status: REORDER POINT on {status_extras(os.path.join(out_dir(),outfile_name('dms','xlsx')),outn,ROP_ROWS)} rows, F:H grouped, + 1_MRP Module Plan / Lines Plan / MRP Daily / BOM",flush=True)   # user 4-Dec-2026
         except Exception as ex_: import traceback; traceback.print_exc(); print(f'WARNING: 4_Status reorder point / extra sheets not added ({type(ex_).__name__}: {ex_})')
     except PermissionError as ex_:                               # outputs are written in the staging folder: a lock here is an input / temp file
         print(f'ERROR building 1_MRP: a file was locked ({ex_}) - close it and run again. No output file was changed.')
