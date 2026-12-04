@@ -580,6 +580,7 @@ def cspm_from_bom_pp(bom, count, pp_rows, dates, sr0, count_hdr=None):
         meta.setdefault(c,(d.get('Component desciption'),d.get('UoM')))
     bycust={}
     for (cu,mdl),rows_ in bycm.items(): bycust.setdefault(cu,[]).append(rows_)
+    have_={cu:[ls_ for rows_ in lst_ for _,_,ls_ in rows_] for cu,lst_ in bycust.items()}     # customer -> line sets of its CS / PM rows (cspm_source)
     def avg(lst,line,cuk=''):
         out={}; lk=_line_key(line) if line not in (None,'') else None
         for rows_ in lst:
@@ -590,7 +591,7 @@ def cspm_from_bom_pp(bom, count, pp_rows, dates, sr0, count_hdr=None):
     plan={}; cust={}; cl={}; how={}; pls={}
     for x in pp_rows or []:
         cu=(LINKS.get(x['cust']) or {}).get('mis') or x['cust']   # MIS name shown
-        key,via=cspm_source(x['cust'],x['line'],set(bycust),warn=bool(sum(x['v'])))     # by CUSTOMER only (user 4-Dec-2026): own CS / PM rows, else Settings CS/PM SOURCE - never by module model / FG Material
+        key,via=cspm_source(x['cust'],x['line'],have_,warn=bool(sum(x['v'])))     # by CUSTOMER only (user 4-Dec-2026): own CS / PM rows, else Settings CS/PM SOURCE - never by module model / FG Material
         if key: comp=avg(bycust[key],x['line'],x['cust']); how[cu]=via
         else:
             if sum(x['v']) and (cu,x['line']) not in how:
