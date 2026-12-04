@@ -168,6 +168,11 @@ def status_extras(dms_f, mrp_f, rop, usage=None):
         for c_ in ('F','G','H'):                                              # Line, Category, Item Category
             cd_=w_.column_dimensions[c_]; cd_.outline_level=1; cd_.hidden=True
         w_.column_dimensions['I'].collapsed=True; w_.column_dimensions.max_outline=1
+        if str(w_.cell(2,1).value or '').strip()=='Sr.':                       # user 4-Dec-2026 'replace column A by a column I can filter RM / PM / CS': column A = material type (`_heat_grp` = the ONE RM / PM / CS rule), supplier / substitute sub-rows too (so the filter keeps them)
+            w_.cell(2,1).value='Material type'; w_.cell(2,1).comment=Comment('RM = RAW MATERIALS, PM = PACKAGING MATERIALS, CS = CONSUMABLES (same rule as the BOM Dashboard groups: PPC Count Item, consumables list). Filter this column.','4_Status')
+            for r_ in range(3,w_.max_row+1):
+                cd_=str(w_.cell(r_,2).value or '').strip()
+                if cd_: w_.cell(r_,1).value=('RM','PM','CS')[_heat_grp({'code':cd_})]; w_.cell(r_,1).alignment=Alignment(horizontal='center')
         vals=(rop or {}).get(sn_)
         if not vals: continue
         at_=w_.max_column+1; src_=at_-1
