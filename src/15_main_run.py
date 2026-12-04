@@ -112,7 +112,50 @@ def status_rop_rows(dms_f):
                 elif sb.get('sub'): d_[i_]=rop_vals(sb['sub'],sb.get('need'),sb.get('lt'),(sb.get('ev') or {}).get('stock'),(sb.get('ev') or {}).get('tr_tot'),subst=sb['sub'])
                 else: d_[i_]=rop_vals(par,sb.get('need'),sb.get('lt'),sb.get('st'),sb.get('it'),sup=sb.get('sup'))
     return out
-def status_extras(dms_f, mrp_f, rop):
+def usage_codes():
+    """Materials of 'Usage per module': every material of the run (ALERT rows, supplier / substitute sub-rows left out; all planned blocks; CS / PM of your BOM) = {code: (name, unit)}."""
+    d_={}
+    for c_,b_ in ((CAP[0] or {}).get('blocks') or {}).items(): d_[c_]=(' '.join(str(b_.get('desc') or '').split()),b_.get('uom') or '')
+    for r_ in ALERT_ROWS:
+        if r_.get('sup_row') or not r_.get('code'): continue
+        d_[str(r_['code']).strip()]=(' '.join(str(r_.get('name') or '').split()),r_.get('uom') or '')
+    for k_ in CS_RATE:
+        if len(k_)==2 and k_[1] not in d_: d_[k_[1]]=('','')
+    return d_
+def usage_sheet(wb_, usage):
+    """4_Status sheet 'Usage per module' (user 4-Dec-2026, = sheet '2 Usage per module' of the BOM analysis; columns in `USAGE_COL_ORDER`): one row per material, one column per customer
+       = usage per module in the BOM unit (blank = the customer does not use it, grey), then count / used by / not used by / same qty? / min / max / source. Green = same code and qty
+       for every customer, yellow = same code, qty differs or only some customers, red = one customer. Values of `usage_per_module_table`, no new number."""
+    cols,rows=usage
+    n_=sheet_new('dms','Usage per module')
+    if n_ in wb_.sheetnames: del wb_[n_]
+    w_=wb_.create_sheet(n_); lab_=list(cols); nc_=len(lab_); j0_=6
+    heads=['Category','Group','Material code','Description','Unit']+lab_+['Customers using it (count)','Used by','Not used by','Who uses this code? / qty the same?','Min','Max','Source']
+    for j_,h_ in enumerate(heads,1):
+        c_=w_.cell(1,j_,h_); c_.font=Font(name='Calibri',size=9,bold=True,color='FFFFFF'); c_.fill=PatternFill('solid',fgColor='1F2937'); c_.alignment=Alignment(wrap_text=True,vertical='center',horizontal='center' if j_>=j0_ and j_<j0_+nc_ else None)
+    w_.row_dimensions[1].height=36
+    FG={'g':'D1FAE5','y':'FEF3C7','r':'FEE2E2'}; GREY=PatternFill('solid',fgColor='F3F4F6')
+    cat_o={'Raw Material':0,'Packaging':1,'Consumables':2}
+    k_cs=len({k_[0] for k_ in CS_RATE if len(k_)==2})
+    for r_,x_ in enumerate(sorted(rows,key=lambda x_:(cat_o.get(x_['cat'],9),x_['cat'],str(x_['group']),x_['code'])),2):
+        q_=x_['q']; used=[l_ for l_ in lab_ if l_ in q_]; unused=[l_ for l_ in lab_ if l_ not in q_]; vs=[q_[l_] for l_ in used]
+        same=max(vs)-min(vs)<=1e-9*max(1.0,max(vs)); cs=x_['code'][:2].upper() in ('CS','PM')
+        if len(used)==1: how='ONE customer column only'; k='r'
+        elif not unused: how='ALL customers, same qty' if same else 'ALL customers, DIFFERENT qty'; k='g' if same else 'y'
+        else: how=f'SOME customers ({len(used)} of {nc_}), same qty' if same else f'SOME customers ({len(used)} of {nc_}), DIFFERENT qty'; k='y' if same else 'r'
+        if cs: how+=f' (CS/PM: only the {k_cs} customers with a PPC BOM are known)'
+        vals=[x_['cat'],x_['group'] or None,x_['code'],x_['name'],x_['uom']]+[q_.get(l_) for l_ in lab_]+[len(used),', '.join(used),', '.join(unused) or None,how,min(vs),max(vs),x_['src']]
+        for j_,v_ in enumerate(vals,1):
+            c_=w_.cell(r_,j_,v_); c_.font=Font(name='Calibri',size=9)
+            if j0_<=j_<j0_+nc_:
+                c_.alignment=Alignment(horizontal='center')
+                if v_ is None: c_.fill=GREY
+                else: c_.number_format='0.######'
+            elif j_ in (j0_+nc_+3,): c_.fill=PatternFill('solid',fgColor=FG[k]); c_.alignment=Alignment(wrap_text=True,vertical='top')
+    for j_,wd_ in enumerate([12,18,22,38,7]+[11]*nc_+[9,50,50,34,9,9,24],1): w_.column_dimensions[L(j_)].width=wd_
+    w_.freeze_panes=w_.cell(2,j0_); w_.auto_filter.ref=f'A1:{L(len(heads))}{max(2,len(rows)+1)}'; w_.sheet_properties.tabColor='E3120B'
+    return len(rows)
+def status_extras(dms_f, mrp_f, rop, usage=None):
     """Last step of 4_Status (user 4-Dec-2026), after the without-OEM columns: (1) 02 + 03: columns F:H (Line, Category, Item Category) = ONE
        collapsed outline group; (2) 02 + 03: band 'REORDER POINT · when / what to order' at the right end (`ROP_HEADS`, values of `status_rop_rows`,
        header notes = `ROP_NOTES`, row-1 look of 'AGING - WITHOUT OEM'), then every column width STATUS_COL_W; (3) 1_MRP sheets 16 'Module Plan' + 21 'ALERT Plan lines' (= 'Lines Plan', rows 1-3 left out) + 09 'MRP Daily' + 17 'BOM' copied in as they are. Presentation of `ss_rop`, no new rule."""
@@ -164,6 +207,9 @@ def status_extras(dms_f, mrp_f, rop):
             for cf_ in wm_[s_].conditional_formatting:                 # colour rules (MRP Daily: Inv. Days red / yellow / green, stock < 0)
                 for ru_ in cf_.rules: d_.conditional_formatting.add(up_(str(cf_.sqref)),ru_)
     except Exception as ex_: print(f'NOTE: 1_MRP Module Plan / ALERT Plan lines / MRP Daily / BOM not copied to 4_Status ({type(ex_).__name__}: {ex_})')
+    if usage and usage[1]:
+        try: print(f'4_Status: Usage per module sheet: {usage_sheet(wb_,usage)} materials x {len(usage[0])} customers',flush=True)
+        except Exception as ex_: import traceback; traceback.print_exc(); print(f'WARNING: 4_Status Usage per module not added ({type(ex_).__name__}: {ex_})')
     wb_.save(dms_f); xlsx_font(dms_f)
     return n_
 def make_status_l14(mis, prev):
@@ -238,12 +284,14 @@ if __name__=='__main__':
         try: WSA_BUILT[0]=write_wsa_output()                    # 2_WSA (user 4-Dec-2026): the WSA file is read ONLY here, after the main outputs; BEFORE 4b_Status_L1-4 (its scenario run overwrites CAP[0])
         except SystemExit: raise
         except Exception as ex_: stop_run('building 2_WSA from your WSA file',ex_,file=WSA_FILE[0])
-        ROP_ROWS={}
+        ROP_ROWS={}; USAGE_PM=None
+        try: USAGE_PM=usage_per_module_table(usage_codes())                                 # BEFORE the scenario run (user 4-Dec-2026 'usage per module' sheet)
+        except Exception as ex_: import traceback; traceback.print_exc(); print(f'WARNING: 4_Status Usage per module not calculated ({type(ex_).__name__}: {ex_})')
         try: ROP_ROWS=status_rop_rows(os.path.join(out_dir(),outfile_name('dms','xlsx')))      # BEFORE the scenario run (it overwrites the supplier rows / SS_STATS)
         except Exception as ex_: import traceback; traceback.print_exc(); print(f'WARNING: 4_Status reorder point not calculated ({type(ex_).__name__}: {ex_})')
         try: print(f'without-OEM scenario (USA Lines 1-4 only, no JW stock at the OEM) added to 4_Status: {make_status_l14(MIS,prev)} ALERT rows',flush=True)                      # 4b_Status_L1-4: the same run for USA Lines 1-4 without JW stock at the OEM (user 2-Dec-2026)
         except Exception as ex_: import traceback; traceback.print_exc(); print(f'WARNING: without-OEM columns not added to 4_Status ({type(ex_).__name__}: {ex_})')
-        try: print(f"4_Status: REORDER POINT on {status_extras(os.path.join(out_dir(),outfile_name('dms','xlsx')),outn,ROP_ROWS)} rows, F:H grouped, + 1_MRP Module Plan / Lines Plan / MRP Daily / BOM",flush=True)   # user 4-Dec-2026
+        try: print(f"4_Status: REORDER POINT on {status_extras(os.path.join(out_dir(),outfile_name('dms','xlsx')),outn,ROP_ROWS,USAGE_PM)} rows, F:H grouped, + 1_MRP Module Plan / Lines Plan / MRP Daily / BOM",flush=True)   # user 4-Dec-2026
         except Exception as ex_: import traceback; traceback.print_exc(); print(f'WARNING: 4_Status reorder point / extra sheets not added ({type(ex_).__name__}: {ex_})')
     except PermissionError as ex_:                               # outputs are written in the staging folder: a lock here is an input / temp file
         print(f'ERROR building 1_MRP: a file was locked ({ex_}) - close it and run again. No output file was changed.')

@@ -77,6 +77,7 @@ def build_new_mrp(DS, mis_path, out_path, prev_path=None, TD=None, old_mrp=None)
     ppm_=module_plan_from_pp(old_mrp,mis_path,DS['plant'],dates) if old_mrp else None   # your Production Plan drives the modules when available
     pp_rows=None; pp_issues=[]
     if ppm_ and ppm_[1]: modplan,pp_rows,pp_issues=ppm_
+    PP_ROWS_RUN[:]=list(pp_rows or [])                              # for 4_Status 'Usage per module' (taken before the without-OEM scenario run changes the plan)
     lineplan=line_plan(pp_rows)                                   # modules by production line (for the Production Line column)
     MOD_SHORT.clear(); MOD_SHORT.update(module_short_names(mis_path,{(L2_ or {}).get('bom') for L2_ in LINKS.values()}|{x_.get('bom') for x_ in pp_rows or []}))
     LINE_DISP.clear(); LINE_ORD.clear(); _cnt={}

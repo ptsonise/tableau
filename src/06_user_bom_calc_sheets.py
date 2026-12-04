@@ -359,6 +359,45 @@ def load_rates(mis_path, mrp_path, alias, factor):
             if mdl: CS_RATE.setdefault(('model',mdl,c),0.0); CS_RATE[('model',mdl,c)]=max(CS_RATE[('model',mdl,c)],CS_RATE[k])
     except Exception as _e_: stop_run('reading the usage per module (CS / PM, your BOM)',_e_,file=PPC_SRC[0] or mrp_path,sheet='BOM')
 
+MIS_CUST_BOM={}    # MIS customer -> its main MIS BOM Name (module_plan_from_pp): customers of MIS that have no plan row still get a column on 4_Status 'Usage per module'
+PP_ROWS_RUN=[]     # the Production Plan rows of this run (build_new_mrp): customer, line, MIS BOM Name, Module Model - for 4_Status 'Usage per module'
+USAGE_COL_ORDER=['Lucky 7','Pepper','SB Energy G12R','Banita (Imperial)','Banita','Rowdy Creek (Imperial)','Rowdy Creek','PGR Ho-fel','Clenera Crimson','Clenera Snowflake','Desri']   # user 4-Dec-2026; a customer not listed = after these
+def usage_cust_label(nm):
+    """Column name of a customer on 'Usage per module' (user 4-Dec-2026): company filler words and ' - project' left out ('Lucky 7 Solar Farm LLC' = Lucky 7,
+       'PGR Ho-fel - Fundamental' = PGR Ho-fel); the 'Cleanera' spelling = 'Clenera'. Presentation only."""
+    s_=re.split(r'\s+-\s+',re.sub(r'\([^)]*\)','',str(nm or '')))[0]
+    w_=[x_ for x_ in s_.split() if x_.lower().strip('.,') not in ('solar','farm','llc','inc','corp','ltd')]
+    return re.sub(r'(?i)^cleanera\b','Clenera',' '.join(w_) or str(nm or '').strip())
+def usage_per_module_cols():
+    """The customer columns of 'Usage per module' = {label: pp_row dict for `bom_usage_src`}: every Production Plan customer (a line that runs another MIS BOM
+       Name than the customer's own, e.g. Banita on Imperial = '_IM', is its own column 'Banita (Imperial)') + every MIS customer with no plan row
+       (Clenera Crimson / Snowflake, Desri) with its MIS BOM Name. Order = USAGE_COL_ORDER, the rest after it."""
+    cols={}
+    for x_ in PP_ROWS_RUN:
+        cu_=' '.join(str(x_.get('cust') or '').split()); lab_=usage_cust_label(cu_); base_=(LINKS.get(x_.get('cust')) or LINKS.get(cu_) or {}).get('bom')
+        if x_.get('bom') and base_ and x_['bom']!=base_: lab_+=' ('+' '.join(str(x_.get('line') or '').replace('USA ','').split())+')'
+        cols.setdefault(lab_,dict(cust=cu_,bom=x_.get('bom') or base_,line=x_.get('line'),model=x_.get('model')))
+    mis_known={_norm(L_.get('mis')) for L_ in LINKS.values() if L_.get('mis')}
+    for mc_,bn_ in MIS_CUST_BOM.items():
+        lab_=usage_cust_label(mc_); n_=_norm(mc_)
+        if not bn_ or str(bn_).endswith('_IM') or lab_ in cols or n_ in mis_known or any(n_.startswith(k_) or k_.startswith(n_) for k_ in mis_known): continue
+        if any(_toks(mc_)&_toks(c_) for c_ in {x_.get('cust') for x_ in PP_ROWS_RUN} if c_): continue          # same words as a plan customer = that customer
+        cols[lab_]=dict(cust=mc_,bom=bn_,line=None,model=None)
+    key_=lambda l_: (USAGE_COL_ORDER.index(l_) if l_ in USAGE_COL_ORDER else 10**3, l_)
+    return {l_:cols[l_] for l_ in sorted(cols,key=key_)}
+def usage_per_module_table(codes):
+    """4_Status 'Usage per module' (user 4-Dec-2026, = sheet '2 Usage per module' of the BOM analysis): per material the usage per module of every customer
+       column, from the SAME function as the calculation (`bom_usage_src`: MIS Standard BOM first, your PPC BOM only for what MIS does not have + CS / PM,
+       Settings BOM SWAP, BOM unit). codes = {code: (name, uom)}. Returns (columns, rows); a row = dict(code, name, uom, group, src, q = {column: qty}).
+       A material no customer column uses is left out. '-DCR' codes are planned on their base code (one row), as in every output."""
+    cols=usage_per_module_cols(); rows=[]
+    for c_,(nm_,um_) in codes.items():
+        cs_=c_[:2].upper() in ('CS','PM'); q_={}; srcs_=set()
+        for lab_,pr_ in cols.items():
+            u_,s_=bom_usage_src(c_,cs_,pr_)
+            if u_: q_[lab_]=float(u_); srcs_.add(s_)
+        if q_: rows.append(dict(code=c_,name=nm_,uom=um_,group=MGRP.get(c_) or '',src=' + '.join(sorted(srcs_)).replace('MIS Standard BOM','MIS BOM').replace('your BOM','PPC BOM' if not cs_ else 'PPC BOM (CS / PM)'),q=q_,cat=(count_item_of(c_) or {'CS':'Consumables','PM':'Packaging'}.get(c_[:2].upper(),'Raw Material'))))
+    return cols,rows
 MIS_BOM={}         # MIS BOM Name -> dict(codes = planned codes, groups = MIS material groups) of the MIS Standard BOM
 MGRP={}            # code (raw and planned) -> MIS material group (Standard BOM column I, any BOM)
 def _ppc_forced(cu_n, line=None):
