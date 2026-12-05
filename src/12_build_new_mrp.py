@@ -818,7 +818,7 @@ def build_new_mrp(DS, mis_path, out_path, prev_path=None, TD=None, old_mrp=None)
     make_segment_xlsx(DS,sec('sg'))
     if not SCEN_L14[0]: build_etd_late(DS)                         # ETD alert = PPC PR_PO open PO lines (after the vendor pools: dead supplier known); before the Check rows
     try:
-        iss=build_checks(DS_mis,mis_path,None,LIMIT_DAYS=30)+cspm_checks(bom,cnt_rows,modplan,mis_names,d0)+map_issues+pp_issues+unit_issues+mis_usage_check(mis_path,DS_mis)+ml_iss+list(ADVICE_ISSUES)+ubom_checks(SETTINGS_SRC[0],mis_path)+unit_bom_checks()
+        iss=build_checks(DS_mis,mis_path,None,LIMIT_DAYS=30)+cspm_checks(bom,cnt_rows,modplan,mis_names,d0)+map_issues+pp_issues+unit_issues+ml_iss+list(ADVICE_ISSUES)+ubom_checks(SETTINGS_SRC[0],mis_path)+unit_bom_checks()
         iss+=[dict(area='In transit',check='PPC Final RM Code does not match the shipment - traced code used',sev='High' if (f['qty'] or 0)>0 else 'Low',
                    material=f['desc'][:60],code=f"{f['shipped']} (MIS: {f['mis']})",a_lab='Pending qty',a=round(f['qty'] or 0),b_lab='',b=None,diff=None,
                    detail=f"Shipment '{f['desc'][:60]}' matches {f['shipped']} ({f['cd_s'][:40]}) not {f['mis']} ({f['cd_m'][:40]}); PO {f['po']}, {str(f['sup'] or '')[:25]}; how: {f.get('how','')[:90]}",

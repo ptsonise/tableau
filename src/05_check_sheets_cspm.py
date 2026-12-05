@@ -97,16 +97,7 @@ def build_checks(DS, mis_path, mrp_path=None, LIMIT_DAYS=30):
 # or removes would silently shift the numbers. Every run: (1) the header in each position is compared with the last run
 # (stored on the hidden 'MIS Layout' sheet of 1_MRP), (2) the data in each column is checked for the right kind of value.
 # (column index 0 = A, purpose, kind: date / num / code / text / any)
-MIS_POSITIONS={
- 'Total Plan Req':[(0,'Date','date'),(1,'Plant = production line','text'),(2,'Customer','text'),(3,'Modules per plan line (Value)','num'),
-                   (4,'MIS BOM Name','text'),(10,'Material code','code'),(12,'Number used to select rows for the BOM rate check','any'),
-                   (13,'Unit of measure','text'),(14,'Requirement quantity','num'),(17,'OA (plan line key)','any'),(18,'OEM Category','text'),(21,'Company (plant)','text')],
- 'MB52':[(2,'Material code','code'),(5,'Material description','text'),(7,'Unit of measure','text'),(13,'Plant / storage (USA, USA WAREHOUSE)','text'),
-         (14,'Total stock','num'),(18,'Material name','text')],
- 'RM Status for OEM JW':[(0,'Make (supplier)','text'),(1,'Material code','code'),(5,'Stock USA','num'),(7,'Stock USA Warehouse','num'),(11,'JW WSA to OEM','num')],
- 'Common Name':[(0,'Material code','code'),(1,'Material description','text'),(2,'Unit of measure','text'),(3,'Common Name','text')],
- 'Standard BOM':[(2,'BOM Name','text'),(3,'Material code','code'),(5,'Quantity per module','num')]}
-MIS_OPTIONAL={'Standard BOM','Common Name'}
+MIS_POSITIONS={'Standard BOM':[(2,'BOM Name','text'),(3,'Material code','code'),(5,'Quantity per module','num')]}      # the only MIS sheet read (rule 10)
 IT_USED=[IT_CANON[i] for i in (1,4,6,7,8,12,23,24,31,34,35,39)]     # In Transit columns the script uses
 _MCODE=re.compile(r'^[A-Z]{2,}[A-Z0-9]*\d{3,}$')
 def unit_bom_checks():
@@ -146,8 +137,7 @@ def mis_layout_check(mis_path, prev_path=None, sample=3000):
         iss.append(dict(area='MIS layout',check=check,sev=sev,material=sheet,code=col,a_lab=a_lab,a=a,b_lab=b_lab,b=b,diff=None,detail=detail,action=action))
     for sheet,cols in MIS_POSITIONS.items():
         if sheet not in wb.sheetnames:
-            if sheet not in MIS_OPTIONAL:
-                add('High','MIS sheet missing',sheet,'','',None,'',None,f"Sheet '{sheet}' is not in {os.path.basename(mis_path)} - everything read from it is zero / blank",'Get the full MIS RM Dashboard file')
+            add('High','MIS sheet missing',sheet,'','',None,'',None,f"Sheet '{sheet}' is not in {os.path.basename(mis_path)} - the BOM comparison is skipped",'Get the MIS RM Dashboard file with its Standard BOM sheet')
             continue
         data=wb[sheet]._rows; hdr=list(data[0]) if data else []; body=data[1:1+sample]
         for i,purpose,kind in cols:

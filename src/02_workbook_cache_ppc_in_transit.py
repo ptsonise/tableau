@@ -17,7 +17,7 @@ def ppc_mb52_sheet(p):
         return n_ if {'plant','material','unrestricted'}<=set(hl) else None
     except Exception as _e_: _swallow(0,_e_); return None
 def _is_mis_file(p):
-    try: return {'MB52','Standard BOM'}<=set(_sheetnames(p))
+    try: return 'Standard BOM' in set(_sheetnames(p))
     except Exception as _e_: _swallow(253,_e_); return False
 def find_user_mb52(folders):
     """Newest MB52*.xlsx in the folders whose first sheet has Plant / Material / Unrestricted (not the MIS file)."""
@@ -215,24 +215,31 @@ MIS_STUB={'Total Plan Req':[('Date','Plant','Customer','Value','BOM Name','JB Ty
           'RM Status for OEM JW':[('Make','Material Code','Material type','Material description','UOM','USA','USA (Inv. In Days)','USA Warehouse','Warehouse (Inv. In Days)_3',
                                    'USA ARIZONA','USA ARIZONA (Inv. In Days)','JW WSA to OEM','JW WSA to OEM (Inv. In Days)','USA Depot','USA Depot (Inv. In Days)','Match','Replace Material Code')],
           'Daily Dashboard':None}      # None = built from PPC `ppc_dashboard_rows`
+MIS_PPC_SHEETS=('In Transit','Common Name','MB52','Total Plan Req','RM Status for OEM JW','Daily Dashboard')   # sheets the readers still ask the MIS file for: served from PPC / empty (rule 10), never read from MIS
 class _CachedWB:
     def __init__(self,path):
         self._wb=load_workbook(path,read_only=True,data_only=True); self.sheetnames=list(self._wb.sheetnames); self._s={}; self._path=path
+        self._mis='Standard BOM' in self.sheetnames      # the MIS file (same test as `_is_mis_file`, from the names in hand: that one reopens the workbook through this cache)
+        if self._mis: self.sheetnames+=[n for n in MIS_PPC_SHEETS if n not in self.sheetnames]
     def __getitem__(self,name):
-        if name not in self._s and name in MIS_STUB and _is_mis_file(self._path):    # rule 10: MIS plan / JW / dashboard are NOT read - header-only sheet (no rows)
-            self._s[name]=_CachedSheet(ppc_dashboard_rows() if name=='Daily Dashboard' else list(MIS_STUB[name]),name)
+        if name not in self._s and self._mis and name in MIS_PPC_SHEETS:
+            if name in MIS_STUB: rows=ppc_dashboard_rows() if name=='Daily Dashboard' else list(MIS_STUB[name])    # MIS plan / JW / dashboard are NOT read: header-only sheet / PPC list
+            elif name=='In Transit':                                                  # PPC In_Transit (user 5-Dec-2026, rule 10)
+                rows=ppc_it_raw()
+                if rows: rows=normalize_in_transit(ppc_it_rows(rows),self)            # fixed column layout + checked material code
+            elif name=='Common Name': rows=ppc_common_rows()                          # item names / categories = PPC 'Common Name'
+            else:
+                if not USER_MB52[0]: stop_run('reading the stock',file=PPC_SRC[0] or self._path,sheet='MB52',why="no stock found: the PPC workbook has no 'MB52' sheet (Plant / Material / Unrestricted) and there is no MB52.xlsx - the MIS MB52 is not used (rule 10)")
+                rows=user_mb52_rows(None,self)                                        # stock = YOUR MB52 (PPC sheet)
+            if name in UNIT_SHEETS and rows: rows=_unit_rows(name,rows,'MIS' if not (name=='MB52' and USER_MB52[0]) else 'SAP')   # quantities in YOUR BOM unit (user 26-Nov-2026)
+            self._s[name]=_CachedSheet(rows,name)
         if name not in self._s:
             if name not in self.sheetnames:          # a sheet missing from an input file: warn once and carry on with no rows
                 print(f"NOTE: sheet '{name}' not found in {os.path.basename(self._path)} - that part is skipped")
                 self._s[name]=_CachedSheet([],name); return self._s[name]
-            rows=(ppc_it_raw() if name=='In Transit' else ppc_common_rows() if name=='Common Name' else [tuple(MB52_HDR)]) if (name in ('In Transit','Common Name','MB52') and _is_mis_file(self._path)) else [tuple(r) for r in self._wb[name].iter_rows(values_only=True)]   # the MIS sheets In Transit / MB52 / Common Name are NOT read (rule 10)   # IN TRANSIT = PPC 'In_Transit' (user 5-Dec-2026, rule 10)
-            if name=='In Transit' and rows and _is_mis_file(self._path): rows=ppc_it_rows(rows)
-            if name=='In Transit' and rows: rows=normalize_in_transit(rows,self)     # fixed column layout + checked material code
-            if name=='MB52' and _is_mis_file(self._path):
-                if not USER_MB52[0]: stop_run('reading the stock',file=PPC_SRC[0] or self._path,sheet='MB52',why="no stock found: the PPC workbook has no 'MB52' sheet (Plant / Material / Unrestricted) and there is no MB52.xlsx - the MIS MB52 is not used (rule 10)")
-                rows=user_mb52_rows(rows,self)                                              # stock = YOUR MB52 (PPC sheet)
+            rows=[tuple(r) for r in self._wb[name].iter_rows(values_only=True)]
             if name in UNIT_SHEETS and rows:                 # quantities in YOUR BOM unit (user 26-Nov-2026)
-                if _is_mis_file(self._path): rows=_unit_rows(name,rows,'MIS' if not (name=='MB52' and USER_MB52[0]) else 'SAP')
+                if self._mis: rows=_unit_rows(name,rows,'MIS')                       # MIS 'Standard BOM'
                 elif PPC_SRC[0] and os.path.abspath(self._path)==os.path.abspath(PPC_SRC[0]): rows=_unit_rows(name,rows,'PPC')
             self._s[name]=_CachedSheet(rows,name)
         return self._s[name]
@@ -827,7 +834,7 @@ def _is_mrp(p):
     n=_sheetnames(p)            # the MRP workbook has a By Week sheet; an Inbound output also has one, but it has an Inbound sheet too
     return 'By Week' in n and 'Inbound' not in n
 def _is_mis(p):
-    n=_sheetnames(p); return 'MB52' in n and ('Daily Dashboard' in n or 'Standard BOM' in n)
+    return 'Standard BOM' in _sheetnames(p)           # the MIS file = the one with 'Standard BOM' (rule 10: the only MIS sheet read)
 for a_ in list(ARGS):                     # an MIS RM Dashboard given in any position
     if MIS is None and a_.lower().endswith('.xlsx') and os.path.exists(a_) and _is_mis(a_): MIS=a_; ARGS.remove(a_)
 for a_ in list(ARGS):                     # the old WSA file on the command line: ignored
