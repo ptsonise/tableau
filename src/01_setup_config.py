@@ -10,7 +10,7 @@ WHAT IT DOES
                                 MRP Weekly, In Transit Status, Substitute Advice, Check, Settings, ...)
     - 3_Inbound_<today>.xlsx     (ETD alert, Materials, Below zero, PPC In Transit; no ALERT sheets - the ALERT is on 1_MRP)
     - 4_Status_<today>.xlsx  (BOM Material Dashboard - Weekly, Material Status = every material, moved from 1_MRP 30-Nov-2026; RM Issues = 1_MRP since 1-Dec-2026)
-    - 6_Email_<today>.html   (the daily email to top management as ONE phone page - open it on the iPhone / share it)
+    - 6_Email_<today>.html + .eml (the daily email to top management: formal html, phone = cards; .eml = Outlook draft)
 
 HOW TO RUN
   Put these two files in the same folder as the script (MRP.xlsx is no longer needed since 1-Dec-2026: its sheets are in the PPC file;

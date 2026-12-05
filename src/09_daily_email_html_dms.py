@@ -15,23 +15,30 @@ def plan_cust_lines(pls):
         if not (any(v_) if isinstance(v_,(list,tuple)) else bool(v_)) or not cu_ or cu_.startswith('('): continue
         m_.setdefault(cu_,set()).update([str(l_['ln'])] if l_.get('ln') else [])
     return (', '.join(dict.fromkeys(sorted(cust_short(c_) for c_ in m_))) or '-'),(', '.join(sorted({x_ for v_ in m_.values() for x_ in v_})) or '-')
-EMAIL_CSS=('body{margin:0;background:#fff;color:#1F2D3D;font:16px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",Helvetica,Arial,sans-serif;-webkit-text-size-adjust:100%}'
-  '.m{max-width:980px;margin:0 auto;padding:14px}h1{font-size:18px;line-height:1.3;margin:0 0 12px}h2{font-size:17px;margin:20px 0 4px}'
-  'h3{font-size:15px;margin:14px 0 6px;color:#1F3864}p{margin:0 0 8px}ul{margin:0;padding-left:20px}li{margin:0 0 4px}'
-  '.t{border-collapse:collapse;width:100%;margin:4px 0 12px}.t th{background:#1F3864;color:#fff;text-align:left;padding:6px 8px;font-size:14px}'
-  '.t td{border:1px solid #D0D5DD;padding:6px 8px;vertical-align:top;font-size:14px}.t td.r{color:#C0392B;font-weight:bold}'
-  '@media (max-width:640px){.t thead{display:none}.t,.t tbody,.t tr,.t td{display:block;width:auto}'
-  '.t tr{border:1px solid #D0D5DD;border-left:4px solid #C0392B;border-radius:8px;margin:0 0 10px;padding:8px 10px}'
-  '.t td{border:0;padding:2px 0;font-size:15px}.t td:first-child{font-weight:bold;font-size:16px;padding-bottom:4px}'
-  '.t td:not(:first-child)::before{content:attr(data-l)": ";color:#667085;font-weight:normal}}')   # phone: one card per row
+# Formal, Outlook-safe email (user 5-Dec-2026 '6.email, i want formal like html email but can open in outlook'): every style is INLINE (`EM_ST`;
+# Outlook desktop = Word renderer: no flex / max-width / ::before, ignores <style> media queries); <style> only adds the phone cards (iPhone Mail
+# honours it, !important beats the inline styles). Calibri 11 pt body, navy headings, grey-ruled tables, zebra rows, red column.
+EM_FONT="font-family:Calibri,Arial,Helvetica,sans-serif;"
+EM_ST={'body':EM_FONT+'font-size:11pt;color:#1F1F1F;line-height:1.4;margin:0;padding:0;background:#FFFFFF;',
+       'band':EM_FONT+'font-size:15pt;font-weight:bold;color:#1F3864;margin:0 0 2px 0;',
+       'sub':EM_FONT+'font-size:9.5pt;color:#595959;margin:0 0 14px 0;padding:0 0 8px 0;border-bottom:2px solid #1F3864;',
+       'p':EM_FONT+'font-size:11pt;margin:0 0 10px 0;',
+       'h2':EM_FONT+'font-size:12.5pt;font-weight:bold;color:#1F3864;margin:18px 0 4px 0;padding:0 0 3px 0;border-bottom:1px solid #BFBFBF;',
+       'h3':EM_FONT+'font-size:11pt;font-weight:bold;color:#1F3864;margin:12px 0 4px 0;',
+       'card':'border-collapse:separate;width:100%;margin:0 0 10px 0;border:1px solid #D0D5DD;',
+       'cell':EM_FONT+'padding:8px 12px;vertical-align:top;background:#FFFFFF;',
+       'ct':EM_FONT+'font-size:12pt;font-weight:bold;color:#1F1F1F;margin:0 0 4px 0;',
+       'cl':EM_FONT+'font-size:10.5pt;color:#1F1F1F;margin:0 0 3px 0;', 'lab':'color:#667085;',
+       'red':'color:#C00000;font-weight:bold;',
+       'ul':EM_FONT+'font-size:10.5pt;margin:0 0 10px 0;padding-left:22px;', 'li':'margin:0 0 4px 0;'}
 def write_daily_email(rows, d0, out_dir, dms=None):
     """Daily email to top management, written from the ALERT rows (the same rows as the ALERT of 1_MRP / Inbound /
        4_Status) in the layout of the email the user sends (18-Nov-2026 sample): Dear all, intro, Needs attention, lead-in line, '1. Critical' + one line with '1.1 Raw Materials' / '1.2 Packaging' / '1.3 Consumables' tables (stock-out inside
        the transit lead time, with supplier), '2. Upcoming ETD Alert' + one line with '2.x' tables (FUTURE ETDs arriving after the
        stock-out, one line per material), Notes (no signature). Section numbers follow the sections / groups that have rows. No Summary, no Order this week / Overdue /
-       passed-ETD tables; consumables are left out. ONE file next to 1_MRP: 6_Email_<date>.html (user 3-Dec-2026 'Email can't read.
-       Give me the html format only so that I can open in iPhone': no .eml / Outlook draft any more) = a phone page (viewport, 16 px text,
-       each table row = a card on a narrow screen, the same table on a wide one). Facts only - no advice text."""
+       passed-ETD tables; consumables are left out. TWO files next to 1_MRP from the SAME html (user 5-Dec-2026 'formal like html email but can open in
+       outlook', replaces 3-Dec 'html only'): 6_Email_<date>.html (formal look, inline styles = Outlook-safe; a card per row on a phone) and
+       6_Email_<date>.eml (X-Unsent: 1 = Outlook opens it as a new draft with the subject; To / Cc typed by the user). Facts only - no advice text."""
     import html as _h
     if not rows: return None
     E=lambda v: _h.escape(str(v))
@@ -111,13 +118,22 @@ def write_daily_email(rows, d0, out_dir, dms=None):
     nxt_=[r for k_ in (1,2,3) for r in bk_[k_]]
     subj=f"Daily Material Status – {pd.Timestamp(d0):%d-%b-%Y} | "+(f"Out of stock today: {_nm([mat(r) for r in bk_[0]])}" if bk_[0]
           else (f"Next stock-out: {mat(nxt_[0])} {D(_fd(nxt_[0]))}" if nxt_ else (f"Next stock-out: {mat(later_[0])} {D(_fd(later_[0]))}" if later_ else 'no stock-out in the plan')))
-    def table(hd,body):                                      # a card per row on a phone: column 0 = card title, the others 'label: value' (CSS EMAIL_CSS)
-        return ('<table class="t"><thead><tr>'+''.join(f'<th>{E(h_)}</th>' for h_ in hd)+'</tr></thead><tbody>'
-                +''.join('<tr>'+''.join(f'<td data-l="{E(hd[j_])}"'+(' class="r"' if j_==hl else '')+f'>{E(v_).replace(chr(10),"<br>")}</td>' for j_,v_ in enumerate(vals))+'</tr>' for vals,hl in body)
-                +'</tbody></table>')                         # hl = the column in red
-    def ul(items): return '<ul>'+''.join(f'<li>{E(a_)}</li>' for a_ in items)+'</ul>'
+    def table(hd,body):                                      # ONE CARD PER ROW, everywhere (user 5-Dec-2026 'I dont want table like this, i want like this':
+        # Outlook iOS showed the wide table): a bordered one-cell table per row, coloured left bar (red = critical, navy = ETD), column 0 = bold title,
+        # the others 'header: value' lines; hl = the value in red. Inline styles only (Outlook desktop / iOS, iPhone Mail).
+        bar_='#C00000' if any(hl_>=0 for _,hl_ in body) else '#1F3864'; o_=[]
+        for vals,hl in body:
+            ln_=''.join(f'<p style="{EM_ST["cl"]}"><span style="{EM_ST["lab"]}">{E(hd[j_])}:</span> '
+                        +(f'<span style="{EM_ST["red"]}">' if j_==hl else '<span>')+E(v_).replace(chr(10),"<br>")+'</span></p>'
+                        for j_,v_ in enumerate(vals) if j_)
+            o_.append(f'<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="{EM_ST["card"]}border-left:4px solid {bar_};">'
+                      f'<tr><td style="{EM_ST["cell"]}"><p style="{EM_ST["ct"]}">{E(vals[0])}</p>{ln_}</td></tr></table>')
+        return ''.join(o_)
+    def ul(items): return f'<ul style="{EM_ST["ul"]}">'+''.join(f'<li style="{EM_ST["li"]}">{E(a_)}</li>' for a_ in items)+'</ul>'
+    P=lambda t_: f'<p style="{EM_ST["p"]}">{E(t_)}</p>'
     intro=f"Here is today's raw material, packaging and consumables status, based on SAP MB52 + the physical count, the module plan, and PPC In_Transit arrival dates (Final AtA) (base date {pd.Timestamp(d0):%d-%b-%Y})."
-    H=['<div class="m">',f'<h1>{E(subj)}</h1>','<p>Dear all,</p>',f'<p>{E(intro)}</p>']
+    H=[f'<div style="{EM_ST["body"]}padding:16px 18px;">',f'<p style="{EM_ST["band"]}">Daily Material Status</p>',
+       f'<p style="{EM_ST["sub"]}">Raw materials, packaging and consumables &nbsp;|&nbsp; base date {pd.Timestamp(d0):%d-%b-%Y}</p>',P('Dear all,'),P(intro)]
     ACT_='Please either reschedule the PO or arrange a special shipment to avoid a production shortage.'
     # ETD Alert rows first (the lead-in line names only the sections that exist). FUTURE ETDs only, and only deliveries that ARRIVE
     # AFTER THE STOCK-OUT (the user's email has no 'ships within 7 days' lines, no Alert / Runs out columns); one line per material,
@@ -132,20 +148,21 @@ def write_daily_email(rows, d0, out_dir, dms=None):
                                    uom=uom_ or '',etd0=e_['etd'],pl0=e_['plant'],first=first_,cl={}))
         t_['n']+=1; t_['qty']+=float(e_['qty'] or 0); t_['etd0']=min(t_['etd0'],e_['etd']); t_['pl0']=min(t_['pl0'],e_['plant'])
         ar_=_etd_arow(e_)
+        if ar_ is not None and t_.get('ar') is None: t_['ar']=ar_   # its ALERT row = the Situation (user 5-Dec-2026 'ETD Alert, I want situation as well')
         if ar_ is not None:
             for c2_,l2_ in cust_line(ar_).items(): t_['cl'].setdefault(c2_,[]).extend(l2_)
     futl=sorted(fut_.values(),key=lambda t_:(t_['first'] if t_['first'] is not None else t_['etd0'],t_['etd0'],t_['name']))
     lead_=('Please find the critical materials and the upcoming ETD alert (the PO remains open) below:' if (crit and futl)
            else ('Please find the critical materials below:' if crit else ('Please find the upcoming ETD alert (the PO remains open) below:' if futl else '')))
     if lead_:
-        H.append(f'<p>{E(lead_)}</p>')
+        H.append(P(lead_))
     # numbered sections (user's email 18-Nov-2026): '1. Critical' + one line, '1.1 Raw Materials' / '1.2 Packaging' / '1.3 Consumables'
     # (only groups with rows, numbered in order), '2. Upcoming ETD Alert' + one line, '2.1 ...'; numbers follow the sections that exist
     sec_=[0]
     def head_(txt_,line_):
-        sec_[0]+=1; H.append(f'<h2>{sec_[0]}. {E(txt_)}</h2><p>{E(line_)}</p>')
+        sec_[0]+=1; H.append(f'<h2 style="{EM_ST["h2"]}">{sec_[0]}. {E(txt_)}</h2>'+P(line_))
     def sub_(k_,gl_):
-        H.append(f'<h3>{sec_[0]}.{k_} {E(gl_)}</h3>')
+        H.append(f'<h3 style="{EM_ST["h3"]}">{sec_[0]}.{k_} {E(gl_)}</h3>')
     if crit:
         head_('Critical','Materials will run out of stock within the transit lead time. '+ACT_)
         # the two columns = the ALERT's own text (user, 18-Nov-2026): 'Stock zero from → to (⚠ ...)' = r['per'], 'Arrival at plant
@@ -159,20 +176,36 @@ def write_daily_email(rows, d0, out_dir, dms=None):
     if futl:
         head_('Upcoming ETD Alert','The ETD is late: the delivery arrives after the stock-out. '+ACT_); k_=0
         for pk_,gl_ in GRP_:
-            body=[([t_['name'],cl_cell(t_['cl']),f"{t_['n']} / {t_['qty']:,.0f} {t_['uom']}".strip(),D(t_['etd0']),D(t_['pl0'])],-1) for t_ in futl if t_['pk']==pk_]
+            body=[([t_['name'],cl_cell(t_['cl']),f"{t_['n']} / {t_['qty']:,.0f} {t_['uom']}".strip(),D(t_['etd0']),D(t_['pl0']),
+                    note(t_['ar']) if t_.get('ar') is not None else '-'],-1) for t_ in futl if t_['pk']==pk_]   # Situation = the Critical section's `note`, same text
             if not body: continue
-            k_+=1; sub_(k_,gl_); H.append(table(['Material','Customer','Deliveries / quantity','Next ETD','PO delivery date'],body))
+            k_+=1; sub_(k_,gl_); H.append(table(['Material','Customer','Deliveries / quantity','Next ETD','PO delivery date','Situation'],body))
     notes=subs+([f"Full details: {os.path.basename(dms)} (BOM Material Dashboard – Weekly = every material in risk order)."] if dms else [])
     if notes:
-        H.append('<h2>Notes</h2>'+ul(notes))
+        H.append(f'<h2 style="{EM_ST["h2"]}">Notes</h2>'+ul(notes))
     H.append('</div>')                                       # no signature (user, 18-Nov-2026)
     stem=os.path.join(out_dir,outfile_name("mail"))
-    with open(stem+'.html','w',encoding='utf-8') as f_:
-        f_.write('<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">'
-                 f'<meta name="format-detection" content="telephone=no,date=no"><title>{E(subj)}</title><style>{EMAIL_CSS}</style></head><body>'+'\n'.join(H)+'</body></html>')
-    print(f"DAILY EMAIL: {stem}.html (phone page - open it on the iPhone, or share it) - subject '{subj}'; {len(crit)} critical; ETD alert (future ETDs arriving after the stock-out) "
-          f"{sum(t_['n'] for t_ in futl)} deliveries on {len(futl)} line(s); consumables included",flush=True)
+    page=('<!doctype html><html lang="en"><head><meta charset="utf-8"><meta http-equiv="Content-Type" content="text/html; charset=utf-8">'
+          '<meta name="viewport" content="width=device-width,initial-scale=1"><meta name="format-detection" content="telephone=no,date=no">'
+          f'<title>{E(subj)}</title></head><body style="{EM_ST["body"]}">'+'\n'.join(H)+'</body></html>')
+    with open(stem+'.html','w',encoding='utf-8') as f_: f_.write(page)
+    write_email_eml(stem+'.eml',subj,page)
+    print(f"DAILY EMAIL: {stem}.html (formal, one card per row, Outlook-safe) + {os.path.basename(stem)}.eml (double-click = Outlook draft, add To / Cc) - subject '{subj}'; "
+          f"{len(crit)} critical; ETD alert (future ETDs arriving after the stock-out) {sum(t_['n'] for t_ in futl)} deliveries on {len(futl)} line(s); consumables included",flush=True)
     return stem
+def write_email_eml(path, subj, page):
+    """Outlook draft of the daily email (user 5-Dec-2026): MIME message, html body = the 6_Email page + a plain-text part, header
+       'X-Unsent: 1' = Outlook (Windows) opens it as a NEW unsent message (Send button), not as a received mail. No To / Cc / From
+       (the user's own account and recipients). Same text as the .html - presentation only."""
+    import html as _h
+    from email.message import EmailMessage
+    from email import policy as _pol
+    t_=re.sub(r'(?is)<(style|title|head)[^>]*>.*?</\1>','',page)
+    t_=re.sub(r'(?i)</(p|h2|h3|tr|li|table)>','\n',re.sub(r'(?i)<br\s*/?>','\n',t_)); t_=re.sub(r'(?i)</t[hd]>',' | ',t_)
+    t_=_h.unescape(re.sub(r'<[^>]+>','',t_)); t_='\n'.join(x_.strip(' |') for x_ in t_.splitlines()); t_=re.sub(r'\n{3,}','\n\n',t_).strip()
+    m_=EmailMessage(policy=_pol.SMTP); m_['Subject']=subj; m_['X-Unsent']='1'
+    m_.set_content(t_+'\n'); m_.add_alternative(page,subtype='html')
+    with open(path,'wb') as f_: f_.write(m_.as_bytes())
 def in_lead_time(r):
     """Web pages list a material when its Days of cover (stock only) <= ITS OWN transit lead time (user, 23-Nov-2026; was <= 21 days), OR its first
        stock-zero day is within lead time + RELEASE_WINDOW days (the ALERT's 'ORDER NOW' window; user 23-Nov-2026 "want to see" pallet 535: 18.7 days vs
