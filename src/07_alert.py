@@ -122,6 +122,7 @@ def subst_subs(r):
                 ub=usage_by_customer(dict(up=up,P=Ps,plan_l=pl_,uom=rs.get('uom'))) if up and up.get('days') else None
                 per=e_['per'] if e_['per']!='none in the plan' else ''; first=e_.get('first')
                 txt=f"SCENARIO - if it replaces {str(r.get('name') or m).split(chr(10))[0].strip()} (the whole plan of {m} on its OWN stock + arrivals)"
+        if rs.get('sub_chain'): per,first=rs['sub_chain']             # 'Short from' of the sub-row = the chain (main out -> substitute used until -> shortage), never the main's dates again (user 5-Dec-2026)
         out.append(dict(ev=ev,up=up,ub=ub,need=need,uom=str(rs.get('uom') or ''),lt=rs.get('lt'),
                         sap=rs.get('sap'),cnt=rs.get('cnt'),nxd=(rs['nx'][0] if rs.get('nx') else None),ovd=(rs.get('ovd') or 0) if isinstance(rs.get('ovd'),(int,float)) else 0,
                         sup=f'Substitute {nm} {c}',custs=txt,nc=False,sub=c,
@@ -298,6 +299,15 @@ def sub_cover(rows, d0):
             if zw and all(Pm[j]<=1e-6 for j in range(zw[-1][1]+1,k)): zw[-1][1]=k
             else: zw.append([k,k])
         ztx=', '.join((f"{D(a_)} → beyond {D(b_)}" if b_>=nd-1 else (f"{D(a_)} → {D(b_)}" if b_>a_ else D(a_))) for a_,b_ in zw[:4])+(f" +{len(zw)-4} more" if len(zw)>4 else '')
+        nmm=str(rm['name']).split('\n')[0].strip()
+        for z in ss:                                                     # CHAIN text of the substitute sub-row (user 5-Dec-2026): main out -> substitute used from-until -> then shortage (no second 'short from' with the main's dates)
+            sg=segs(z['use']); zn=str(z['r']['name']).split('\n')[0].strip()
+            if sg:
+                pt='; '.join((f"{D(a_)} → {D(b_)}" if b_>a_ else D(a_)) for a_,b_ in [(a_,b_) for a_,b_,_ in sg[:4]])+(f"; +{len(sg)-4} more" if len(sg)>4 else '')
+                tx=f"{zn} used {pt} (after {nmm} runs out); "+(f"then short from {ztx}" if zero else "then no shortage in the plan")
+            elif own0 is None: tx=f"not needed - {nmm} covers the plan"
+            else: tx=f"nothing to give - {nmm} short from {ztx}"
+            z['r']['sub_chain']=(tx,(d0+pd.Timedelta(days=int(zero[0]))) if zero else None)
         if own0 is not None and any(sum(z['use'])>0 for z in ss):
             zt=(f"with {' / '.join(z['r']['name'] for z in ss)}: stock zero {ztx}" if zero else f"with {' / '.join(z['r']['name'] for z in ss)}: no stock zero in the plan")
             main_t.append(zt); main_n.append(zt)
