@@ -39,7 +39,6 @@ CONSTANTS = {
                            'safety stock service level % per ABC x XYZ class (method A agreed 28-Nov-2026, the % values not confirmed; Settings SAFETY STOCK table)'),
     'SS_LT_SD_PCT':       (25,  'DEFAULT', 'safety stock: lead-time std = 25 % of lead time when the lead time log has < 2 shipments (28-Nov-2026, not confirmed)'),
     'ROP_ORDER_LT_X':     (1,   'DEFAULT', '4_Status REORDER POINT: order qty = Usage/Day x lead time x 1 (4-Dec-2026, not confirmed)'),
-    'EMAIL_ETA_STALE_DAYS': (21, 'USER', "email Situation: PO / PR ETA passed more than 21 days ago is not shown (5-Dec-2026 'no need update PO ETA PR ETA passed >21 days ago')"),
     'ROP_ORDER_COVER_DAYS': (21, 'USER', "4_Status REORDER POINT scenario: order in lots of Usage/Day x 21 days (4-Dec-2026 'add 2 more column for adjust scenario')"),
     'INPUT_MAX_AGE_DAYS': (2,   'DEFAULT', "input check: WARNING when an input file was saved more than 2 days ago (29-Nov-2026, not confirmed; Settings row 'Input file max age (days)' / --max-age N)"),
     'PRINT_MIN_SCALE':    (55,  'DEFAULT', 'A4 landscape print: smallest zoom (%) of the ALERT / Action List / BOM Weekly print (25-Nov-2026, not confirmed)'),

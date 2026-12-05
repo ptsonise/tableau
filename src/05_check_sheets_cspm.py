@@ -82,10 +82,7 @@ def build_checks(DS, mis_path, mrp_path=None, LIMIT_DAYS=30):
             'Quantity cannot be counted in Daily Stock' + (" - MIS lookup failed (RM code missing)" if c.lower().startswith('no material') else ''),
             'Fix the RM code in MIS' if c.lower().startswith('no material') else 'Add the code to the dashboard, or map it to the right material')
     # ---------- OPEN PO (PPC PR_PO, user 3-Dec-2026: the WSA file is frozen; `build_etd_late` = the ETD alert rows) ----------
-    for r_ in ETD_LATE:
-        if r_['plant']<today:
-            add('Open PO','Open PO past its delivery date','High',r_['label'],r_['codes'][0],'',None,'Qty',r_['qty'],
-                f"PR_PO delivery date {r_['plant']:%d-%b}, not received and not on MIS In Transit; PO {r_['po'] or '-'} {r_['shipper'] or ''}".strip(),'Get a new date from the supplier / update the PO delivery date in SAP')
+    # (no 'Open PO past its delivery date' row: a PO / PR ETA before today = delivered, left out in `read_pr_po`, user 5-Dec-2026)
     nod_={}
     for c_,n_,q_,u_,po_,sp_ in ETD_NODATE:                  # one row per material (PPC 'PO' sheet has no delivery date column; no PR line on that PO)
         t_=nod_.setdefault(c_,[n_,0.0,[]]); t_[1]+=q_

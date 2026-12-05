@@ -125,11 +125,11 @@ def ata_days(txt, need, uom=''):
 def eta_days(txt, need, uom=''):
     """'ETA - PO' / 'ETA - PR' text (`pr_po_text`) with every quantity replaced by its days of cover = qty / Usage/Day (user 25-Nov-2026:
        "also pr and po qty make it cover day with that qty"; same rule as `ata_days`). '10-Jan 400,000' -> '10-Jan 11.2 days';
-       'Date passed: 1,234 (..)', '+N more: 5,000 (..)' and 'No date: 800' the same. No Usage/Day = text unchanged. DMS BOM Weekly only."""
+       '+N more: 5,000 (..)' and 'No date: 800' the same. No Usage/Day = text unchanged. DMS BOM Weekly only."""
     if not txt or not need or float(need)<=1e-9: return txt
     f=lambda m_: f"{m_.group(1)}{qty_days(m_.group(2),need,uom)}"
     t=str(txt)
-    for pat in (r'(Date passed: )([\d,]+(?:\.\d+)?)',r'(\+\d+ more: +)([\d,]+(?:\.\d+)?)',r'(No date: )([\d,]+(?:\.\d+)?)'):
+    for pat in (r'(\+\d+ more: +)([\d,]+(?:\.\d+)?)',r'(No date: )([\d,]+(?:\.\d+)?)'):
         t=re.sub(pat,f,t)
     return re.sub(r'(\b\d{2}-[A-Za-z]{3} )([\d,]+(?:\.\d+)?)(?![\d.]| days)',f,t)
 def ata_show(txt, codes, need, uom=''):
