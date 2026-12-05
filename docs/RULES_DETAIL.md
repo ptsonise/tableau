@@ -308,8 +308,8 @@ title, the others 'header: value' from `data-l`, red left border; red column sta
 only 'the attached' dropped from the Notes line). Old `.eml` files of earlier runs still go to backup (`_FINAL_RX`).
 **Formal + Outlook draft** (user 5-Dec-2026 '6.email, i want formal like html email but can open in outlook'; replaces the 3-Dec 'HTML only' file rule, same words / numbers / tables):
 `6_Email_<date>.html` = formal letter look: 'Daily Material Status' + 'base date' line over a navy rule (the subject is no longer an h1 in the body; it is the page title + the .eml Subject),
-Calibri 11 pt text, navy section headings with a grey rule, tables = navy header, grey 1 px borders, zebra rows, red 'Stock zero' column (no wrap). EVERY style inline (`EM_ST`, src/09)
-because Outlook desktop (Word renderer) drops `<style>` rules, flex, max-width; the `<style>` block (`EMAIL_CSS`) only turns rows into cards under 640 px (iPhone Mail / Safari, !important).
+Calibri 11 pt text, navy section headings with a grey rule. **Cards, no tables** (user 5-Dec-2026, Outlook iOS showed the wide table: 'I dont want table like this, i want like this' + the iPhone card picture): every row = a bordered one-cell card at EVERY width (`table` in `write_daily_email`): bold title (Material) + 'header: value' lines, left bar red (critical) / navy (ETD), the 'Stock zero' value red; no `<style>` block, no media query (`EMAIL_CSS` deleted). EVERY style inline (`EM_ST`, src/09)
+because Outlook desktop (Word renderer) and Outlook iOS drop `<style>` rules, media queries, flex, max-width.
 `6_Email_<date>.eml` (`write_email_eml`) = MIME multipart/alternative (plain text + the same html), header 'X-Unsent: 1' = double-click opens it in Outlook (Windows) as a NEW draft
 with the subject filled in; no From / To / Cc (user's account + recipients). Test 5-Dec-2026 (regress): every other output SAME; email text word for word the same except the header lines.
 

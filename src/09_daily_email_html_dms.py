@@ -25,15 +25,12 @@ EM_ST={'body':EM_FONT+'font-size:11pt;color:#1F1F1F;line-height:1.4;margin:0;pad
        'p':EM_FONT+'font-size:11pt;margin:0 0 10px 0;',
        'h2':EM_FONT+'font-size:12.5pt;font-weight:bold;color:#1F3864;margin:18px 0 4px 0;padding:0 0 3px 0;border-bottom:1px solid #BFBFBF;',
        'h3':EM_FONT+'font-size:11pt;font-weight:bold;color:#1F3864;margin:12px 0 4px 0;',
-       'tab':'border-collapse:collapse;width:100%;margin:2px 0 12px 0;'+EM_FONT,
-       'th':EM_FONT+'font-size:10pt;font-weight:bold;color:#FFFFFF;background:#1F3864;text-align:left;padding:5px 7px;border:1px solid #1F3864;',
-       'td':EM_FONT+'font-size:10pt;color:#1F1F1F;padding:5px 7px;border:1px solid #BFBFBF;vertical-align:top;',
-       'tdz':'background:#F2F2F2;', 'red':'color:#C00000;font-weight:bold;white-space:nowrap;',
+       'card':'border-collapse:separate;width:100%;margin:0 0 10px 0;border:1px solid #D0D5DD;',
+       'cell':EM_FONT+'padding:8px 12px;vertical-align:top;background:#FFFFFF;',
+       'ct':EM_FONT+'font-size:12pt;font-weight:bold;color:#1F1F1F;margin:0 0 4px 0;',
+       'cl':EM_FONT+'font-size:10.5pt;color:#1F1F1F;margin:0 0 3px 0;', 'lab':'color:#667085;',
+       'red':'color:#C00000;font-weight:bold;',
        'ul':EM_FONT+'font-size:10.5pt;margin:0 0 10px 0;padding-left:22px;', 'li':'margin:0 0 4px 0;'}
-EMAIL_CSS=('@media only screen and (max-width:640px){.t thead{display:none!important}.t,.t tbody,.t tr,.t td{display:block!important;width:auto!important}'
-  '.t tr{border:1px solid #BFBFBF!important;border-left:4px solid #C00000!important;margin:0 0 10px 0!important;padding:6px 8px!important}'
-  '.t td{border:0!important;background:none!important;padding:2px 0!important;font-size:11pt!important}.t td:first-child{font-weight:bold!important;font-size:12pt!important}'
-  '.t td:not(:first-child)::before{content:attr(data-l)": ";color:#595959;font-weight:normal}}')   # phone: one card per row (iPhone Mail / Safari)
 def write_daily_email(rows, d0, out_dir, dms=None):
     """Daily email to top management, written from the ALERT rows (the same rows as the ALERT of 1_MRP / Inbound /
        4_Status) in the layout of the email the user sends (18-Nov-2026 sample): Dear all, intro, Needs attention, lead-in line, '1. Critical' + one line with '1.1 Raw Materials' / '1.2 Packaging' / '1.3 Consumables' tables (stock-out inside
@@ -121,14 +118,17 @@ def write_daily_email(rows, d0, out_dir, dms=None):
     nxt_=[r for k_ in (1,2,3) for r in bk_[k_]]
     subj=f"Daily Material Status – {pd.Timestamp(d0):%d-%b-%Y} | "+(f"Out of stock today: {_nm([mat(r) for r in bk_[0]])}" if bk_[0]
           else (f"Next stock-out: {mat(nxt_[0])} {D(_fd(nxt_[0]))}" if nxt_ else (f"Next stock-out: {mat(later_[0])} {D(_fd(later_[0]))}" if later_ else 'no stock-out in the plan')))
-    def table(hd,body):                                      # inline styles (Outlook); class t / data-l = the phone card CSS (EMAIL_CSS)
-        def td_(j_,v_,hl_,z_):
-            return (f'<td data-l="{E(hd[j_])}" style="{EM_ST["td"]}{EM_ST["tdz"] if z_ else ""}{EM_ST["red"] if j_==hl_ else ""}">'
-                    +E(v_).replace(chr(10),"<br>")+'</td>')
-        return (f'<table class="t" role="table" width="100%" cellpadding="0" cellspacing="0" border="0" style="{EM_ST["tab"]}"><thead><tr>'
-                +''.join(f'<th style="{EM_ST["th"]}">{E(h_)}</th>' for h_ in hd)+'</tr></thead><tbody>'
-                +''.join('<tr>'+''.join(td_(j_,v_,hl,i_%2) for j_,v_ in enumerate(vals))+'</tr>' for i_,(vals,hl) in enumerate(body))
-                +'</tbody></table>')                         # hl = the column in red; odd rows grey (zebra)
+    def table(hd,body):                                      # ONE CARD PER ROW, everywhere (user 5-Dec-2026 'I dont want table like this, i want like this':
+        # Outlook iOS showed the wide table): a bordered one-cell table per row, coloured left bar (red = critical, navy = ETD), column 0 = bold title,
+        # the others 'header: value' lines; hl = the value in red. Inline styles only (Outlook desktop / iOS, iPhone Mail).
+        bar_='#C00000' if any(hl_>=0 for _,hl_ in body) else '#1F3864'; o_=[]
+        for vals,hl in body:
+            ln_=''.join(f'<p style="{EM_ST["cl"]}"><span style="{EM_ST["lab"]}">{E(hd[j_])}:</span> '
+                        +(f'<span style="{EM_ST["red"]}">' if j_==hl else '<span>')+E(v_).replace(chr(10),"<br>")+'</span></p>'
+                        for j_,v_ in enumerate(vals) if j_)
+            o_.append(f'<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="{EM_ST["card"]}border-left:4px solid {bar_};">'
+                      f'<tr><td style="{EM_ST["cell"]}"><p style="{EM_ST["ct"]}">{E(vals[0])}</p>{ln_}</td></tr></table>')
+        return ''.join(o_)
     def ul(items): return f'<ul style="{EM_ST["ul"]}">'+''.join(f'<li style="{EM_ST["li"]}">{E(a_)}</li>' for a_ in items)+'</ul>'
     P=lambda t_: f'<p style="{EM_ST["p"]}">{E(t_)}</p>'
     intro=f"Here is today's raw material, packaging and consumables status, based on SAP MB52 + the physical count, the module plan, and PPC In_Transit arrival dates (Final AtA) (base date {pd.Timestamp(d0):%d-%b-%Y})."
@@ -185,10 +185,10 @@ def write_daily_email(rows, d0, out_dir, dms=None):
     stem=os.path.join(out_dir,outfile_name("mail"))
     page=('<!doctype html><html lang="en"><head><meta charset="utf-8"><meta http-equiv="Content-Type" content="text/html; charset=utf-8">'
           '<meta name="viewport" content="width=device-width,initial-scale=1"><meta name="format-detection" content="telephone=no,date=no">'
-          f'<title>{E(subj)}</title><style>{EMAIL_CSS}</style></head><body style="{EM_ST["body"]}">'+'\n'.join(H)+'</body></html>')
+          f'<title>{E(subj)}</title></head><body style="{EM_ST["body"]}">'+'\n'.join(H)+'</body></html>')
     with open(stem+'.html','w',encoding='utf-8') as f_: f_.write(page)
     write_email_eml(stem+'.eml',subj,page)
-    print(f"DAILY EMAIL: {stem}.html (formal, Outlook-safe; phone = cards) + {os.path.basename(stem)}.eml (double-click = Outlook draft, add To / Cc) - subject '{subj}'; "
+    print(f"DAILY EMAIL: {stem}.html (formal, one card per row, Outlook-safe) + {os.path.basename(stem)}.eml (double-click = Outlook draft, add To / Cc) - subject '{subj}'; "
           f"{len(crit)} critical; ETD alert (future ETDs arriving after the stock-out) {sum(t_['n'] for t_ in futl)} deliveries on {len(futl)} line(s); consumables included",flush=True)
     return stem
 def write_email_eml(path, subj, page):
