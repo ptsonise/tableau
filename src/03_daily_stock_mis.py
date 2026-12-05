@@ -274,7 +274,7 @@ def build_daily_stock(mis_path, start=None, ndays=None):
         c_=str(c_ or '').strip()
         if not CODE.match(c_) or c_.upper().startswith('JW') or c_ in known_ or q_<=0 or pd.isna(d_) or d_<start or not plan_line_ok(ln_,oem_,co_,plant,all_lines=True): continue      # which materials exist = all lines (4b_Status_L1-4 keeps the same materials)
         nm_=str((cn_.get(c_) or [None]*4)[3] or '').strip()
-        if nm_ and nm_.lower() in dash_names_: continue
+        if nm_ and nm_.lower() in dash_names_ and not c_.upper().endswith('-DCR'): continue      # a '-DCR' code is its OWN material, not the alternate of the base code with the same Common Name (user 4-Dec-2026)
         x_=extra_.setdefault(c_,dict(desc=ds_,bn={},name=nm_)); k_=str(bn_ or '').strip(); x_['bn'][k_]=x_['bn'].get(k_,0.0)+q_
     # raw materials of the PPC sheet 'Usage per module' that the MIS list does not have (e.g. labels): planned too
     ubm_=load_user_bom_rm(SETTINGS_SRC[0]) if SETTINGS_SRC and SETTINGS_SRC[0] else {}
@@ -284,7 +284,7 @@ def build_daily_stock(mis_path, start=None, ndays=None):
             BOM_UNPLANNED[c_]=str(mt_.get('desc') or '')[:40]      # warned in `rm_plan_from_mis` only when a customer would use it (MIS BOM first)
         if not CODE.match(c_) or c_ in known_ or c_ in extra_: continue
         nm_=str((cn_.get(c_) or [None]*4)[3] or '').strip()
-        if nm_ and nm_.lower() in dash_names_: continue           # alternate code of a listed material
+        if nm_ and nm_.lower() in dash_names_ and not c_.upper().endswith('-DCR'): continue           # alternate code of a listed material ('-DCR' = its own material, user 4-Dec-2026)
         ti_=tape_info(mt_.get('desc') if tape_info(mt_.get('desc')) else (cn_.get(c_) or [None,None])[1])
         if ti_ and any((tape_info(b_.get('desc')) or ())[:2]==ti_[:2] for b_ in blocks): continue   # another roll length of a listed tape
         extra_[c_]=dict(desc=mt_.get('desc'),bn={str(mt_.get('mtype') or 'Your BOM'):1.0},name=nm_ or str(mt_.get('desc') or c_))
