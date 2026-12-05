@@ -535,7 +535,7 @@ def make_substitute_advice_xlsx(A, DS, d0, path, mis_path=None):
     set_print(ws,'Substitute Advice'); wb.save(path)
     return nmat,nwith
 
-# ===================== In Transit Status: MIS 'In Transit' STATUS column analysed =====================
+# ===================== In Transit Status: PPC 'In_Transit' STATUS column analysed =====================
 IT_GROUPS=['In transit','At origin','At port (POD)','Held (customs / issue)','Partly received - rest pending / in transit','Transloaded at warehouse','Delivered','Other','No status']
 def it_status_group(t):
     """Group the free-text MIS STATUS into a few statuses (the exact MIS text stays on the detail rows)."""

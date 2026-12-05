@@ -1190,7 +1190,7 @@ def attach_suppliers(DS, extra=()):
         for mk_ in ('FLAT','XINYI','KIBING'):
             if mk_ in u: return mk_
         # no make: a supplier row already there for the SAME vendor (`_vend_hit` = the Settings ALLOWED VENDORS rule) - user 1-Dec-2026 RTV
-        # 'Huitian' (open PO) = 'SHANGHAI HUITIAN NEW MATERIAL CO.,LTD' (MIS In Transit) was two supplier rows
+        # 'Huitian' (open PO) = 'SHANGHAI HUITIAN NEW MATERIAL CO.,LTD' (PPC In_Transit) was two supplier rows
         return next((k_ for k_ in have if k_ and k_!='Unassigned' and _vend_hit(k_,name)),name)
     # stock by supplier from the MB52 BATCHES (your Batch Master); MIS RM Status 'Make' only when no batch can be named
     bmk={}

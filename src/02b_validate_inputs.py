@@ -18,7 +18,7 @@ INPUT_SPEC=[
  dict(file='PPC',sheet=(UPM_NAME,),use='calc',need=True,row='Material code',          # THE BOM source (user 4-Dec-2026): one column per customer, '(Imperial)' column = the Imperial line only
       cols=('Category','Material code','Unit'),key=('Material code',),dup=('Material code',)),
  dict(file='PPC',sheet=('WSA_Arizona_OEM Prod Plan',),use='calc',need=True,cols=()),   # THE module plan (user 1-Dec-2026: WSA + OEM lines count, Arizona ignored)
- dict(file='MIS',sheet=('In Transit',),use='calc',need=False,row='Description',
+ dict(file='PPC',sheet=('In_Transit',),use='calc',need=False,row='Description',       # in transit = PPC In_Transit (user 5-Dec-2026, rule 10)
       cols=('Supplier Name','Description','Final Pending Qty','Final AtA','Final RM Code','ETD','ETA as Per Booking|Revised ETA Port','HBLNo.|MBL','Invoice Number','PO'),
       warn_cols=('ETD','ETA as Per Booking|Revised ETA Port','HBLNo.|MBL','Invoice Number','PO'),
       num=('Final Pending Qty',),date=('ETD','Final AtA','Revised ETA Port','ETA as Per Booking'),sev_date='WARNING',

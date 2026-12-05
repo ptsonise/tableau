@@ -881,11 +881,11 @@ def write_alert_formulas(wb, rows, d0):
     return fx
 ETD_LATE=[]        # open PO lines not shipped yet (PPC PR_PO, `build_etd_late`), ETD passed or to come (Inbound + 1_MRP + daily email + 5_Web + Check)
 ETD_SHEET='ETD alert'
-ETD_SOON=7         # 'Ships within 7 days': ETD this close and still not on MIS In Transit
+ETD_SOON=7         # 'Ships within 7 days': ETD this close and still not on PPC In_Transit
 ETD_NODATE=[]      # open PO lines (PPC PR_PO) with no delivery date: (code, name, qty, uom, PO, supplier) - Check rows, in no ETD / cover
 def build_etd_late(DS):
     """ETD alert rows from PPC PR_PO (user 3-Dec-2026: the WSA file is frozen): every open PO line not shipped yet (`prpo_open_po`: net of SAP GR
-       and MIS In Transit) of a material in the MRP. PR_PO 'Delivery Date' = plant arrival date; ETD = delivery date - the material's transit lead
+       and PPC In_Transit) of a material in the MRP. PR_PO 'Delivery Date' = plant arrival date; ETD = delivery date - the material's transit lead
        time (`LT_BY_CODE`, the same lead time as every day threshold); ETD passed = base date + lead time if it ships today. Dead supplier = shown, not counted."""
     ETD_LATE.clear(); ETD_NODATE.clear(); base_=pd.Timestamp(base_d0()).normalize(); seen=set()
     for b in DS['blocks']:
@@ -899,7 +899,7 @@ def build_etd_late(DS):
             eta_=(base_+pd.Timedelta(days=tr_)) if passed else pd_
             ETD_LATE.append(dict(sheet='',label=nm_,codes=[m_],uom=u_,po=z['po'] or '-',shipper=z['sup'] or '',qty=z['qty'],etd=etd_,late=(base_-etd_).days,passed=passed,
                                  plant=pd_,transit=tr_,eta_now=eta_,delay=(eta_-pd_).days,dead=z['dead'],base=base_,
-                                 status=('ETD passed, not on MIS In Transit' if passed else 'Not shipped yet')+(' · supplier no customer may use - not counted' if z['dead'] else '')))
+                                 status=('ETD passed, not on PPC In_Transit' if passed else 'Not shipped yet')+(' · supplier no customer may use - not counted' if z['dead'] else '')))
     np_=sum(1 for r_ in ETD_LATE if r_['passed']); old_=max((r_['late'] for r_ in ETD_LATE if r_['passed']),default=None)
     print(f"ETD alert (PPC PR_PO open PO lines not shipped yet): {len(ETD_LATE)} line(s) - ETD passed {np_}"+(f" (oldest {old_} days ago)" if old_ is not None else '')
           +f", ETD to come {len(ETD_LATE)-np_} ({sum(1 for r_ in ETD_LATE if not r_['passed'] and -r_['late']<=ETD_SOON)} within {ETD_SOON} days); no delivery date: {len(ETD_NODATE)} line(s) (Check)",flush=True)
@@ -949,7 +949,7 @@ def write_etd_late_sheet(wb, rows, where):
     info.sort(key=lambda t_:(t_[6],-t_[0]['late'] if t_[0]['passed'] else 0,t_[0]['etd'],t_[0]['label']))
     cnt=Counter(t_[6] for t_ in info)
     ws['A1']='ETD alert - open POs not shipped yet (PPC PR_PO)'; ws['A1'].font=F(size=20,bold=True,color='1F3864')
-    ws['A2']=(f"Open PO lines of PPC PR_PO (SAP) not received and not on MIS In Transit (base date {base_:%d-%b-%Y}). " if base_ is not None else "Open PO lines of PPC PR_PO (SAP) not received and not on MIS In Transit. ")+\
+    ws['A2']=(f"Open PO lines of PPC PR_PO (SAP) not received and not on PPC In_Transit (base date {base_:%d-%b-%Y}). " if base_ is not None else "Open PO lines of PPC PR_PO (SAP) not received and not on PPC In_Transit. ")+\
              (f"Alert: ARRIVES AFTER STOCK-OUT = expected arrival after the material's first stock-zero day; ETD PASSED; SHIPS WITHIN {ETD_SOON} DAYS; ON PLAN. "
               "Delivery date = PR_PO 'Delivery Date' (plant arrival); ETD = delivery date - transit lead time; ETD passed = base date + lead time if it ships today. "
               "Open PO is in 'Inv. Days (stock + in transit + Open PO)' only. "+where)

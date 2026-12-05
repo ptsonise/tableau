@@ -211,8 +211,8 @@ class _CachedWB:
             if name not in self.sheetnames:          # a sheet missing from an input file: warn once and carry on with no rows
                 print(f"NOTE: sheet '{name}' not found in {os.path.basename(self._path)} - that part is skipped")
                 self._s[name]=_CachedSheet([],name); return self._s[name]
-            rows=[tuple(r) for r in self._wb[name].iter_rows(values_only=True)]
-            if name=='In Transit' and rows and _is_mis_file(self._path): rows=ppc_it_rows(rows)   # IN TRANSIT = MIS 'In Transit' (user 30-Nov-2026; was PPC In_Transit)
+            rows=ppc_it_raw() if (name=='In Transit' and _is_mis_file(self._path)) else [tuple(r) for r in self._wb[name].iter_rows(values_only=True)]   # IN TRANSIT = PPC 'In_Transit' (user 5-Dec-2026, rule 10)
+            if name=='In Transit' and rows and _is_mis_file(self._path): rows=ppc_it_rows(rows)
             if name=='In Transit' and rows: rows=normalize_in_transit(rows,self)     # fixed column layout + checked material code
             if name=='MB52' and rows and USER_MB52[0] and _is_mis_file(self._path): rows=user_mb52_rows(rows,self)   # stock from YOUR MB52
             if name in UNIT_SHEETS and rows:                 # quantities in YOUR BOM unit (user 26-Nov-2026)
@@ -222,7 +222,7 @@ class _CachedWB:
         return self._s[name]
     def __contains__(self,name): return name in self.sheetnames
 PPC_IT_NOTE=[False]
-LT_RCV=[]          # MIS In Transit lines with RECEIPT evidence this run (PPC GRN > 0 or SAP GR posted) -> lead time log (`lt_log_update`, src/12)
+LT_RCV=[]          # PPC In_Transit lines with RECEIPT evidence this run (PPC GRN > 0 or SAP GR posted) -> lead time log (`lt_log_update`, src/12)
 LT_TRACE={}        # (invoice, PO, description) -> traced material code (`normalize_in_transit`), so the log uses the same code as in transit
 PPC_NODATE=[]      # read_ppc_in_transit: pending lines with no arrival date (not counted)
 def _ppc_it_date(ata2, ata, eta, has_ata2, has_ata):
@@ -261,7 +261,7 @@ def _ppc_nodate_txt(desc, inv, q, miss=None):
     try: q_=f"{float(q):,.0f}"
     except Exception: q_=str(q)
     return f"{' '.join(str(desc or '').split())[:40]} inv {inv} qty {q_}"+(f" (no {' / '.join(miss)})" if miss else '')
-GR_OFF_PO={}       # (PO, MIS code, supplier) -> qty `gr_in_stock` took off MIS In Transit (MIS unit) = in stock; `read_pr_po` keeps it off the open PO too (user 3-Dec-2026)
+GR_OFF_PO={}       # (PO, MIS code, supplier) -> qty `gr_in_stock` took off PPC In_Transit (MIS unit) = in stock; `read_pr_po` keeps it off the open PO too (user 3-Dec-2026)
 GR_DOUBLE=[None]   # (user 29-Nov-2026 '5 A') PPC In_Transit quantities left out because SAP GR is already in the MB52 stock: list of texts
 _GR_IDX=[None]
 GR_INV_HEADS=('Invoice Number','Invoice No','Invoice No.','Invoice','Reference','Ref. Doc. No.','Reference Document')   # = INPUT_SPEC GR row (one list)
@@ -344,13 +344,11 @@ def _gr_double_index():
         if abs(t_)>1e-9: idx[k_]=t_
     _GR_IDX[0]=(idx,cnt,mb_,uns,root,mroot); return _GR_IDX[0]
 def _mis_grn_index():
-    """MIS In Transit (`it_src`) -> {(invoice key, Final RM Code): 'PPC GRN'} = the receipts MIS already shows (taken off its 'Final Pending Qty.')."""
+    """PPC In_Transit (`it_src`) -> {(invoice key, Final RM Code): 'PPC GRN'} = the receipts MIS already shows (taken off its 'Final Pending Qty.')."""
     out={}
     try:
-        p_=it_src(); rows=[]                                                 # the RAW sheet (MIS units = SAP Unit of Entry): wb_ro's 'In Transit' is built FROM this check
-        if p_:
-            w_=wb_ro(p_); rows=[tuple(r) for r in w_._wb['In Transit'].iter_rows(values_only=True)] if 'In Transit' in w_.sheetnames else []
-    except Exception as ex_: stop_run('reading MIS In Transit (PPC GRN) for the SAP GR double-count check',ex_,file=it_src(),sheet='In Transit')
+        rows=ppc_it_raw()                                                    # the RAW PPC In_Transit sheet (units = SAP Unit of Entry): wb_ro's 'In Transit' is built FROM this check
+    except Exception as ex_: stop_run('reading PPC In_Transit (PPC GRN) for the SAP GR double-count check',ex_,file=it_src(),sheet='In_Transit')
     hi=next((i for i,r in enumerate(rows[:30]) if r and {'Invoice Number','PPC GRN'}<={str(x or '').strip() for x in r}),None)
     if hi is None: return out
     h=[str(x or '').strip() for x in rows[hi]]; iV,iG=h.index('Invoice Number'),h.index('PPC GRN')
@@ -364,7 +362,7 @@ def _gr_unseen(idd):
     """SAP GR not yet in MIS (user 3-Dec-2026, 333 glass invoice 81118798: SAP GR 3,420 on 28-Nov = MIS PPC GRN 3,420, SAP GR 9,180 on 02-Dec not in MIS yet).
        GR keys and MIS keys that share an invoice number (same material) = one group; the group's MIS PPC GRN covers its OLDEST SAP postings first, the
        rest is 'unseen' (MIS shows it still pending). Returns (root = {(invoice number, material): group}, {GR key: [(date, qty, unseen qty)]},
-       groups that hold a MIS In Transit line).
+       groups that hold a PPC In_Transit line).
        ONE rule for in transit (`gr_in_stock`) and the count roll-forward (`gr_unseen_part` -> `sap_gr_since_count`)."""
     mis_=_mis_grn_index(); par={}
     def fnd(x):
@@ -391,7 +389,7 @@ def _gr_unseen(idd):
             uns.setdefault(k_,[]).append((d_,q_,q_-c_))
     return root,uns,{root[(k_[0].split('/')[0],k_[1])] for k_ in mis_ if k_[0]}
 def gr_unseen_part(invoice, code, date):
-    """Share (0..1) of the SAP GR postings of this invoice + SAP material on this date that MIS In Transit does not show yet (`_gr_unseen`);
+    """Share (0..1) of the SAP GR postings of this invoice + SAP material on this date that PPC In_Transit does not show yet (`_gr_unseen`);
        None = no MIS line of this material shares an invoice number with it (caller keeps its own rule)."""
     if not PPC_SRC[0]: return None
     k_=(_inv_key(invoice),str(code or '').strip().upper())
@@ -402,7 +400,7 @@ def gr_unseen_part(invoice, code, date):
     q_=sum(p_[0] for p_ in ps_)
     return (sum(p_[1] for p_ in ps_)/q_) if abs(q_)>1e-9 else 1.0
 def gr_in_stock(invoice, codes, qty, used):
-    """Option A (user 29-Nov-2026): the part of a pending in-transit line (MIS In Transit since 30-Nov-2026) that SAP already posted (PPC GR: same invoice + material,
+    """Option A (user 29-Nov-2026): the part of a pending in-transit line (PPC In_Transit since 30-Nov-2026) that SAP already posted (PPC GR: same invoice + material,
        Posting Date on / before the MB52 date) is IN the MB52 stock -> counted twice -> taken off in transit. Only the posted qty leaves
        (a partial GR keeps the rest); one GR qty is used once over the lines of that invoice + material (`used` = per reader, sheet order).
        A counted material (its PPC code in the PPC Count): only the SAP GR posted AFTER its count date leaves (user 1-Dec-2026 'Count + SAP GR':
@@ -429,19 +427,28 @@ def gr_in_stock(invoice, codes, qty, used):
     return 0.0,None
 def gr_double_note():
     """One NOTE (run summary) with the quantities taken off by `gr_in_stock`."""
-    if GR_DOUBLE[0]: print(f"NOTE: {len(GR_DOUBLE[0])} MIS In Transit line(s) reduced - SAP GR already posted, so the MB52 stock holds that part (user 29-Nov-2026 '5 A'): "
+    if GR_DOUBLE[0]: print(f"NOTE: {len(GR_DOUBLE[0])} PPC In_Transit line(s) reduced - SAP GR already posted, so the MB52 stock holds that part (user 29-Nov-2026 '5 A'): "
                            +'; '.join(GR_DOUBLE[0][:10])+(' ...' if len(GR_DOUBLE[0])>10 else ''),flush=True)
 def it_src():
-    """The file with the in-transit sheet = your MIS RM Dashboard (sheet 'In Transit'; user 30-Nov-2026 "from now on, get data from
-       sheet In Transit of MIS" - was PPC In_Transit since 21-Nov-2026). ONE source for 1_MRP (`ppc_it_rows`) and 2_WSA (`ppc_arrivals`)."""
-    return MIS_PATH_[0] or globals().get('MIS')
+    """The file with the in-transit sheet = your PPC workbook (sheet 'In_Transit'; user 5-Dec-2026 rule 10 'All calculations must come from ppc only';
+       was the PPC 'In_Transit' 30-Nov..5-Dec-2026). ONE source for 1_MRP (`ppc_it_rows`) and 2_WSA (`ppc_arrivals`)."""
+    return PPC_SRC[0]
+def ppc_it_raw():
+    """Raw rows of the PPC In_Transit sheet ([] = no PPC file / no such sheet: no in transit + WARNING once). The PPC 'In_Transit' sheet is NOT read."""
+    p_=PPC_SRC[0]
+    if not p_: return []
+    w_=_wb_ro_raw(p_); sn_=_it_sheet(w_.sheetnames)
+    if sn_ is None:
+        if not PPC_IT_NOTE[0]: print(f"WARNING: NO IN TRANSIT this run - {os.path.basename(p_)} has no sheet 'In_Transit' (in transit = PPC In_Transit only)",flush=True)
+        PPC_IT_NOTE[0]=True; return []
+    return [tuple(r) for r in w_._wb[sn_].iter_rows(values_only=True)]
 def ppc_it_rows(mis_rows):
-    """User 30-Nov-2026: in transit = the MIS 'In Transit' sheet (same columns as the PPC In_Transit it replaces). Every reader of
+    """User 30-Nov-2026: in transit = the PPC 'In_Transit' sheet (same columns as the PPC In_Transit it replaces). Every reader of
        that sheet (1_MRP projection, ALERT, dashboards, email, Check, In Transit Status, glass split by BL#) gets its rows after the
        SAME rules as WSA column T (`read_ppc_in_transit`): date 'Final AtA' = `_ppc_it_date` (Final ATA2 only when Final AtA has a
        date, else Revised ETA Port + 5; no date = line left out); 'Final Pending Qty.' blank = Final Qty. - PPC GRN; a pending line
        needs ETD + ETA + BL# + Final AtA; SAP GR already in MB52 taken off (`gr_in_stock`). PPC In_Transit is NOT read any more."""
-    p_=it_src(); sn='In Transit'; raw=[]; empty=0
+    p_=it_src(); sn=_it_sheet(wb_ro(p_).sheetnames) if p_ else 'In_Transit'; raw=[]; empty=0
     for r in mis_rows or []:
         if not any(v not in (None,'') for v in r):
             empty+=1
@@ -450,11 +457,11 @@ def ppc_it_rows(mis_rows):
         empty=0; raw.append(tuple(r))
     hi=next((k for k,r in enumerate(raw[:30]) if sum(k_ in {_hnorm(v) for v in r} for k_ in IT_HDR_KEYS)>=2),None)
     if hi is None and raw:              # the sheet has rows but no header the script knows (renamed / moved header row)
-        stop_run('reading in transit (MIS In Transit)',file=p_,sheet=sn,why=f'no header row found in the first 30 rows (needs 2+ of: {", ".join(sorted(IT_HDR_KEYS))})')
+        stop_run('reading in transit (PPC In_Transit)',file=p_,sheet=sn,why=f'no header row found in the first 30 rows (needs 2+ of: {", ".join(sorted(IT_HDR_KEYS))})')
     if hi is None:
         if not PPC_IT_NOTE[0]:
             PPC_IT_NOTE[0]=True
-            print(f"WARNING: NO IN TRANSIT this run - {os.path.basename(p_ or 'MIS')} sheet 'In Transit' has no rows (in transit = MIS In Transit only)",flush=True)
+            print(f"WARNING: NO IN TRANSIT this run - {os.path.basename(p_ or 'PPC')} sheet 'In_Transit' has no rows (in transit = PPC In_Transit only)",flush=True)
         return [tuple(mis_rows[0])] if mis_rows else []
     hdr=[str(h).strip() if h is not None else '' for h in raw[hi]]; hn=[_hnorm(h) for h in hdr]
     ix=lambda *ns: next((hn.index(n) for n in ns if n in hn),None)
@@ -496,9 +503,9 @@ def ppc_it_rows(mis_rows):
         out.append(tuple(r))
     if not PPC_IT_NOTE[0]:
         PPC_IT_NOTE[0]=True
-        print(f"IN TRANSIT = {os.path.basename(p_ or 'MIS')} sheet '{sn}' ONLY ({len(out)-1} lines; PPC In_Transit is not used - user 30-Nov-2026)",flush=True)
+        print(f"IN TRANSIT = {os.path.basename(p_ or 'PPC')} sheet '{sn}' ONLY ({len(out)-1} lines; the PPC In_Transit sheet is not used - user 5-Dec-2026, rule 10)",flush=True)
         gr_double_note()
-        if nod_: print(f"NOTE: {len(nod_)} MIS In Transit line(s) with a pending qty are NOT counted as in transit - a line needs ETD + ETA + BL# + Final AtA "
+        if nod_: print(f"NOTE: {len(nod_)} PPC In_Transit line(s) with a pending qty are NOT counted as in transit - a line needs ETD + ETA + BL# + Final AtA "
                        "(user, 21-Nov-2026): "+'; '.join(nod_[:10])+(' ...' if len(nod_)>10 else ''),flush=True)
     return out
 # ---------- PPC In_Transit: column layout by header name, and the material code checked against the shipment description ----------
@@ -582,7 +589,7 @@ def normalize_in_transit(rows, wbc):
         r=list(fixed[k]); c=str(r[iF] or '').strip()
         if not c or not bom_unit(c): continue
         for j in (iQ,iFQ,iG):
-            if isinstance(r[j],(int,float)) and not isinstance(r[j],bool) and r[j]: r[j]=to_bom(c,r[j],None,r[iS],'MIS In Transit (1_MRP)',log=j==iQ)
+            if isinstance(r[j],(int,float)) and not isinstance(r[j],bool) and r[j]: r[j]=to_bom(c,r[j],None,r[iS],'PPC In_Transit (1_MRP)',log=j==iQ)
         fixed[k]=tuple(r)
     return fixed
 
@@ -942,7 +949,7 @@ def materials_calc(AD):
 
 def write_inbound(path, rows, ppc):
     """3_Inbound: sheets 'Materials' (one row per MRP material, `materials_calc`), 'Below zero' (every period from -> to where Plant Days or
-       Plant + Port Days (MIS In Transit) are below 0), 'PPC In Transit' (every MIS In Transit line, the BOM material it was traced to and why)
+       Plant + Port Days (PPC In_Transit) are below 0), 'PPC In Transit' (every PPC In_Transit line, the BOM material it was traced to and why)
        and 'Read me'. Was: Summary / Below zero from the aligned WSA plan + 'Other materials' (WSA file dropped 4-Dec-2026, one run, one source)."""
     wb=Workbook(); AR='Calibri'; wb.remove(wb.active)
     bf=Font(name=AR,size=10); hf=Font(name=AR,bold=True,color='FFFFFF',size=10); ttl=Font(name=AR,bold=True,size=12)
@@ -951,7 +958,7 @@ def write_inbound(path, rows, ppc):
     ws['A1']='Materials - the planning-sheet calculation for every MRP material (calculated by the script from MIS, the PPC workbook and Settings)'; ws['A1'].font=ttl
     ws['A2']=('Balance = stock today (MB52 / PPC count + JW at the OEM) minus the demand of the days before (it may go below 0 here, the cover calculations of the other outputs never do); '
               'Demand = module plan x BOM (every line, OEM included); Plant Days = Balance / Demand; Plant + Port Days (PPC In Transit) = (Balance + arrivals of your '
-              f"MIS In Transit up to that day) / Demand{(' - ' + ppc['src']) if ppc and ppc.get('src') else ' - no MIS In Transit sheet found'}. "
+              f"PPC In_Transit up to that day) / Demand{(' - ' + ppc['src']) if ppc and ppc.get('src') else ' - no PPC In_Transit sheet found'}. "
               'Solar cells are not in the MRP, so they are not listed.'); ws['A2'].font=bf
     hd=['Material','Code','Type','UOM','Stock today','Demand next 7 days','Demand next 30 days','Plant Days today','Plant + Port Days (PPC In Transit) today',
         'Plant Days < 0 (from \u2192 to)','Plant + Port Days (PPC In Transit) < 0 (from \u2192 to)','PPC In Transit qty (all)','Next PPC arrival','Next PPC arrival qty']
@@ -974,8 +981,8 @@ def write_inbound(path, rows, ppc):
     ws.freeze_panes='B5'; ws.auto_filter.ref=f'A4:N{4+max(1,len(rows))}'
     bz=wb.create_sheet('Below zero'); bz.sheet_view.showGridLines=False
     bz['A1']="Below zero - the dates (from \u2192 to) where a material's Plant Days or Plant + Port Days (PPC In Transit) are less than 0"; bz['A1'].font=ttl
-    bz['A2']=('Plant Days = Balance / Demand (stock only, no arrival counted). Plant + Port Days (PPC In Transit) = (Balance + MIS In Transit arrivals by that day) / Demand. '
-              'From today to the last plan date; a day with no demand keeps the state of the day before. Until end of plan = Yes: still below zero on the last plan date. Next arrival = MIS In Transit (PPC In Transit).'); bz['A2'].font=bf
+    bz['A2']=('Plant Days = Balance / Demand (stock only, no arrival counted). Plant + Port Days (PPC In Transit) = (Balance + PPC In_Transit arrivals by that day) / Demand. '
+              'From today to the last plan date; a day with no demand keeps the state of the day before. Until end of plan = Yes: still below zero on the last plan date. Next arrival = PPC In_Transit (PPC In Transit).'); bz['A2'].font=bf
     for j,h in enumerate(['Material','Code','UOM','Stock date','Below zero','From','To','Days','Lowest days value','Until end of plan','Next arrival on / after From','Next arrival qty','Source'],1):
         c=bz.cell(4,j,h); c.font=hf; c.fill=hfill; c.alignment=ctr
     bz.row_dimensions[4].height=32
@@ -1000,7 +1007,7 @@ def write_inbound(path, rows, ppc):
     lines=(ppc or {}).get('lines') or []; why_='; '.join((ppc or {}).get('why') or [])
     tr=wb.create_sheet('PPC In Transit'); tr.sheet_view.showGridLines=False
     if lines:                                                          # the trace of every In_Transit line
-        tr['A1']="PPC In Transit - every line of the MIS In Transit sheet traced to YOUR BOM material (supplier + description + RM Code + Final RM Code)"; tr['A1'].font=ttl
+        tr['A1']="PPC In Transit - every line of the PPC In_Transit sheet traced to YOUR BOM material (supplier + description + RM Code + Final RM Code)"; tr['A1'].font=ttl
         tr['A2']=('The Final RM Code is replaced only when the description (size, thickness, HS, GSM, front / back, product type) and the supplier clearly fit another code - '
                   'usually the RM Code. Amber = traced to another code than Final RM Code; red = not a BOM material (not counted). Late lines are counted on today. A supplier no customer '
                   'with demand may use (Settings ALLOWED VENDORS) is shown (physical arrival) but not counted in cover / stock-zero ("Shown on" says so), same as the 1_MRP ALERT.'); tr['A2'].font=bf
@@ -1036,14 +1043,14 @@ def write_inbound(path, rows, ppc):
         for c_,w_ in zip('ABCDEFGHIJKLMNOPQ',[30,13,12,46,15,17,15,36,26,10,48,11,15,12,12,12,30]): tr.column_dimensions[c_].width=w_
         tr.freeze_panes='E5'; tr.auto_filter.ref=f'A4:Q{4+len(lines)}'
     else:                                                              # nothing read: say why
-        tr['A1']="PPC In Transit - NOTHING READ: no MIS In Transit line arrives in the plan"; tr['A1'].font=Font(name=AR,size=12,bold=True,color='C00000')
+        tr['A1']="PPC In Transit - NOTHING READ: no PPC In_Transit line arrives in the plan"; tr['A1'].font=Font(name=AR,size=12,bold=True,color='C00000')
         tr['A3']='Why: '+(why_ or 'no MIS RM Dashboard with an In Transit sheet'); tr['A3'].font=bf
     rd=wb.create_sheet('Read me'); rd.column_dimensions['A'].width=160
     for i,t in enumerate(['Inbound workbook - what each sheet means','',
          "ETD alert  - open PO lines (PPC PR_PO) whose ETD has passed or is close (same sheet as 1_MRP).",
-         'Materials  - per material: stock today, demand, Plant Days and Plant + Port Days (with MIS In Transit) today and the below-zero periods (the planning-sheet calculation, from the run\'s own numbers).',
-         'Below zero - one row per period (from \u2192 to) where Plant Days or Plant + Port Days (PPC In Transit) are below 0, with the next MIS In Transit arrival.',
-         "PPC In Transit - every MIS In Transit line, the BOM material it was traced to (description, supplier, RM Code, Final RM Code), why, and where it is counted.",'',
+         'Materials  - per material: stock today, demand, Plant Days and Plant + Port Days (with PPC In_Transit) today and the below-zero periods (the planning-sheet calculation, from the run\'s own numbers).',
+         'Below zero - one row per period (from \u2192 to) where Plant Days or Plant + Port Days (PPC In Transit) are below 0, with the next PPC In_Transit arrival.',
+         "PPC In Transit - every PPC In_Transit line, the BOM material it was traced to (description, supplier, RM Code, Final RM Code), why, and where it is counted.",'',
          'Since 4-Dec-2026 the run reads no WSA file: the sheets Summary / Other materials (planning-sheet rows) are now ONE sheet, Materials. Retired 3-Dec-2026: Inbound, To chase, By Week, Changes.']):
         rd.cell(1+i,1,t).font=ttl if i==0 else bf
     wb.save(path)

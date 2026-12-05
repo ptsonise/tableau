@@ -17,7 +17,7 @@ LT_LOG=[]          # the whole log after this run (written by `lt_log_save` only
 LT_LOG_MIN=2       # shipments a material needs in the log before the log is its lead time history (else the fallback)
 LT_LOG_NOTE=[False]
 def lt_log_update(d0, alias):
-    """Transit lead time log (user 3-Dec-2026, WSA frozen step 2, option 'build own log'): MIS 'In Transit' has no history (fully received lines
+    """Transit lead time log (user 3-Dec-2026, WSA frozen step 2, option 'build own log'): PPC 'In_Transit' has no history (fully received lines
        leave the sheet; Final AtA of an open line is a forecast), so every run adds the lines that show a RECEIPT for the first time (`LT_RCV`:
        PPC GRN > 0 or SAP GR posted, `ppc_it_rows`) with their ETD and Final AtA of that day = the actual arrival; a row once logged never
        changes (the planner may delete a row to drop an outlier). Material = the traced code (`LT_TRACE`), else MIS Final RM Code, through the
@@ -149,7 +149,7 @@ def build_new_mrp(DS, mis_path, out_path, prev_path=None, TD=None, old_mrp=None)
         n_=sum(1 for e_ in STOCK_EST.values() if e_.get('days') and e_.get('count') is not None)
         n2_=sum(1 for e_ in STOCK_EST.values() if e_.get('days') and e_.get('count') is None)
         if n_ or n2_: print(f"Stock rolled forward to today: {n_} physical counts (count date older than today), {n2_} SAP stocks (old MIS file)")
-    except Exception as ex_: stop_run('rolling the physical counts forward to today (count - usage + PPC GRN)',ex_,file=PPC_SRC[0],sheet='Count / MIS In Transit')
+    except Exception as ex_: stop_run('rolling the physical counts forward to today (count - usage + PPC GRN)',ex_,file=PPC_SRC[0],sheet='Count / In_Transit')
     segment(DS,mis_path)                                          # ABC / XYZ class and target days per material
     # ---------- per-material analysis ----------
     mis=wb_ro(mis_path)

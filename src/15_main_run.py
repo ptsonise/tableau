@@ -114,7 +114,7 @@ ROP_NOTES={'Transit lead time (days)':'Transit lead time of the material = every
            'Service level (ABC x XYZ class)':'Class from ABC (value) x XYZ (weekly demand variation), PM for packaging; service level % = Settings SAFETY STOCK table; z = normal value of that %.',
            'Safety stock (days of cover)':'Safety stock / Usage/Day (unrounded) = days of usage the safety stock covers (user 4-Dec-2026). Safety stock = z x SQRT(lead time x daily-usage std^2 + Usage/Day^2 x lead-time std^2) - `ss_rop`, the same quantity as 1_MRP MRP Daily row Safety stock.',
            'Reorder point (ROP)':'Usage/Day x lead time + safety stock (`ss_rop`). Usage/Day = the unrounded value of the Usage/Day column.',
-           'Open PO (not shipped, PPC PR_PO)':'PPC PR_PO PO lines not shipped yet with a delivery date (net of SAP GR + MIS In Transit; a supplier no customer may use is left out).',
+           'Open PO (not shipped, PPC PR_PO)':'PPC PR_PO PO lines not shipped yet with a delivery date (net of SAP GR + PPC In_Transit; a supplier no customer may use is left out).',
            'Inventory position (stock + in transit + open PO)':'Stock the shortage dates use + MIS in transit + open PO (supply no customer may use is not counted).',
            'Order by':'Inventory position <= reorder point: today (order now). Else today + (inventory position - reorder point) / Usage/Day = the day the position reaches the reorder point.',
            'Order qty':'Order-up-to level - inventory position on the order date; order-up-to = reorder point + Usage/Day x lead time (ROP_ORDER_LT_X). Order now = ROP + Usage/Day x lead time - position; later = Usage/Day x lead time; then rounded UP to whole weeks of Usage/Day (cover = multiple of 7 days). No MOQ / pack size.',
