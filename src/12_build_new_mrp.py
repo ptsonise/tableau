@@ -148,7 +148,7 @@ def build_new_mrp(DS, mis_path, out_path, prev_path=None, TD=None, old_mrp=None)
         if cds: DATA_DATES['Counts']=(min(cds),max(cds))
         n_=sum(1 for e_ in STOCK_EST.values() if e_.get('days') and e_.get('count') is not None)
         n2_=sum(1 for e_ in STOCK_EST.values() if e_.get('days') and e_.get('count') is None)
-        if n_ or n2_: print(f"Stock rolled forward to today: {n_} physical counts (count date older than today), {n2_} SAP stocks (old MIS file)")
+        if n_ or n2_: print(f"Stock rolled forward to today: {n_} physical counts (count date older than today), {n2_} SAP stocks (old MB52 date)")
     except Exception as ex_: stop_run('rolling the physical counts forward to today (count - usage + PPC GRN)',ex_,file=PPC_SRC[0],sheet='Count / In_Transit')
     segment(DS,mis_path)                                          # ABC / XYZ class and target days per material
     # ---------- per-material analysis ----------
@@ -805,7 +805,7 @@ def build_new_mrp(DS, mis_path, out_path, prev_path=None, TD=None, old_mrp=None)
         make_calc_target_xlsx(CALC_LAYOUT[0],part); graft_sheet(tmp,part,'Calc Target',tab_color=GREY); os.remove(part)
         make_calc_plan_xlsx(A,RM_,CALC_LAYOUT[1],d0,part); graft_sheet(tmp,part,'Calc Plan',tab_color=GREY); os.remove(part)
     make_movement_log_xlsx(mlog,part); graft_sheet(tmp,part,'Movement Log',hidden=True); os.remove(part)   # data kept for the next run
-    # Check = issues + Unit Check + Pack Size Check + Plan Compare (sections on one sheet)
+    # Check = issues + Unit Check + Pack Size Check (sections on one sheet)
     unit_issues=[]; unit_issues.extend(make_unit_check_xlsx(DS,bom,cnt_hdr,cnt_rows,modplan,mis_path,sec('uc')))
     prow=pack_size_scan(DS_mis,mis_path,old_mrp); make_pack_check_xlsx(prow,sec('pk'))
     for r_ in prow:                        # stock of the same material under another code that the MRP does not count

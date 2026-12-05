@@ -1210,7 +1210,7 @@ def align_wsa(src, AD, today=None, name_from=None):
     for x in report:
         print(f"  {x['label']:<{w_}}  {fmt(x['old_bal']):>13} -> {fmt(x['new_bal']):<11}  {fmt(x['old_d7']):>14} -> {fmt(x['new_d7']):<12}  "
               f"{(x['old_neg'].strftime('%d-%b-%y') if x['old_neg'] is not None else 'never'):>12} -> {(x['new_neg'].strftime('%d-%b-%y') if x['new_neg'] is not None else 'never')}")
-    if skipped: print('  Not rebuilt: '+'; '.join(skipped))
+    if skipped: print('WARNING: 2_WSA sheet(s) NOT rebuilt - the numbers on them are OLD (material not in the MRP, e.g. not on Usage_BOM): '+'; '.join(skipped))
     if unmatched: print("  NOTE: plan customers not on the WSA 'Lookup' sheet (own column, named after the MIS customer): "+'; '.join(sorted(unmatched)))
     if misonly: print('  NOTE: MIS demand of customers not in the module plan (in Demand, no modules): '+'; '.join(sorted(misonly)))
     if other: print(f"  NOTE: demand not split by customer (row '(not split by customer)' on {T}): "+', '.join(f'{k} ({v} d)' for k,v in other.items()))

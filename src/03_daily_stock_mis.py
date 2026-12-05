@@ -31,7 +31,7 @@ def tape_info(desc):
 CODE_SWAP_F={}     # your BOM code -> factor (1 roll of the MIS code = f rolls of yours), (roll lengths of the tape swap)
 def _SWP_INV(): return {o_:(n_,CODE_SWAP_F.get(n_,1.0)) for n_,o_ in CODE_SWAP.items()}   # MIS code -> (your BOM code, factor)
 def _bom_code_of(code, mis_path=None):
-    """Your BOM code of a MIS tape code (CODE_SWAP rule, usable before prepare_mis): the code itself when it is in your BOM or is no tape;
+    """Your BOM code of a MIS tape code (CODE_SWAP rule, usable before the materials are built): the code itself when it is in your BOM or is no tape;
        else the ONE code of your BOM with the same tape type + width (RMTTT00000010 -> RMTTT00000018)."""
     c=str(code or '').strip()
     if c in _SWP_INV(): return _SWP_INV()[c][0]
@@ -50,7 +50,7 @@ def _bom_code_of(code, mis_path=None):
         return hit[0] if len(hit)==1 else c
     except Exception as _e_: _swallow(1083,_e_); return c
 _BOMC={}
-CODE_SWAP={}       # your BOM code -> MIS dashboard code it replaces as the material (prepare_mis)
+CODE_SWAP={}       # your BOM code -> MIS dashboard code it replaces as the material
 def swap_name(b):
     """Item name of a material planned under YOUR BOM code (CODE_SWAP) when the MIS Common Name names the MIS code's roll length
        (user 20-Nov-2026: 'Cell Fixation Tap-T50' next to BOM 'CELL FIXATION TAPE-8MM*100M' - MIS gives 010 (50 m) and 018 (100 m) the
@@ -63,21 +63,6 @@ def swap_name(b):
     if abs(lo_-ln_)<1e-9: return None
     new_=re.sub(r'\bT'+re.escape(g_(lo_))+r'\b|\b'+re.escape(g_(lo_))+r'\s*m\b',g_(ln_)+'m',nm_,flags=re.I)
     return new_ if new_!=nm_ else (nm_+f" {g_(ln_)}m" if nm_ else None)
-def _prev_links(prev_path):
-    """Customer -> (MIS customer, MIS BOM Name) from the MIS LINK table on the Settings sheet of the previous 1_MRP."""
-    out={}
-    if not prev_path or not os.path.exists(prev_path): return out
-    try:
-        on=False
-        for r in wb_ro(prev_path)['Settings'].iter_rows(values_only=True):
-            a=str((r or [None])[0] or '').strip()
-            if a.upper().startswith('MIS LINK'): on=True; continue
-            if on and a and a.isupper() and len(a)>8: break
-            if on and a and not a.lower().startswith('production plan customer') and len(r)>2:
-                bn=(r[4] if len(r)>4 and r[4] not in (None,'') else r[2]); mc=(r[5] if len(r)>5 and r[5] not in (None,'') else r[1])
-                if bn: out[_norm(a)]=(str(mc).strip() if mc else a,str(bn).strip())
-    except Exception as _e_: _swallow(1015,_e_); pass
-    return out
 
 def ppc_dashboard_rows():
     """The 'Daily Dashboard' material list built from the PPC sheet 'Usage per module' (user 5-Dec-2026 rule 10: the MIS dashboard is NOT read): one 'Plan' row per raw-material

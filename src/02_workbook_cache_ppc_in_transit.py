@@ -526,7 +526,7 @@ def ppc_it_rows(mis_rows):
         out.append(tuple(r))
     if not PPC_IT_NOTE[0]:
         PPC_IT_NOTE[0]=True
-        print(f"IN TRANSIT = {os.path.basename(p_ or 'PPC')} sheet '{sn}' ONLY ({len(out)-1} lines; the PPC In_Transit sheet is not used - user 5-Dec-2026, rule 10)",flush=True)
+        print(f"IN TRANSIT = {os.path.basename(p_ or 'PPC')} sheet '{sn}' ONLY ({len(out)-1} lines; user 5-Dec-2026, rule 10)",flush=True)
         gr_double_note()
         if nod_: print(f"NOTE: {len(nod_)} PPC In_Transit line(s) with a pending qty are NOT counted as in transit - a line needs ETD + ETA + BL# + Final AtA "
                        "(user, 21-Nov-2026): "+'; '.join(nod_[:10])+(' ...' if len(nod_)>10 else ''),flush=True)
