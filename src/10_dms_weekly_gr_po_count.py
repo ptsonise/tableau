@@ -991,7 +991,7 @@ def read_pr_po(mis_path, alias, fac):
             left=po_open.get(ki_,0.0)-used.get(('p',ki_),0.0); used[('p',ki_)]=po_open.get(ki_,0.0)
             k_=(ki_[0],raw); pool=it_.get((ki_[0],c),0.0)-used.get(('i',k_),0.0)
             take=min(max(pool/f_ if f_ else 0.0,0.0),left); used[('i',k_)]=used.get(('i',k_),0.0)+take*f_; left-=take
-            if left>1e-9: keep_(dict(date=po_date.get(ki_[0]),qty=left*f_,kind='PO',po=ki_[0],sup=po_vend.get(ki_) or po_vend.get(ki_[0]) or ''))   # no PR line for this item: date of the PO's other items (latest), else no date
+            if left>1e-9: n+=bool(keep_(dict(date=po_date.get(ki_[0]),qty=left*f_,kind='PO',po=ki_[0],sup=po_vend.get(ki_) or po_vend.get(ki_[0]) or '')))   # no PR line for this item: date of the PO's other items (latest), else no date
     print(f"PR_PO (open PO lines = Open PO row / cover 3 / ETD alert; PR lines information only) read from {os.path.basename(PPC_SRC[0])} sheet '{n_}': {len(rows)-1} lines -> {n} open lines, {len(PRPO_LINES)} materials; {npast[0]} line(s) with an ETA before today = delivered (0), left out",flush=True)
     return True
 def _eta_cols_days(w, hr, rows_, code_col):
