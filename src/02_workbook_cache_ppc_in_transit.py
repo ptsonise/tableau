@@ -119,6 +119,13 @@ def _unit_tables():
             if im is None or iu is None: continue
             for r in rr[1:]:
                 if r and len(r)>max(im,iu) and r[im] and _usyn(r[iu]): UNIT_T['sap'].setdefault(str(r[im]).strip(),_usyn(r[iu]))
+        # roll -> metre (user 5-Dec-2026, RMTAP00000037: 27 ROL in MB52, BOM unit M, no Count row = left out): a code counted in metres whose SAP unit is a roll gets
+        # the roll length of its BOM description ('...tape 20mm*500m' = 500 M per ROL); a PPC Count 'Quantity' for the same unit pair always wins
+        rl_=re.compile(r'[*xX\u00d7]\s*(\d+(?:\.\d+)?)\s*M(?:TR|ETERS?)?\b')
+        for d in upm_rows(PPC_SRC[0]):
+            c=str(d['Component']).strip(); ub=_usyn(d.get('UoM')); su=UNIT_T['sap'].get(c) or UNIT_T['sap'].get(('count',c))
+            m_=rl_.search(' '.join(str(d.get('Component desciption') or d.get('Description') or '').upper().split()))
+            if ub=='M' and su in ('ROL','ROLL','RL') and m_ and float(m_.group(1))>0 and (c,su,ub) not in UNIT_T['fac']: UNIT_T['fac'][(c,su,ub)]=[('',float(m_.group(1)))]
     except Exception as _e_:            # half-loaded unit tables = quantities in the wrong unit or left out ('UNIT ?')
         stop_run('reading the units (PPC BOM UoM, PPC Count conversions, MB52 / MIS units)',_e_,file=PPC_SRC[0],sheet='BOM / Count / MB52')
     return UNIT_T

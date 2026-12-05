@@ -647,6 +647,8 @@ def run_summary(title, extra=()):
     L_+=list(extra)
     gu_=sorted(globals().get('GR_UNIT_SKIP') or ())
     if gu_: L_.append('WARNING: SAP GR not added to the count roll-forward - GR unit differs from the count unit and the code is not in your BOM (no conversion): '+', '.join(f'{c} ({u} vs {k})' for c,u,k in gu_)+'. Add the code to your BOM / PPC Count Quantity to convert it.')
+    un_=sorted(UNIT_NONE.items())
+    if un_: L_.append('WARNING: quantities LEFT OUT of the numbers - no conversion to your BOM unit (rule 8; 1_MRP Check "UNIT ?"): '+'; '.join(f'{c} {q:,.0f} {u} (BOM {b}, {src}, {n} line(s))' for (src,c,u,b),(n,q) in un_)+" - put the BOM units per unit on a PPC Count row (Base Unit, BOM UOM, Quantity)")
     L_+=[m_ for m_ in RUN_NOTES if m_.startswith(('WARNING','ERROR'))]
     L_+=[m_ for m_ in RUN_NOTES if m_.startswith('NOTE')]
     L_+=list(SUMMARY_LINES)
