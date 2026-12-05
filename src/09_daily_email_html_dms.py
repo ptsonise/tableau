@@ -61,15 +61,15 @@ def write_daily_email(rows, d0, out_dir, dms=None):
                 d_=(nx_-fi_).days; n_.append(f"In transit arrives {d_} day{'' if d_==1 else 's'} late (stock-out {D(fi_)}, next arrival {D(nx_)})")
             if isinstance(r.get('ovd'),(int,float)) and r['ovd']>0: n_.append(f"{r['ovd']:,.0f} overdue (arrival date passed)")
             if r.get('subnote'): n_.append(r['subnote'])
-        n_+=prpo_note(r,fi_)
+        n_+=prpo_note(r,fi_,bool(n_))
         return '; '.join(n_)
-    def prpo_note(r, fi_):
+    def prpo_note(r, fi_, other_=False):
         # open PO / PR (`_prpo_by` = the 'ETA - PO' / 'ETA - PR' source, supplier rule applied) vs the first stock-out day, in days; says when there
         # is no PO (PR only) or no PO and no PR at all.
-        out_=[]; d_0=pd.Timestamp(base_d0()).normalize(); has_={}; pl_=lambda n_: f"{n_} day{'' if n_==1 else 's'}"
+        out_=[]; stale_=[]; d_0=pd.Timestamp(base_d0()).normalize(); has_={}; pl_=lambda n_: f"{n_} day{'' if n_==1 else 's'}"
         for kd_ in ('PO','PR'):
             by_,und_=_prpo_by([r['code']],kd_); ds_=sorted({k_[0] for k_ in by_}); has_[kd_]=bool(ds_) or und_>1e-9
-            pa_=[d_ for d_ in ds_ if pd.Timestamp(d_).normalize()<d_0]; fu_=[d_ for d_ in ds_ if pd.Timestamp(d_).normalize()>=d_0]
+            pa_=[d_ for d_ in ds_ if 0<(d_0-pd.Timestamp(d_).normalize()).days<=EMAIL_ETA_STALE_DAYS]; old_=[d_ for d_ in ds_ if (d_0-pd.Timestamp(d_).normalize()).days>EMAIL_ETA_STALE_DAYS]; fu_=[d_ for d_ in ds_ if pd.Timestamp(d_).normalize()>=d_0]
             if pa_: out_.append(f"{kd_} ETA {D(pa_[0])} passed {pl_((d_0-pd.Timestamp(pa_[0]).normalize()).days)} ago")
             if fu_:
                 n0_=(pd.Timestamp(fu_[0]).normalize()-fi_).days if fi_ is not None else None
@@ -77,7 +77,9 @@ def write_daily_email(rows, d0, out_dir, dms=None):
                 elif n0_>0: out_.append(f"{kd_} ETA {D(fu_[0])} is {pl_(n0_)} late (stock-out {D(fi_)})")
                 else: out_.append(f"{kd_} ETA {D(fu_[0])} is before the stock-out {D(fi_)}")
             if und_>1e-9 and not ds_: out_.append(f"{kd_} open, no ETA date")
+            if old_ and not pa_ and not fu_: stale_.append(kd_)          # only ETAs passed > EMAIL_ETA_STALE_DAYS: not shown (user 5-Dec-2026)
         if not has_['PO'] and not has_['PR']: return ['No PO and no PR yet']
+        if stale_ and not out_ and not other_: out_.append(f"{' / '.join(stale_)} ETA passed over {EMAIL_ETA_STALE_DAYS} days ago")   # Situation never blank
         return out_ if has_['PO'] else ['No PO yet']+out_
     def cust_line(r):
         # user 2-Dec-2026 'add customers and line to tables': customers + production lines of the module plan lines (`plan_l`, the verified lines

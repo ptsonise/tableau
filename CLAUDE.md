@@ -169,6 +169,7 @@ A number not listed = DEFAULT; add it here + `check_rules.py` when touched. Chan
 | `SS_LT_SD_PCT` (lead time log < 2 shipments) | 25 % of lead time | DEFAULT |
 | `ROP_ORDER_LT_X` (4_Status order qty = Usage/Day x lead time x this) | 1 | DEFAULT |
 | `ROP_ORDER_COVER_DAYS` (4_Status scenario lot = Usage/Day x this) | 21 | USER |
+| `EMAIL_ETA_STALE_DAYS` (email Situation: PO / PR ETA passed longer ago = not shown) | 21 | USER |
 | `IT_STATUS_ONLY` / `UNLIMITED_CODES` | False / none (Settings UNLIMITED MATERIALS only, blank = none, 4-Dec-2026) | USER |
 | PPC line without ATA (no Final AtA column) | Revised ETA Port + 5 | USER |
 | PPC In_Transit line needs | ETD + ETA + BL# + Final AtA | USER |
