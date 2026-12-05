@@ -109,7 +109,7 @@ def status_type_sort(w_, pk_, hr=2):
 STATUS_COL_W=11      # 4_Status Direct + Indirect Materials: every column width (user 4-Dec-2026)
 ROP_HEADS=('Transit lead time (days)','Service level (ABC x XYZ class)','Safety stock (days of cover)','Reorder point (ROP)','Open PO (not shipped, PPC PR_PO)',
            'Inventory position (stock + in transit + open PO)','Order by','Order qty','Order qty cover (days)',
-           f'Order by ({ROP_ORDER_COVER_DAYS}-day lots)',f'Order qty ({ROP_ORDER_COVER_DAYS}-day lots)')
+           'Order by (proposal)','Order qty (proposal)')
 ROP_NOTES={'Transit lead time (days)':'Transit lead time of the material = every day threshold (Settings TRANSIT LEAD TIME > lead time log median > fallback 49 RM / 14 CS-PM).',
            'Service level (ABC x XYZ class)':'Class from ABC (value) x XYZ (weekly demand variation), PM for packaging; service level % = Settings SAFETY STOCK table; z = normal value of that %.',
            'Safety stock (days of cover)':'Safety stock / Usage/Day (unrounded) = days of usage the safety stock covers (user 4-Dec-2026). Safety stock = z x SQRT(lead time x daily-usage std^2 + Usage/Day^2 x lead-time std^2) - `ss_rop`, the same quantity as 1_MRP MRP Daily row Safety stock.',
@@ -117,15 +117,15 @@ ROP_NOTES={'Transit lead time (days)':'Transit lead time of the material = every
            'Open PO (not shipped, PPC PR_PO)':'PPC PR_PO PO lines not shipped yet with a delivery date (net of SAP GR + MIS In Transit; a supplier no customer may use is left out).',
            'Inventory position (stock + in transit + open PO)':'Stock the shortage dates use + MIS in transit + open PO (supply no customer may use is not counted).',
            'Order by':'Inventory position <= reorder point: today (order now). Else today + (inventory position - reorder point) / Usage/Day = the day the position reaches the reorder point.',
-           'Order qty':'Order-up-to level - inventory position on the order date; order-up-to = reorder point + Usage/Day x lead time (ROP_ORDER_LT_X). Order now = ROP + Usage/Day x lead time - position; later = Usage/Day x lead time. No MOQ / pack size.',
-           'Order qty cover (days)':'Order qty / Usage/Day (unrounded) = days of usage the Order qty covers.',
-           f'Order by ({ROP_ORDER_COVER_DAYS}-day lots)':f'Scenario: the same order-up-to level, ordered in lots of {ROP_ORDER_COVER_DAYS} days of usage. Order when the inventory position falls to order-up-to - Usage/Day x {ROP_ORDER_COVER_DAYS} (= reorder point + Usage/Day x (lead time - {ROP_ORDER_COVER_DAYS})): today if it is already there, else today + (position - that level) / Usage/Day. Earlier than Order by when the lead time is over {ROP_ORDER_COVER_DAYS} days.',
-           f'Order qty ({ROP_ORDER_COVER_DAYS}-day lots)':f'Scenario: Usage/Day x {ROP_ORDER_COVER_DAYS}, rounded up = always {ROP_ORDER_COVER_DAYS} days of cover (ROP_ORDER_COVER_DAYS). A position far below the reorder point needs more than one lot.'}
+           'Order qty':'Order-up-to level - inventory position on the order date; order-up-to = reorder point + Usage/Day x lead time (ROP_ORDER_LT_X). Order now = ROP + Usage/Day x lead time - position; later = Usage/Day x lead time; then rounded UP to whole weeks of Usage/Day (cover = multiple of 7 days). No MOQ / pack size.',
+           'Order qty cover (days)':'Order qty / Usage/Day (unrounded) = days of usage the Order qty covers; always a multiple of 7 (ORDER_COVER_STEP): the Order qty is rounded UP to whole weeks of Usage/Day.',
+           'Order by (proposal)':f'Scenario: the same order-up-to level, ordered in lots of {ROP_ORDER_COVER_DAYS} days of usage. Order when the inventory position falls to order-up-to - Usage/Day x {ROP_ORDER_COVER_DAYS} (= reorder point + Usage/Day x (lead time - {ROP_ORDER_COVER_DAYS})): today if it is already there, else today + (position - that level) / Usage/Day. Earlier than Order by when the lead time is over {ROP_ORDER_COVER_DAYS} days.',
+           'Order qty (proposal)':f'Scenario: Usage/Day x {ROP_ORDER_COVER_DAYS}, rounded up = always {ROP_ORDER_COVER_DAYS} days of cover (ROP_ORDER_COVER_DAYS). A position far below the reorder point needs more than one lot.'}
 def rop_vals(code, need, lt, stock, it, sup=None, subst=None):
     """The REORDER POINT columns of one 4_Status row (user 4-Dec-2026 'I want reorder point in 4_status so that I could know when and what qty to order'):
        safety stock + reorder point = `ss_rop` (the ONE function); inventory position = counted stock + counted in transit + open PO not shipped
        (`prpo_open_po`, dated lines, dead supplier out); order by = the day the position falls to the reorder point at Usage/Day; order qty = up to
-       reorder point + Usage/Day x lead time x ROP_ORDER_LT_X; cover = order qty / Usage/Day. Scenario (user 4-Dec-2026 'keep the exist calc, add 2 more
+       reorder point + Usage/Day x lead time x ROP_ORDER_LT_X, rounded up to whole weeks (ORDER_COVER_STEP, user 5-Dec-2026); cover = order qty / Usage/Day = 7, 14, 21 ... Scenario (user 4-Dec-2026 'keep the exist calc, add 2 more
        column for adjust scenario ... coverage days is always 21 days'): same order-up-to level in lots of Usage/Day x ROP_ORDER_COVER_DAYS, ordered when
        the position falls to order-up-to - one lot. Safety stock shown as days of cover = ss / Usage/Day (user 4-Dec-2026). Returns the 11 values of ROP_HEADS ('-' without a Usage/Day)."""
     d0=pd.Timestamp(ALERT_D0[0] or dt.date.today()).normalize(); L_=tgt_days(lt)
@@ -135,10 +135,12 @@ def rop_vals(code, need, lt, stock, it, sup=None, subst=None):
     pos=max(0.0,float(stock or 0.0))+float(it or 0.0)+po; upto=sr['rop']+need*L_*ROP_ORDER_LT_X
     if pos<=sr['rop']: when=d0; qty=upto-pos
     else: when=d0+pd.Timedelta(days=int((pos-sr['rop'])//need)); qty=need*L_*ROP_ORDER_LT_X
+    wk_=max(1,math.ceil(round(qty/need/ORDER_COVER_STEP,6)))*ORDER_COVER_STEP      # user 5-Dec-2026 'Order qty cover (days) divisible by 7': order qty rounded UP to whole weeks of Usage/Day
+    qty=need*wk_
     lot=math.ceil(need*ROP_ORDER_COVER_DAYS); trig=upto-need*ROP_ORDER_COVER_DAYS          # scenario: order one lot when the position falls to order-up-to - one lot
     when_l=d0 if pos<=trig else d0+pd.Timedelta(days=int((pos-trig)//need))
     return [L_,f"{sr['cls']} {sr['sl']:g} % (z {sr['z']:.2f})",round(sr['ss']/need,1),round(sr['rop']),round(po),round(pos),when.to_pydatetime(),math.ceil(qty),
-            round(math.ceil(qty)/need,1),when_l.to_pydatetime(),lot]
+            wk_,when_l.to_pydatetime(),lot]
 def status_rop_rows(dms_f):
     """The REORDER POINT values of 4_Status 02 + 03, row by row = {sheet: {row: 8 values}} (`rop_vals`). Runs BEFORE the without-OEM scenario run
        (it overwrites the supplier rows / SS_STATS of the main run); `status_extras` writes them after it. Material row = its ALERT row (counted
@@ -206,56 +208,6 @@ def usage_sheet(wb_, usage):
     ind_=sheet_new('dms','Indirect Materials')                                  # user 4-Dec-2026 'Move Usage per module after indirect': tab right after Indirect Materials
     if ind_ in wb_.sheetnames: wb_.move_sheet(w_,offset=wb_.sheetnames.index(ind_)+1-wb_.sheetnames.index(n_))
     return len(rows)
-PR_COLS=('Material type','Item code','Item name','','Customer','UOM','Estimated stock today','In transit','Usage/Day','Usage/Day (without OEM)','Short from','Days of cover (stock only)','Shortage risk',
-         'Days of cover (+ all in transit)','Transit lead time (days)','Order qty','Order qty cover (days)',f'Order by ({ROP_ORDER_COVER_DAYS}-day lots)',f'Order qty ({ROP_ORDER_COVER_DAYS}-day lots)')
-PR_RENAME={f'Order by ({ROP_ORDER_COVER_DAYS}-day lots)':'Order by (adjust)',f'Order qty ({ROP_ORDER_COVER_DAYS}-day lots)':'Order qty (adjust)'}
-def pr_sheet(wb_):
-    """4_Status sheet 'PR' (user 4-Dec-2026 'create a new sheet name PR which combine direct and indirect', only the `PR_COLS` columns (+ 'Usage/Day (without OEM)' next to Usage/Day, user 4-Dec-2026), the two 21-day-lot
-       columns renamed 'Order by (adjust)' / 'Order qty (adjust)'): every row of Direct Materials, then Indirect Materials (supplier / substitute sub-rows stay
-       under their material; rows grouped RM, PM, CS, stable inside), values + look copied from the finished sheets (all rows, the Show filter is not copied).
-       Presentation only: no number is calculated here. Returns the number of rows."""
-    import copy
-    from openpyxl.comments import Comment
-    src_=[wb_[s_] for s_ in (sheet_new('dms','Material Status'),sheet_new('dms','Indirect Materials')) if s_ in wb_.sheetnames]
-    if not src_: return 0
-    n_=sheet_new('dms','PR')
-    if n_ in wb_.sheetnames: del wb_[n_]
-    w_=wb_.create_sheet(n_); blocks=[]; hdr_cell=None
-    for s_ in src_:
-        hd={}                                                                   # header row 2: name -> column (the blank column D = the 4th, no name)
-        for j_ in range(1,s_.max_column+1):
-            h_=str(s_.cell(2,j_).value or '').strip()
-            if h_ and h_ not in hd: hd[h_]=j_
-        miss_=[h_ for h_ in PR_COLS if h_ and h_ not in hd]
-        if miss_: raise RuntimeError(f"sheet '{s_.title}' has no column {miss_}")
-        cols_=[hd[h_] if h_ else 4 for h_ in PR_COLS]
-        if hdr_cell is None: hdr_cell=(s_,cols_)
-        for r_ in range(3,s_.max_row+1):
-            if not str(s_.cell(r_,2).value or '').strip(): continue
-            sub_=str(s_.cell(r_,3).value or '').lstrip().startswith('↳')
-            if sub_ and blocks: blocks[-1].append((s_,cols_,r_))
-            else: blocks.append([(s_,cols_,r_)])
-    order_={'RM':0,'PM':1,'CS':2}
-    blocks.sort(key=lambda b_: order_.get(str(b_[0][0].cell(b_[0][2],1).value or '').strip(),9))
-    s0_,c0_=hdr_cell
-    for k_,(h_,j0_) in enumerate(zip(PR_COLS,c0_),1):
-        c_=w_.cell(1,k_,PR_RENAME.get(h_,h_) or None); c_._style=copy.copy(s0_.cell(2,j0_)._style)
-        if h_ in ROP_NOTES: c_.comment=Comment(ROP_NOTES[h_],'4_Status'); c_.comment.width=320; c_.comment.height=120
-    r_o=2
-    for b_ in blocks:
-        for s_,cols_,r_ in b_:
-            for k_,j_ in enumerate(cols_,1):
-                if PR_COLS[k_-1]=='' : continue
-                a_=s_.cell(r_,j_); c_=w_.cell(r_o,k_,a_.value); c_._style=copy.copy(a_._style)
-            w_.row_dimensions[r_o].height=s_.row_dimensions[r_].height
-            r_o+=1
-    for k_ in range(1,len(PR_COLS)+1): w_.column_dimensions[L(k_)].width=STATUS_COL_W
-    w_.column_dimensions['C'].width=34
-    w_.row_dimensions[1].height=max(s0_.row_dimensions[2].height or 0,12*max(math.ceil(len(str(w_.cell(1,k_).value or ''))/(STATUS_COL_W-1)) for k_ in range(1,len(PR_COLS)+1)))
-    w_.freeze_panes='D2'; w_.auto_filter.ref=f'A1:{L(len(PR_COLS))}{max(2,r_o-1)}'; w_.sheet_properties.tabColor='E3120B'
-    ind_=sheet_new('dms','Indirect Materials')                                  # tab right after Indirect Materials
-    if ind_ in wb_.sheetnames: wb_.move_sheet(w_,offset=wb_.sheetnames.index(ind_)+1-wb_.sheetnames.index(n_))
-    return r_o-2
 def status_extras(dms_f, mrp_f, rop, usage=None):
     """Last step of 4_Status (user 4-Dec-2026), after the without-OEM columns: (1) 02 + 03: columns F:H (Line, Category, Item Category) = ONE
        collapsed outline group; (2) 02 + 03: band 'REORDER POINT · when / what to order' at the right end (`ROP_HEADS`, values of `status_rop_rows`,
@@ -288,8 +240,8 @@ def status_extras(dms_f, mrp_f, rop, usage=None):
         w_.cell(1,at_).value='REORDER POINT · when / what to order'; w_.merge_cells(start_row=1,start_column=at_,end_row=1,end_column=at_+len(ROP_HEADS)-1)
         for r_,v_ in vals.items():
             for i_,x_ in enumerate(v_):
-                c_=w_.cell(r_,at_+i_,x_); c_.number_format='dd-mmm-yy' if ROP_HEADS[i_].startswith('Order by') else ('0.0' if ROP_HEADS[i_] in ('Order qty cover (days)','Safety stock (days of cover)') else ('#,##0' if isinstance(x_,(int,float)) else 'General'))
-            for k_ in (6,9):                                                   # Order by + Order by (21-day lots): today = red bold (order now)
+                c_=w_.cell(r_,at_+i_,x_); c_.number_format='dd-mmm-yy' if ROP_HEADS[i_].startswith('Order by') else ('0' if ROP_HEADS[i_]=='Order qty cover (days)' else '0.0' if ROP_HEADS[i_]=='Safety stock (days of cover)' else ('#,##0' if isinstance(x_,(int,float)) else 'General'))
+            for k_ in (6,9):                                                   # Order by + Order by (proposal): today = red bold (order now)
                 if isinstance(v_[k_],dt.datetime) and v_[k_].date()<=dt.date.today(): w_.cell(r_,at_+k_).font=Font(name='Calibri',size=9,bold=True,color='C00000')
             n_+=1
         if w_.auto_filter.ref: w_.auto_filter.ref=re.sub(r':[A-Z]+(\d+)$',lambda m_: ':'+L(at_+len(ROP_HEADS)-1)+m_.group(1),w_.auto_filter.ref)
@@ -318,8 +270,6 @@ def status_extras(dms_f, mrp_f, rop, usage=None):
     if usage and usage[1]:
         try: print(f'wsa_mrp: Usage per module sheet: {usage_sheet(wb_,usage)} materials x {len(usage[0])} customers',flush=True)
         except Exception as ex_: import traceback; traceback.print_exc(); print(f'WARNING: wsa_mrp Usage per module not added ({type(ex_).__name__}: {ex_})')
-    try: print(f'wsa_mrp: PR sheet (Direct + Indirect Materials combined): {pr_sheet(wb_)} rows',flush=True)          # user 4-Dec-2026
-    except Exception as ex_: import traceback; traceback.print_exc(); print(f'WARNING: wsa_mrp PR sheet not added ({type(ex_).__name__}: {ex_})')
     wb_.save(dms_f); xlsx_font(dms_f)
     return n_
 def make_status_l14(mis, prev):
