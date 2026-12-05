@@ -176,6 +176,7 @@ def usage_sheet(wb_, usage):
     """4_Status sheet 'Usage per module' (user 4-Dec-2026, = sheet '2 Usage per module' of the BOM analysis): one row per material, one column per customer
        = usage per module in the BOM unit (blank = the customer does not use it, grey), then count / used by / not used by / same qty? / min / max / source. Green = same code and qty
        for every customer, yellow = same code, qty differs or only some customers, red = one customer. Values of `usage_per_module_table`, no new number."""
+    import copy
     cols,rows=usage
     n_=sheet_new('dms','Usage per module')
     if n_ in wb_.sheetnames: del wb_[n_]
@@ -205,9 +206,17 @@ def usage_sheet(wb_, usage):
         cd_=w_.column_dimensions[L(j_)]; cd_.outline_level=1; cd_.hidden=True
     w_.column_dimensions[L(len(heads)+1)].collapsed=True
     w_.freeze_panes=w_.cell(2,j0_); w_.auto_filter.ref=f'A1:{L(len(heads))}{max(2,len(rows)+1)}'; w_.sheet_properties.tabColor='E3120B'
-    ind_=sheet_new('dms','Indirect Materials')                                  # user 4-Dec-2026 'Move Usage per module after indirect': tab right after Indirect Materials
-    if ind_ in wb_.sheetnames: wb_.move_sheet(w_,offset=wb_.sheetnames.index(ind_)+1-wb_.sheetnames.index(n_))
+    bom_=sheet_new('dms','BOM'); ind_=sheet_new('dms','Indirect Materials')       # user 5-Dec-2026 'Usage per module move next to sheet bom and sheet tab color same as bom': tab right after BOM, BOM's tab colour (was after Indirect Materials, 4-Dec-2026)
+    if bom_ in wb_.sheetnames:
+        if wb_[bom_].sheet_properties.tabColor is not None: w_.sheet_properties.tabColor=copy.copy(wb_[bom_].sheet_properties.tabColor)
+        wb_.move_sheet(w_,offset=wb_.sheetnames.index(bom_)+1-wb_.sheetnames.index(n_))
+    elif ind_ in wb_.sheetnames: wb_.move_sheet(w_,offset=wb_.sheetnames.index(ind_)+1-wb_.sheetnames.index(n_))
     return len(rows)
+def ungroup_cols(w_):
+    """No column outline groups on 4_Status Direct / Indirect Materials / Reorder Point (user 5-Dec-2026 'No need group column in direct indirect and reorder anymore'):
+       every group is removed and its columns are shown (a hidden column without a group button could not be opened again). Presentation only."""
+    for cd_ in w_.column_dimensions.values(): cd_.outline_level=0; cd_.hidden=False; cd_.collapsed=False
+    w_.column_dimensions.max_outline=0
 ROP_KEEP=18       # 'Reorder Point' sheet keeps columns A:R of 02 / 03 (user 5-Dec-2026) + the REORDER POINT band (ROP_HEADS, was AI:AS)
 def rop_band_take(w_, at_, n_):
     """Cut the REORDER POINT band (columns at_ .. at_+n_-1, all rows) off a 4_Status sheet; returns {(row, k): (value, style, note)} (k = 0..n_-1) for `rop_sheet`."""
@@ -270,11 +279,7 @@ def rop_sheet(wb_, band_):
             if rg_.min_row>=3 and rg_.max_col<=ROP_KEEP and (id(w_),rg_.min_row) in rmap:
                 r2=rmap[(id(w_),rg_.min_row)]; d.merge_cells(start_row=r2,start_column=rg_.min_col,end_row=r2,end_column=rg_.max_col)
     for j_ in range(1,NJ+1): d.column_dimensions[L(j_)].width=STATUS_COL_W
-    for j_ in range(1,ROP_KEEP+1):                                                   # visible / collapsed like 02 (F:H = one collapsed group, count / ETA columns hidden)
-        cs=mw.column_dimensions.get(L(j_))
-        if cs is not None and cs.hidden: d.column_dimensions[L(j_)].hidden=True; d.column_dimensions[L(j_)].outline_level=cs.outline_level
-    if mw.column_dimensions.get('I') is not None and mw.column_dimensions['I'].collapsed: d.column_dimensions['I'].collapsed=True
-    d.column_dimensions.max_outline=1
+    ungroup_cols(d)                                                                  # no column groups (user 5-Dec-2026)
     ln_=max([math.ceil(len(str(d.cell(2,j_).value or ''))/(STATUS_COL_W-1)) for j_ in range(1,NJ+1)]+[2])
     d.row_dimensions[2].height=max(mw.row_dimensions[2].height or 0,12*ln_)
     if mw.row_dimensions[1].height: d.row_dimensions[1].height=mw.row_dimensions[1].height
@@ -291,9 +296,6 @@ def status_extras(dms_f, mrp_f, rop, usage=None):
     for sn_ in (sheet_new('dms','Material Status'),sheet_new('dms','Indirect Materials')):
         if sn_ not in wb_.sheetnames: continue
         w_=wb_[sn_]
-        for c_ in ('F','G','H'):                                              # Line, Category, Item Category
-            cd_=w_.column_dimensions[c_]; cd_.outline_level=1; cd_.hidden=True
-        w_.column_dimensions['I'].collapsed=True; w_.column_dimensions.max_outline=1
         if str(w_.cell(2,1).value or '').strip()=='Sr.':                       # user 4-Dec-2026 'replace column A by a column I can filter RM / PM / CS': column A = material type (`_heat_grp` = the ONE RM / PM / CS rule), supplier / substitute sub-rows too (so the filter keeps them)
             w_.cell(2,1).value='Material type'; w_.cell(2,1).comment=Comment('RM = RAW MATERIALS, PM = PACKAGING MATERIALS, CS = CONSUMABLES (same rule as the BOM Dashboard groups: PPC Count Item, consumables list). Filter this column.','4_Status')
             for r_ in range(3,w_.max_row+1):
@@ -301,7 +303,7 @@ def status_extras(dms_f, mrp_f, rop, usage=None):
                 if cd_: w_.cell(r_,1).value=('RM','PM','CS')[_heat_grp({'code':cd_})]; w_.cell(r_,1).alignment=Alignment(horizontal='center')
         pk_=pick_take(w_) or PICK_SAVED.pop(sn_,None)                         # customer picker = the LAST 2 columns (user 4-Dec-2026 'move AD, AE to AV, AW'), after the REORDER POINT band
         vals=(rop or {}).get(sn_)
-        if not vals: pick_put(w_,status_type_sort(w_,pk_)); continue
+        if not vals: pick_put(w_,status_type_sort(w_,pk_)); ungroup_cols(w_); continue
         at_=w_.max_column+1; src_=at_-1
         for i_,h_ in enumerate(ROP_HEADS):
             j_=at_+i_
@@ -321,7 +323,8 @@ def status_extras(dms_f, mrp_f, rop, usage=None):
         band_[sn_]=rop_band_take(w_,at_,len(ROP_HEADS))                      # user 5-Dec-2026 'Reorder Point sheet, keep A:R + AI:AS, remove AI:AS from direct + indirect': the band leaves 02 / 03 (it is built on the 'Reorder Point' sheet below)
         if w_.auto_filter.ref: w_.auto_filter.ref=re.sub(r':[A-Z]+(\d+)$',lambda m_: ':'+L(at_-1)+m_.group(1),w_.auto_filter.ref)
         pick_put(w_,pk_)
-        for j_ in range(1,w_.max_column+1): w_.column_dimensions[L(j_)].width=STATUS_COL_W     # every column the same width (user 4-Dec-2026 'all column same width size 11')
+        for j_ in range(1,w_.max_column+1): w_.column_dimensions[L(j_)].width=STATUS_COL_W
+        ungroup_cols(w_)     # every column the same width (user 4-Dec-2026 'all column same width size 11')
         ln_=max([math.ceil(len(str(w_.cell(2,j_).value or ''))/(STATUS_COL_W-1)) for j_ in range(1,w_.max_column+1)]+[2])
         w_.row_dimensions[2].height=max(w_.row_dimensions[2].height or 0,12*ln_)               # header row tall enough for the wrapped names at that width
     try: rop_sheet(wb_,band_)
