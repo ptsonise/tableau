@@ -494,9 +494,9 @@ Request: "Deep dive into advance settings now, i want it back in mrp daily becau
   (AJ:AT). `rop_vals`: SS / ROP = `ss_rop(code, Usage/Day, lt)` (material row = ALERT row `need` unrounded; sub-row = `vp_subs` / `subst_subs` need; 03 = CS_Usage
   fixed rate, lead time LT_BY_CODE else 14); position = max(0, counted stock) + counted in transit + open PO (PPC PR_PO, dated, dead supplier out; sub-row = that
   supplier's lines); Order by = today when position <= ROP, else today + floor((position - ROP) / Usage/Day) (red bold = order now); Order qty = ceil(ROP +
-  Usage/Day x LT x `ROP_ORDER_LT_X` - position) when ordering now, else Usage/Day x LT x `ROP_ORDER_LT_X`; AR 'Order qty cover (days)' = Order qty / Usage/Day.
+  Usage/Day x LT x `ROP_ORDER_LT_X` - position) when ordering now, else Usage/Day x LT x `ROP_ORDER_LT_X`; Order qty then rounded UP to whole weeks: Usage/Day x ceil(days / 7) x 7 (`ORDER_COVER_STEP`, user 5-Dec-2026 'Order qty cover (days) divisible by 7'); AR 'Order qty cover (days)' = Order qty / Usage/Day = 7, 14, 21 ... (whole number).
   SCENARIO AS:AT (user 4-Dec-2026 'keep the exist calc, add 2 more column for adjust scenario', coverage always 21 days): same order-up-to level U = ROP + Usage/Day x LT,
-  ordered in lots of ceil(Usage/Day x `ROP_ORDER_COVER_DAYS` 21); Order by (21-day lots) = today when position <= U - one lot (= ROP + Usage/Day x (LT - 21)), else
+  ordered in lots of ceil(Usage/Day x `ROP_ORDER_COVER_DAYS` 21); Order by (proposal) (was '(21-day lots)', renamed user 5-Dec-2026; also Order qty (proposal)) = today when position <= U - one lot (= ROP + Usage/Day x (LT - 21)), else
   today + floor((position - (U - one lot)) / Usage/Day) = earlier than Order by when LT > 21, the same when LT = 21. A position far below ROP needs more than one lot.
   No MOQ / pack size, no plan shape (average Usage/Day).
   Dead-vendor sub-row = 'not counted'. ROP 4-Dec-2026 = MRP Daily 'Reorder point' day 1 (EPE 420 3,460,265). Old 'No INVENTORY on Material Status' still holds for
@@ -710,8 +710,8 @@ User: "4.status is too complicated due to with and without oem. Splits in 2 outp
   'Stock vs WSA balance' / 'MIS plan vs WSA sheet demand' (aligned sheets = script numbers). Test 3-Dec-2026 (regress): 4_Status, 5_Web, 6_Email SAME; 1_MRP only
   Action List (column gone, rest identical), Check, Settings (2 rows); 3_Inbound as above; check_align PASS.
 
-## 4_Status 'PR' sheet (user 4-Dec-2026)
-`pr_sheet(wb_)` (src/15) runs at the end of `status_extras`: reads the FINISHED Direct Materials + Indirect Materials sheets by header text (row 2), copies value + style of `PR_COLS` (18 columns, D = the blank column), renames the two 21-day-lot columns (`PR_RENAME`: 'Order by (adjust)', 'Order qty (adjust)'), rows blocks (material + its sub-rows) sorted RM, PM, CS. A missing column = exception -> WARNING, sheet not added. Presentation only; sheet registered in `OUT_SHEETS['dms']`.
+## 4_Status 'PR' sheet - DELETED (user 5-Dec-2026 'delete sheet PR')
+`pr_sheet` / `PR_COLS` / `PR_RENAME` removed with the sheet (4-Dec-2026 Direct + Indirect combined copy). Do not rebuild.
 
 
 ## IGNORE FOR OEM (user 4-Dec-2026)
