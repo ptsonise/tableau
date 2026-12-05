@@ -306,6 +306,12 @@ columns on the ETD table; ETD rows = FUTURE ETDs that ARRIVE AFTER THE STOCK-OUT
 16 px system font, subject as the page title + h1, `EMAIL_CSS`: wide screen = normal table, phone (< 640 px) = one card per row (column 1 = card
 title, the others 'header: value' from `data-l`, red left border; red column stays red). Same words and numbers as before (checked word by word,
 only 'the attached' dropped from the Notes line). Old `.eml` files of earlier runs still go to backup (`_FINAL_RX`).
+**Formal + Outlook draft** (user 5-Dec-2026 '6.email, i want formal like html email but can open in outlook'; replaces the 3-Dec 'HTML only' file rule, same words / numbers / tables):
+`6_Email_<date>.html` = formal letter look: 'Daily Material Status' + 'base date' line over a navy rule (the subject is no longer an h1 in the body; it is the page title + the .eml Subject),
+Calibri 11 pt text, navy section headings with a grey rule, tables = navy header, grey 1 px borders, zebra rows, red 'Stock zero' column (no wrap). EVERY style inline (`EM_ST`, src/09)
+because Outlook desktop (Word renderer) drops `<style>` rules, flex, max-width; the `<style>` block (`EMAIL_CSS`) only turns rows into cards under 640 px (iPhone Mail / Safari, !important).
+`6_Email_<date>.eml` (`write_email_eml`) = MIME multipart/alternative (plain text + the same html), header 'X-Unsent: 1' = double-click opens it in Outlook (Windows) as a NEW draft
+with the subject filled in; no From / To / Cc (user's account + recipients). Test 5-Dec-2026 (regress): every other output SAME; email text word for word the same except the header lines.
 
 - **BOM usage on the web page** (user 22-Nov-2026): `bom_use_of(code, where)` (one source) = line 'BOM usage N UOM / module' on the row / card + 'BOM usage per module by customer (source)' in Details. Presentation only.
 
