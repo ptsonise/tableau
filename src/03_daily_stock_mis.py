@@ -292,7 +292,9 @@ def build_daily_stock(mis_path, start=None, ndays=None):
     for c_,x_ in sorted(extra_.items()):
         mt_=max(x_['bn'],key=x_['bn'].get); r_=cn_.get(c_) or [None]*6
         sr_=1+max([int(b['sr']) for b in blocks if b['mtype']==mt_ and isinstance(b['sr'],(int,float))] or [0])
-        blocks.append(dict(key=f'{sr_}{mt_}',sr=sr_,short=(r_[5] if len(r_)>5 and r_[5] else 'Raw material'),common=x_['name'] or str(x_['desc'] or c_),
+        nm2_=x_['name'] or str(x_['desc'] or c_)
+        if c_.upper().endswith('-DCR') and '(DCR)' not in nm2_.upper(): nm2_+=' (DCR)'      # a '-DCR' code is its own material: its item name says so (user 5-Dec-2026)
+        blocks.append(dict(key=f'{sr_}{mt_}',sr=sr_,short=(r_[5] if len(r_)>5 and r_[5] else 'Raw material'),common=nm2_,
                            mat=c_,desc=x_['desc'] or (r_[1] if len(r_)>1 else ''),mtype=mt_))
         ADDED_MATS.append((c_,blocks[-1]['common'],mt_))
     if ADDED_MATS: print('Added materials the plan needs but the MIS Daily Dashboard does not list: '+'; '.join(f'{n} ({c})' for c,n,_ in ADDED_MATS))
