@@ -148,6 +148,7 @@ def write_daily_email(rows, d0, out_dir, dms=None):
                                    uom=uom_ or '',etd0=e_['etd'],pl0=e_['plant'],first=first_,cl={}))
         t_['n']+=1; t_['qty']+=float(e_['qty'] or 0); t_['etd0']=min(t_['etd0'],e_['etd']); t_['pl0']=min(t_['pl0'],e_['plant'])
         ar_=_etd_arow(e_)
+        if ar_ is not None and t_.get('ar') is None: t_['ar']=ar_   # its ALERT row = the Situation (user 5-Dec-2026 'ETD Alert, I want situation as well')
         if ar_ is not None:
             for c2_,l2_ in cust_line(ar_).items(): t_['cl'].setdefault(c2_,[]).extend(l2_)
     futl=sorted(fut_.values(),key=lambda t_:(t_['first'] if t_['first'] is not None else t_['etd0'],t_['etd0'],t_['name']))
@@ -175,9 +176,10 @@ def write_daily_email(rows, d0, out_dir, dms=None):
     if futl:
         head_('Upcoming ETD Alert','The ETD is late: the delivery arrives after the stock-out. '+ACT_); k_=0
         for pk_,gl_ in GRP_:
-            body=[([t_['name'],cl_cell(t_['cl']),f"{t_['n']} / {t_['qty']:,.0f} {t_['uom']}".strip(),D(t_['etd0']),D(t_['pl0'])],-1) for t_ in futl if t_['pk']==pk_]
+            body=[([t_['name'],cl_cell(t_['cl']),f"{t_['n']} / {t_['qty']:,.0f} {t_['uom']}".strip(),D(t_['etd0']),D(t_['pl0']),
+                    note(t_['ar']) if t_.get('ar') is not None else '-'],-1) for t_ in futl if t_['pk']==pk_]   # Situation = the Critical section's `note`, same text
             if not body: continue
-            k_+=1; sub_(k_,gl_); H.append(table(['Material','Customer','Deliveries / quantity','Next ETD','PO delivery date'],body))
+            k_+=1; sub_(k_,gl_); H.append(table(['Material','Customer','Deliveries / quantity','Next ETD','PO delivery date','Situation'],body))
     notes=subs+([f"Full details: {os.path.basename(dms)} (BOM Material Dashboard – Weekly = every material in risk order)."] if dms else [])
     if notes:
         H.append(f'<h2 style="{EM_ST["h2"]}">Notes</h2>'+ul(notes))
