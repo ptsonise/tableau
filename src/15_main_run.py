@@ -361,7 +361,7 @@ def make_status_l14(mis, prev):
     try:
         with contextlib.redirect_stdout(buf_):
             ADDED_MATS.clear()                                       # the first resolve_substitutes of the main run saw none (it fills them later in build_daily_stock)
-            prepare_mis(mis,USER_MRP,prev); SUBS_ISSUES[:]=resolve_substitutes(mis) if SUBS else []
+            SUBS_ISSUES[:]=resolve_substitutes(mis) if SUBS else []
             ds_=build_daily_stock(mis); attach_suppliers(ds_)
             build_new_mrp(ds_,mis,out_,prev_path=prev,TD=LEAD_TIME_RM,old_mrp=USER_MRP)
         f_=os.path.join(tmp_,outfile_name('dms','xlsx'))
@@ -395,7 +395,6 @@ if __name__=='__main__':
     OUT=os.path.join(out_dir(),outfile_name('inb','xlsx'))              # 3_Inbound (written in the staging folder)
     try:
         outn=MRP_DAILY_OUT; prev=PREV_MRP
-        prepare_mis(MIS,USER_MRP,prev)                             # MIS without Total Plan Req / Daily Dashboard: rebuilt from your plan + Standard BOM
         SUBS_ISSUES[:]=resolve_substitutes(MIS) if SUBS else []
         MIS_PATH_[0]=MIS; DSn=build_daily_stock(MIS); attach_suppliers(DSn)
         rn=build_new_mrp(DSn,MIS,outn,prev_path=prev,TD=LEAD_TIME_RM,old_mrp=USER_MRP)

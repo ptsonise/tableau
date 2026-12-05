@@ -63,7 +63,6 @@ def swap_name(b):
     if abs(lo_-ln_)<1e-9: return None
     new_=re.sub(r'\bT'+re.escape(g_(lo_))+r'\b|\b'+re.escape(g_(lo_))+r'\s*m\b',g_(ln_)+'m',nm_,flags=re.I)
     return new_ if new_!=nm_ else (nm_+f" {g_(ln_)}m" if nm_ else None)
-MIS_REBUILT=[]     # which MIS sheets were rebuilt this run (shown on the console and on Check)
 def _prev_links(prev_path):
     """Customer -> (MIS customer, MIS BOM Name) from the MIS LINK table on the Settings sheet of the previous 1_MRP."""
     out={}
@@ -80,81 +79,23 @@ def _prev_links(prev_path):
     except Exception as _e_: _swallow(1015,_e_); pass
     return out
 
-def prepare_mis(mis_path, mrp_path, prev_path, ndays=141):
-    """Your MIS file may have no 'Total Plan Req' and / or no 'Daily Dashboard'. Then they are rebuilt in memory (the file is not changed):
-       Total Plan Req = your Production Plan (MRP.xlsx) modules x MIS Standard BOM quantity per module (layers listed twice add up);
-       Daily Dashboard = one material per code of the Standard BOM of the module types in your plan (cells left out), named from Common Name.
-       Customer -> MIS BOM Name: Settings MIS LINK override, else the previous 1_MRP's MIS LINK table, else the Module Model of a linked customer."""
-    MIS_REBUILT.clear()
-    w=wb_ro(mis_path); need_tp='Total Plan Req' not in w.sheetnames; need_dd='Daily Dashboard' not in w.sheetnames
-    if not (need_tp or need_dd): return
-    if not mrp_path: die("The MIS file has no 'Total Plan Req' / 'Daily Dashboard' - then MRP.xlsx (Production Plan) is needed to build the raw-material plan")
-    # plant = MB52 Company of the plant rows
-    import collections
-    co=collections.Counter(str(r[17]).strip() for r in w['MB52'].iter_rows(min_row=2,values_only=True) if r and len(r)>17 and r[17] and 'WAREHOUSE' not in str(r[17]).upper())
-    plant=co.most_common(1)[0][0] if co else 'USA'
-    # Standard BOM: module type -> [(sr, code, desc, qty, uom, group)]
-    sb={}
-    for r in w['Standard BOM'].iter_rows(min_row=2,values_only=True):
-        if r and len(r)>8 and r[2] and r[3] and isinstance(r[5],(int,float)):
-            sb.setdefault(str(r[2]).strip(),[]).append((r[1],str(r[3]).strip(),r[4],float(r[5]),r[6],str(r[8] or '').strip()))
-    cn={}
-    for r in w['Common Name'].iter_rows(min_row=2,values_only=True):
-        if r and r[0]: cn.setdefault(str(r[0]).strip(),r)
-    # your Production Plan
-    d0=base_d0(); dend=pd.Timestamp(dt.date.today()).normalize()+pd.Timedelta(days=ndays)   # base date earlier: window starts earlier, same end
-    pp=[]; models={}
-    for r in pp_rows_std(wb_ro(mrp_path)['Production Plan']):
-        if not r or not isinstance(r[0],(dt.datetime,dt.date)) or not isinstance(r[4],(int,float)) or not r[4]: continue
-        d=pd.Timestamp(r[0]).normalize()
-        if d<d0-pd.Timedelta(days=3) or d>=dend: continue
-        ln=' '.join(str(r[1] or '').split()); cu=' '.join(str(r[3] or '').split()); mdl=str(r[7] or '').strip() if len(r)>7 else ''
-        pp.append((d,ln,cu,float(r[4]),mdl)); models.setdefault(cu,collections.Counter())[mdl]+=r[4]
-    prev=_prev_links(prev_path); link={}
-    for cu in models:
-        ov=link_override(cu)
-        if ov and ov[1]: link[cu]=(ov[0] or cu,ov[1]); continue
-        if _norm(cu) in prev: link[cu]=prev[_norm(cu)]
-    for cu in models:                                # same Module Model as a linked customer
-        if cu in link: continue
-        mdl=models[cu].most_common(1)[0][0]
-        for c2,(mc2,bn2) in list(link.items()):
-            if mdl and mdl in models.get(c2,{}): link[cu]=(cu,bn2); break
-    missing_=[cu for cu in models if cu not in link or link[cu][1] not in sb]
-    if models and len(missing_)==len(models):
-        die("MIS has no 'Total Plan Req', so each Production Plan customer needs its MIS BOM Name. None was found (no Settings MIS LINK, no previous 1_MRP).\n"
-            "       Add the MIS LINK table to the Settings sheet of MRP.xlsx (Production Plan customer | MIS customer | MIS BOM Name | How | Override: MIS BOM Name | Override: MIS customer).")
-    if need_tp:
-        rows=[tuple(['Date','Plant','Customer','Value','BOM Name','JB Type','Watt','Identify Name','Total MW','Standard BOM.Sr. no.','Standard BOM.Material Code',
-                     'Standard BOM.Material Description','Standard BOM.BOM','Standard BOM.UOM','Total Requirement','Common Name.Common Name','Month-Year','OA No.',
-                     'OEM Category','Match','Dashboard Key','Company','Final Week','Quarter','Match2','Comman Name Cat.1','Comman Name Cat.2'])]
-        for d,ln,cu,q,mdl in pp:
-            if cu not in link or link[cu][1] not in sb: continue
-            mc,bn=link[cu]
-            for sr,code,desc,bq,uom,grp in sb[bn]:
-                c_=cn.get(code) or [None]*7
-                rows.append((d.to_pydatetime(),ln,mc,q,bn,None,None,None,None,sr,code,desc,bq,uom,q*bq,c_[3] if len(c_)>3 else None,None,f'{ln}|{cu}',
-                             PLAN_OEM,code,None,plant,None,None,code,c_[4] if len(c_)>4 else None,c_[5] if len(c_)>5 else None))
-        w._s['Total Plan Req']=_CachedSheet(rows,'Total Plan Req'); w.sheetnames.append('Total Plan Req')
-        MIS_REBUILT.append(f"Total Plan Req ({len(rows)-1} rows = your Production Plan x MIS Standard BOM)")
-    if need_dd:
-        used=[]; seen_codes=set(); seen_names=set()
-        for bn in sorted({link[cu][1] for cu in link if link[cu][1] in sb},key=lambda b_:-sum(q for d,ln,cu,q,m in pp if link.get(cu,(None,None))[1]==b_)):
-            for sr,code,desc,bq,uom,grp in sb[bn]:
-                if grp.lower() in ('cells','cell') or code in seen_codes: continue
-                c_=cn.get(code) or [None]*7; nm=str(c_[3] or desc or code).strip()
-                if nm.lower() in seen_names: continue      # same Common Name = alternate code of a material already listed
-                seen_codes.add(code); seen_names.add(nm.lower()); used.append((f'{sr}{bn}',sr,grp or (c_[5] if len(c_)>5 else ''),nm,code,desc,bn))
-        mts=[]
-        for u in used:
-            if u[6] not in mts: mts.append(u[6])
-        rows=[('Plant',plant),tuple(['Module Type']+mts[:4]),(),tuple(['Key No.2','Sr No.','Short Name','Common Name','Material','Material Description','Headers','Stock Data']+[f'{d0+pd.Timedelta(days=k):%d-%m-%Y}' for k in range(ndays)])]
-        for key,sr,short,nm,code,desc,bn in used: rows.append((key,sr,short,nm,code,desc,'Plan'))
-        rows.append(())
-        w._s['Daily Dashboard']=_CachedSheet(rows,'Daily Dashboard'); w.sheetnames.append('Daily Dashboard')
-        MIS_REBUILT.append(f"Daily Dashboard ({len(used)} materials from the MIS Standard BOM of {len(mts)} module types in your plan)")
-    print('MIS sheets rebuilt in memory (not in the file): '+'; '.join(MIS_REBUILT))
-    if missing_: print('WARNING: no MIS BOM Name for '+', '.join(missing_)+" - their modules get no raw-material demand. Set it on Settings > MIS LINK (Override: MIS BOM Name).")
+def ppc_dashboard_rows():
+    """The 'Daily Dashboard' material list built from the PPC sheet 'Usage per module' (user 5-Dec-2026 rule 10: the MIS dashboard is NOT read): one 'Plan' row per raw-material
+       code of the sheet (the planner lists the materials he wants - also codes with no usage), named from the PPC Common Name; a code whose Common Name is already listed is an
+       alternate code of that material (`_al`), a '-DCR' code is its own material (user 4-Dec-2026). Cells are not materials."""
+    cn={str(r[0]).strip():r for r in ppc_common_rows()[1:] if r and r[0]}
+    rows=[('Plant',MAIN_PLANT),('Module Type','Your BOM'),(),('Key No.2','Sr No.','Short Name','Common Name','Material','Material Description','Headers','Stock Data')]
+    seen=set(); sr=0
+    for d in (upm_read()[1] if PPC_SRC[0] else []):
+        c=d['code']
+        if not CODE.match(c) or c in seen: continue
+        c_=cn.get(c) or [None]*7; nm=str(c_[3] or d['name'] or c).strip()
+        if nm.lower() in seen and not c.upper().endswith('-DCR'): continue
+        if str(d.get('cat') or '').strip().lower() in ('cells','cell'): continue
+        seen.add(c); seen.add(nm.lower()); sr+=1
+        rows.append((f'{sr}Your BOM',sr,(c_[5] if len(c_)>5 and c_[5] else 'Raw material'),nm+(' (DCR)' if c.upper().endswith('-DCR') and '(DCR)' not in nm.upper() else ''),c,d['name'] or (c_[1] if len(c_)>1 else ''),'Plan'))
+    rows.append(())
+    return rows
 
 
 def read_phys_counts(mrp_path):
@@ -237,10 +178,9 @@ def build_daily_stock(mis_path, start=None, ndays=None):
         if len(row)>6 and str(row[6] or '').strip()=='Plan' and isinstance(row[4],str) and row[4].strip():
             sr=row[1]; key=str(row[0] or ''); mt=key[len(str(sr)):] if key.startswith(str(sr)) else ''
             blocks.append(dict(key=key,sr=sr,short=row[2],common=row[3],mat=row[4].strip(),desc=row[5],mtype=mt))
-    if not blocks: die("No materials found on the MIS 'Daily Dashboard' sheet (rows with Headers = Plan)")
     start=pd.Timestamp(start or base_d0()).normalize(); ndays=(ndays or ncols_dash or 141)+max(0,(pd.Timestamp(dt.date.today()).normalize()-start).days)   # base date earlier: same last day
     dates=[start+pd.Timedelta(days=k) for k in range(ndays)]; idx={d:k for k,d in enumerate(dates)}
-    mb=df('MB52'); rs=df('RM Status for OEM JW'); tp=df('Total Plan Req'); it=df('In Transit')
+    mb=df('MB52'); tp=df('Total Plan Req'); it=df('In Transit')
     ad=pd.DataFrame(columns=range(8))       # MIS 'Adhoc' sheet is NOT used (no Adhoc receipts, no Adhoc stock conversions)
     num=lambda s: pd.to_numeric(s,errors='coerce').fillna(0)
     day=lambda s: pd.to_datetime(s,errors='coerce').dt.normalize()
@@ -305,11 +245,7 @@ def build_daily_stock(mis_path, start=None, ndays=None):
     pl=bycol(mb,13).astype(str).str.strip().str.upper()
     mbk=mb[pl.isin([plant.upper(),plant.upper()+' WAREHOUSE'])]
     stock=num(bycol(mbk,14)).groupby(bycol(mbk,2).astype(str).str.strip()).sum().to_dict()
-    jw=num(bycol(rs,11)).groupby(bycol(rs,1).astype(str).str.strip()).sum().to_dict()
-    jw_neg={c_:q_ for c_,q_ in jw.items() if q_<-0.005}            # JW counts since 1-Dec-2026: a negative JW total is not stock - not counted (0)
-    if jw_neg: print("WARNING: MIS 'RM Status for OEM JW' has a NEGATIVE JW at the OEM for "+', '.join(f"{c_} ({q_:,.1f})" for c_,q_ in sorted(jw_neg.items()))
-                     +" - counted as 0 (fix it in MIS)",flush=True)
-    jw={c_:(0.0 if (c_ in jw_neg or c_ in OEM_IGNORE or SCEN_L14[0]) else q_) for c_,q_ in jw.items()}      # 4b_Status_L1-4 scenario: no JW stock at the OEM
+    jw={}                                    # JW stock at the OEM = 0 (user 5-Dec-2026 rule 10: the MIS 'RM Status for OEM JW' is not read)
     raw_stock=dict(stock); raw_jw=dict(jw)          # untouched copies, for the 'raw stock (own unit)' text
     # Alternate codes: other material codes with the same MIS Common Name as a dashboard material (e.g. Cell Fixation Tape T50:
     # dashboard RMTTT00000010 = 50 m rolls, stock and shipments on RMTTT00000018 = 100 m rolls). MIS converts their STOCK through
@@ -410,7 +346,7 @@ def build_daily_stock(mis_path, start=None, ndays=None):
         inv_=_SWP_INV(); cc_=bycol(tp,10).astype(str).str.strip(); mk_=cc_.isin(list(inv_))
         if mk_.any():
             tp=tp.copy(); tp.loc[mk_,tp.columns[14]]=num(bycol(tp,14))[mk_]*cc_[mk_].map(lambda o_: inv_[o_][1]); tp.loc[mk_,tp.columns[10]]=cc_[mk_].map(lambda o_: inv_[o_][0])
-    tpmask=pd.Series([plan_line_ok(a,b,c,plant) for a,b,c in zip(bycol(tp,1),bycol(tp,18),bycol(tp,21))],index=tp.index)   # USA* lines, OEM Category WSA
+    tpmask=pd.Series([plan_line_ok(a,b,c,plant) for a,b,c in zip(bycol(tp,1),bycol(tp,18),bycol(tp,21))],index=tp.index,dtype=bool)   # USA* lines, OEM Category WSA
     tpf=pd.DataFrame({'m':bycol(tp,10).astype(str).str.strip(),'d':day(bycol(tp,0)),'q':num(bycol(tp,14))})[tpmask.values]
     plan_all={}
     for (m_,d_),q_ in tpf.dropna(subset=['d']).groupby(['m','d'])['q'].sum().items(): plan_all.setdefault(m_,{})[d_]=q_
@@ -433,11 +369,7 @@ def build_daily_stock(mis_path, start=None, ndays=None):
         it=it[[it_status_group(v_)=='In transit' for v_ in bycol(it,22)]].reset_index(drop=True)
     itq=it.copy(); itq[itq.columns[34]]=[(q_*alias_factor.get(str(c_).strip(),1.0)) if isinstance(q_,(int,float)) else q_ for q_,c_ in zip(bycol(it,34),bycol(it,39))]
     trans=daily(itq,34,39,35,clamp=True,remap=alias); adh=daily(ad,3,1,4,clamp=True)
-    # supplier detail: stock by Make (RM Status for OEM JW: USA + USA Warehouse; the JW stock at the OEM counts in the total, not in a supplier row) and in transit by Supplier Name
-    mk_stock={}
-    for mk,cd,a_,b_ in zip(bycol(rs,0),bycol(rs,1),num(bycol(rs,5)),num(bycol(rs,7))):
-        if not isinstance(mk,str) or not mk.strip(): continue
-        d_=mk_stock.setdefault(str(cd).strip(),{}); d_[mk.strip().upper()]=d_.get(mk.strip().upper(),0.0)+a_+b_
+    # supplier detail: in transit by Supplier Name (stock by supplier = the SAP batch, `batch_make`; the MIS RM Status 'Make' is not read, rule 10)
     f=pd.DataFrame({'m':bycol(itq,39).astype(str).str.strip().map(lambda x: alias.get(x,x)),'s':bycol(itq,1).map(lambda x:' '.join(str(x).split()) if x is not None and x==x else '(no supplier)'),'d':day(bycol(itq,35)),'q':num(bycol(itq,34))})
     f.loc[f['d']<start,'d']=start; f=f[f['d'].isin(idx)&(f['q']>0)]
     trans_sup={}
@@ -519,19 +451,12 @@ def build_daily_stock(mis_path, start=None, ndays=None):
     for m_,q_ in adh_open.items():
         if m_ in bmats and q_ and False: stock_lines.append(dict(code=m_,type='Stock',source='MIS Adhoc (stock of an alternate code converted by MIS)',src=m_,batch=None,sloc=None,loc=None,qty=float(q_),uom=uom.get(m_,''),factor=1.0))
     bmats_all={b['mat'] for b in blocks}
-    for r_ in rs.itertuples(index=False):
-        c_=str(r_[1] or '').strip(); q_=r_[11] if len(r_)>11 and isinstance(r_[11],(int,float)) else 0.0
-        if not q_ or c_ in jw_neg or c_ in OEM_IGNORE or SCEN_L14[0]: continue              # negative JW total: not counted (= jw above); 4b_Status_L1-4 scenario: no JW stock
-        if c_ in bmats_all: tgt_,f_=c_,1.0
-        elif alias.get(c_) in bmats_all and c_ in tape_factor: tgt_,f_=alias[c_],(tape_factor.get(c_) or 1.0)
-        else: continue
-        stock_lines.append(dict(code=tgt_,type='to OEM',source="MIS RM Status for OEM JW (JW WSA to OEM)",src=c_,batch=None,sloc=None,loc='JW at OEM',qty=float(q_),uom=uom.get(c_,''),factor=f_))
     tot_={}
     for x_ in stock_lines: tot_[x_['code']]=tot_.get(x_['code'],0.0)+x_['qty']*x_['factor']
     bad_=[b['mat'] for b in blocks if abs(tot_.get(b['mat'],0.0)-b['stock'])>max(0.01,1e-6*abs(b['stock']))]
     if bad_: print('NOTE: Stock Data lines do not add up to the stock for: '+', '.join(bad_))
     return dict(plant=plant,modtypes=modtypes,blocks=blocks,dates=dates,src=os.path.basename(mis_path),start=start,alias=alias,alias_factor=alias_factor,
-                by_code=dict(transit=trans,adhoc=adh),mk_stock=mk_stock,trans_sup=trans_sup,
+                by_code=dict(transit=trans,adhoc=adh),trans_sup=trans_sup,
                 stock_raw=raw_stock,desc_all=desc_of,cn_all=cn_,uom_all=uom_all_,stock_lines=stock_lines)
 
 SC_COL='C'      # column of the stock quantity on 'Stock Count' used in formulas (set per workbook: 'Today Qty_BOM' when present)
@@ -1211,7 +1136,7 @@ def attach_suppliers(DS, extra=()):
         bm_=bmk.get(b['mat']) or {}
         if bm_ and sum(v for k,v in bm_.items() if k)>0.5*max(1.0,sum(bm_.values())):    # most stock named by batch -> use the batches
             makes={k:v for k,v in bm_.items() if k}
-        else: makes=dict(DS['mk_stock'].get(b['mat'],{}))
+        else: makes={}
         sup={}
         def S(k): return sup.setdefault(k,dict(name=k,stock=0.0,transit=[0.0]*nd,openpo=[0.0]*nd))
         for mk_,qv in makes.items(): S(mk_)['stock']+=qv

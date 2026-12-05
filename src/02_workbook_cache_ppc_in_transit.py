@@ -209,10 +209,18 @@ def _unit_rows(name, rows, src):
             if j<len(r): r[j]=b
         out.append(tuple(r))
     return out
+MIS_STUB={'Total Plan Req':[('Date','Plant','Customer','Value','BOM Name','JB Type','Watt','Identify Name','Total MW','Standard BOM.Sr. no.','Standard BOM.Material Code',
+                              'Standard BOM.Material Description','Standard BOM.BOM','Standard BOM.UOM','Total Requirement','Common Name.Common Name','Month-Year','OA No.',
+                              'OEM Category','Match','Dashboard Key','Company')],
+          'RM Status for OEM JW':[('Make','Material Code','Material type','Material description','UOM','USA','USA (Inv. In Days)','USA Warehouse','Warehouse (Inv. In Days)_3',
+                                   'USA ARIZONA','USA ARIZONA (Inv. In Days)','JW WSA to OEM','JW WSA to OEM (Inv. In Days)','USA Depot','USA Depot (Inv. In Days)','Match','Replace Material Code')],
+          'Daily Dashboard':None}      # None = built from PPC `ppc_dashboard_rows`
 class _CachedWB:
     def __init__(self,path):
         self._wb=load_workbook(path,read_only=True,data_only=True); self.sheetnames=list(self._wb.sheetnames); self._s={}; self._path=path
     def __getitem__(self,name):
+        if name not in self._s and name in MIS_STUB and _is_mis_file(self._path):    # rule 10: MIS plan / JW / dashboard are NOT read - header-only sheet (no rows)
+            self._s[name]=_CachedSheet(ppc_dashboard_rows() if name=='Daily Dashboard' else list(MIS_STUB[name]),name)
         if name not in self._s:
             if name not in self.sheetnames:          # a sheet missing from an input file: warn once and carry on with no rows
                 print(f"NOTE: sheet '{name}' not found in {os.path.basename(self._path)} - that part is skipped")

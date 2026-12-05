@@ -77,32 +77,12 @@ def read_sap_bom(mrp_path):
     return out
 
 def read_mis_extra(mis_path, plant):
-    """Other MIS data that helps substitution:
-       - Total Plan Req 'JB Type' per BOM name (which JB the plan says a module uses)
-       - RM Status for OEM JW: 'Make' (approved makers per code), 'Replace Material Code' (MIS's own replacement), stock at other sites
-       - Booking Approval Check Summary: pending SO / booking approval per Common Name
-       - MB52: unrestricted / quality inspection / blocked per code (plant + warehouse)"""
-    import collections
-    w=wb_ro(mis_path); X=dict(jbtype={},makes={},replace={},sites={},booking={},mbq={})
+    """Stock status per code from the stock rows (PPC MB52, plant + warehouse): unrestricted / quality inspection / blocked. (User 5-Dec-2026 rule 10: the MIS
+       Total Plan Req 'JB Type', RM Status Make / Replace Material Code / JW sites and Booking Approval are NOT read.)"""
+    w=wb_ro(mis_path); X=dict(mbq={})
     def rows_(n):
         try: return list(w[n].iter_rows(values_only=True))
         except Exception as _e_: _swallow(2226,_e_); return []
-    for r in rows_('Total Plan Req')[1:]:
-        if r and len(r)>5 and r[4] and r[5] and str(r[21] if len(r)>21 else '').strip().upper() in ('',str(plant).upper()):
-            X['jbtype'].setdefault(str(r[4]).strip(),set()).add(str(r[5]).strip())
-    rs=rows_('RM Status for OEM JW')
-    for r in rs[1:]:
-        if not r or len(r)<6 or not r[1]: continue
-        c=str(r[1]).strip()
-        if c.upper().startswith('JW') or c=='Total': continue
-        if r[0] and str(r[0]).strip() not in ('-',''): X['makes'].setdefault(c,[]).append(str(r[0]).strip().title())
-        if len(r)>16 and r[16]: X['replace'].setdefault(c,set()).add(str(r[16]).strip()); X['replace'].setdefault(str(r[16]).strip(),set()).add(c)
-    for r in rs[1:]:                     # job-work stock sits on the JW code
-        if r and len(r)>11 and r[1] and str(r[1]).startswith('JW') and isinstance(r[11],(int,float)) and r[11]>0:
-            X['sites'].setdefault(str(r[1])[2:].strip(),{})['JW (OEM)']=r[11]
-    for r in rows_('Booking Approval Check Summary')[1:]:
-        if r and len(r)>32 and r[5] and r[4] and isinstance(r[31],(int,float)):
-            X['booking'][str(r[5]).strip().lower()]=(r[31] or 0,r[32] if isinstance(r[32],(int,float)) else 0,(r[33] if len(r)>33 else None))
     pl={str(plant).upper(),str(plant).upper()+' WAREHOUSE'}
     for r in rows_('MB52')[1:]:
         if not r or len(r)<15 or str(r[13] or '').strip().upper() not in pl or not r[2]: continue
@@ -187,7 +167,7 @@ def batch_make(batch):
             if len(k)==L_ and k in BATCH_MASTER[1]: return BATCH_MASTER[1][k]
     return None
 
-def batch_suppliers(mis_path, plant, makes=None):
+def batch_suppliers(mis_path, plant):
     """MB52 stock per material per batch supplier code (2nd-3rd character of the batch), plant + its warehouse only,
        and a guessed supplier name per code from the PPC In_Transit suppliers of the same materials (fills BATCH_SEEN)."""
     import collections
@@ -216,10 +196,6 @@ def batch_suppliers(mis_path, plant, makes=None):
         if not codes or not names: continue
         for k in codes:
             for n in names: votes[k][n]+=(3 if len(codes)==1 and len(names)==1 else 1)+(2 if any(w_.startswith(k[0]) and k[1] in w_ for w_ in n.upper().split()) else 0)
-    for c,cnt in by.items():           # MIS RM Status 'Make' of the same material: a make whose name fits the code letters (JU -> Juren)
-        for k in [k for k in cnt if k!='?' and not k.startswith('=')]:
-            for m_ in (makes or {}).get(c,[]):
-                if m_.upper().startswith(k[0]) and k[1] in m_.upper(): votes[k][m_]+=6
     for k,v in votes.items(): BATCH_SEEN[k]['guess']=v.most_common(1)[0][0]
     return by
 
@@ -374,7 +350,7 @@ def make_substitute_advice_xlsx(A, DS, d0, path, mis_path=None):
     inA={x['b']['mat']:x for x in A}
     ADVICE_ISSUES.clear()
     bom=read_bom_groups(mis_path) if mis_path else {}
-    MX=read_mis_extra(mis_path,DS.get('plant')) if mis_path else dict(jbtype={},makes={},replace={},sites={},booking={},mbq={})
+    MX=read_mis_extra(mis_path,DS.get('plant')) if mis_path else dict(mbq={})
     sapg={}; sapt={}
     if mis_path:
         try:
@@ -383,25 +359,15 @@ def make_substitute_advice_xlsx(A, DS, d0, path, mis_path=None):
                     c_=str(r_[2]).strip(); sapg.setdefault(c_,str(r_[10] or '').strip()); sapt.setdefault(c_,str(r_[11] or '').strip())
                     if r_[5]: desc.setdefault(c_,str(r_[5]))
         except Exception as _e_: _swallow(2505,_e_); pass
-    bsup=batch_suppliers(mis_path,DS.get('plant'),MX['makes']) if mis_path else {}
+    bsup=batch_suppliers(mis_path,DS.get('plant')) if mis_path else {}
     def sup_txt(c_,name=None):
-        # batch suppliers + MIS makes + stock status + other sites + booking, for one code
+        # batch suppliers + stock status, for one code
         out=[]; cnt=bsup.get(c_)
         bt_='; '.join(f"{sup_name(k)}: {q:,.0f}" for k,q in (cnt.most_common() if cnt else []) if q)
         if bt_: out.append('Batches: '+bt_)
         q=MX['mbq'].get(c_)
         if q and (q[1] or q[2]): out.append(f"unrestricted {q[0]:,.0f} / quality insp. {q[1]:,.0f} / blocked {q[2]:,.0f}")
-        if MX['makes'].get(c_): out.append('Approved makes (MIS): '+', '.join(dict.fromkeys(MX['makes'][c_])))
-        if MX['sites'].get(c_): out.append('Other sites: '+', '.join(f"{k} {v:,.0f}" for k,v in MX['sites'][c_].items()))
-        bk=MX['booking'].get(str(name or '').strip().lower())
-        if bk and (bk[0] or bk[1]): out.append(f"MIS booking: pending SO {bk[0]:,.0f}, approval given {bk[1]:,.0f}"+(f" ({bk[2]})" if bk[2] else ''))
         return ' | '.join(out)[:400] or None
-    # which JB does the MIS plan say each module uses (Total Plan Req 'JB Type', e.g. 500/30A) -> JB codes with that Common Name
-    jb_by_type={}
-    for c_,r_ in cn.items():
-        nm_=str((r_[3] if len(r_)>3 else '') or '').strip().upper()
-        m_=re.match(r'^JB\s+(.+)$',nm_)
-        if m_: jb_by_type.setdefault(m_.group(1).replace(' ',''),set()).add(c_)
     pool={}
     for c_ in set(cn)|set(stk)|set(inA)|set(bom):
         c_=str(c_).strip()
@@ -459,13 +425,12 @@ def make_substitute_advice_xlsx(A, DS, d0, path, mis_path=None):
               'the plan needs of the candidate itself for its target days. Extra days = free qty / Usage/Day of the material at the module plan (blank when the units differ - convert first). '
               'Groups come from the MIS Standard BOM (Understanding Name + item no.; front / back = item order in each module type), then MIS Common Name, then the SAP material group in MB52 (W001 glass, W002 EVA/EPE, W008 frame, W009 JB ...). '
               'Cross-check: YOUR BOM (MRP.xlsx BOM sheet, used for CS / PM) uses the candidate where the MIS BOM has this material (also listed on Check). RM planning itself stays on the MIS BOM. '
-              'Supplier = 2nd-3rd character of the SAP batch (MB52) - name the codes on Settings > Batch supplier codes. Also used from MIS: Total Plan Req \'JB Type\' (the JB the plan says a module uses), '
-              'RM Status \'Make\' and \'Replace Material Code\', stock at Arizona / JW, Booking Approval pending SO, MB52 unrestricted / QI / blocked. '
+              'Supplier = 2nd-3rd character of the SAP batch (MB52) - name the codes on Settings > Batch supplier codes. Also shown: MB52 unrestricted / QI / blocked. '
               'When approved, add the pair on Settings > Substitutes (MRP material, substitute, lines) so the MRP uses it.')
     ws['A2'].font=Font(name=AR,size=9,italic=True); ws.merge_cells('A2:S2'); ws['A2'].alignment=Alignment(wrap_text=True,vertical='top'); ws.row_dimensions[2].height=64
     H=['Material that may run out','Code','Status','Days of cover (+ all in transit)','Usage/Day (module plan)','Description',
        'Option','Substitute code','Substitute description','Match','Differences / what to check','Substitute stock','Substitute in transit','Substitute is used by','Free qty for this material','Extra days at line targets',
-       'MIS BOM group of substitute (module types using it)','Substitute: suppliers (batch), stock status, MIS makes, other sites, booking','This material: suppliers (batch), stock status, MIS makes, other sites, booking']
+       'MIS BOM group of substitute (module types using it)','Substitute: suppliers (batch), stock status','This material: suppliers (batch), stock status']
     for j,h in enumerate(H,1):
         c=ws.cell(4,j,h); c.font=Font(name=AR,size=9,bold=True,color='FFFFFF'); c.fill=PatternFill('solid',fgColor=NAVY); c.border=bd; c.alignment=Alignment(horizontal='center',vertical='center',wrap_text=True)
     ws.row_dimensions[4].height=42
@@ -475,16 +440,6 @@ def make_substitute_advice_xlsx(A, DS, d0, path, mis_path=None):
     for x in order_:
         b=x['b']; t=pool.get(b['mat']) or dict(fam=_fam(b['mat'],cn.get(b['mat']),bom,sapg.get(b['mat']),b.get('desc')),sp=_spec(b.get('desc') or desc.get(b['mat'])),bom=bom.get(b['mat']))
         need_=x.get('pl_need') or x.get('avg') or 0
-        plan_bn=set(); plan_jbt=set(); plan_jb=set()
-        if t['fam']=='Junction Box' and t.get('bom'):
-            plan_bn={bn_ for bn_ in t['bom']['mts'] if bn_ in MX['jbtype']}
-            plan_jbt={jt for bn_ in plan_bn for jt in MX['jbtype'][bn_]}
-            plan_jb={c2 for jt in plan_jbt for c2 in jb_by_type.get(jt.upper().replace(' ',''),set())}
-            if plan_jb and b['mat'] not in plan_jb:
-                ADVICE_ISSUES.append(dict(area='Master data',check="MIS BOM and MIS plan disagree on the junction box",sev='High',material=b['common'],code=b['mat'],
-                    a_lab='MIS Standard BOM',a=b['mat'],b_lab="Total Plan Req 'JB Type'",b='/'.join(sorted(plan_jbt)),diff=None,
-                    detail=f"Standard BOM gives {b['mat']} for {', '.join(sorted(plan_bn))}, but Total Plan Req 'JB Type' for the same module says {'/'.join(sorted(plan_jbt))} ({', '.join(sorted(plan_jb))})",
-                    action='Ask MIS / engineering which JB is right and correct the BOM (or add it on Settings > Substitutes)'))
         cands=[]
         for c_,p_ in pool.items():
             if c_==b['mat'] or (p_['fam']!=t['fam']): continue
@@ -495,10 +450,8 @@ def make_substitute_advice_xlsx(A, DS, d0, path, mis_path=None):
             if t['fam'] in ('Glass','Encapsulant') and tb and cb and tb['role'] and cb['role'] and not (tb['role']&cb['role']):
                 if t['fam']=='Glass': continue                     # front glass never replaces back glass (and the other way)
                 g='B'; notes=notes+[f"MIS BOM uses it as {'/'.join(sorted(cb['role']))} layer, this material is {'/'.join(sorted(tb['role']))}"]
-            if c_ in MX['replace'].get(b['mat'],set()): g='A'; notes=[f"MIS RM Status 'Replace Material Code' links these two codes"]+notes
             sa_=[z_ for z_ in sap_alt.get(b['mat'],[]) if z_[0]==c_]
             if sa_: g='A'; notes=[f"YOUR SAP BOM (MRP.xlsx, CS/PM BOM) uses this code for {', '.join(dict.fromkeys(z_[1] for z_ in sa_))} ({sa_[0][2]}, valid from {sa_[0][3]}) where the MIS BOM has {b['mat']}"]+notes
-            if plan_jb and c_ in plan_jb: g='A'; notes=[f"MIS Total Plan Req 'JB Type' says the module(s) {', '.join(sorted(plan_bn))} use JB {'/'.join(sorted(plan_jbt))} = this code"]+notes
             ts_={k for k,q in (bsup.get(b['mat']) or {}).items() if q and k!='?'}; cs_={k for k,q in (bsup.get(c_) or {}).items() if q and k!='?'}
             if ts_ and cs_ and ts_&cs_: notes=notes+[f"same supplier as this material ({', '.join(sorted(ts_&cs_))})"]
             cands.append((g,p_,notes))

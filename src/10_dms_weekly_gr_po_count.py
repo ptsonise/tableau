@@ -1504,32 +1504,6 @@ def make_pack_check_xlsx(rows, path):
     for j,w in enumerate([30,16,42,12,6,12,12,18,22,32,60],1): ws.column_dimensions[L(j)].width=w
     ws.freeze_panes='C5'; wb.save(path)
 
-def mis_usage_check(mis_path, DS):
-    """MIS usage per module used by the MRP (Total Plan Req: requirement / modules) must equal the MIS 'Standard BOM' sheet
-       (sum of the material's lines for that BOM Name, e.g. EPE 480 = 2 x 2.55 = 5.1). Returns Check rows for any difference."""
-    mis=wb_ro(mis_path); I=[]
-    if 'Standard BOM' not in mis.sheetnames: return I
-    sb={}
-    for r in mis['Standard BOM'].iter_rows(min_row=2,values_only=True):
-        if r and len(r)>5 and r[2] and r[3] and isinstance(r[5],(int,float)): k=(str(r[2]).strip(),str(r[3]).strip()); sb[k]=sb.get(k,0.0)+r[5]
-    req={}; mods={}; seen=set()
-    for r in mis['Total Plan Req'].iter_rows(min_row=2,values_only=True):
-        if not tp_ok(r,DS['plant']) or not r[10] or not isinstance(r[14],(int,float)) or not isinstance(r[3],(int,float)) or not r[3]: continue
-        k=(str(r[4]).strip(),str(r[10]).strip()); req[k]=req.get(k,0.0)+r[14]
-        pl=(k,r[0],r[1],r[2],r[17] if len(r)>17 else None)
-        if pl not in seen: seen.add(pl); mods[k]=mods.get(k,0.0)+r[3]
-    names={b['mat']:b['common'] for b in DS['blocks']}
-    for k,q in req.items():
-        if k[1] not in names or not mods.get(k): continue
-        rate=q/mods[k]; ref=sb.get(k)
-        if ref is None:
-            I.append(dict(area='Plan',check='MIS usage not found on the MIS Standard BOM sheet',sev='Medium',material=names[k[1]],code=k[1],a_lab='Total Plan Req usage',a=round(rate,6),b_lab='Standard BOM',b=None,diff=None,
-                          detail=f'{k[0]}: Total Plan Req uses {rate:.6g} per module but the Standard BOM sheet has no line',action='Ask MIS to check the Standard BOM'))
-        elif abs(rate-ref)>1e-6*max(1.0,ref):
-            I.append(dict(area='Plan',check='MIS Total Plan Req usage differs from MIS Standard BOM',sev='High',material=names[k[1]],code=k[1],a_lab='Standard BOM',a=round(ref,6),b_lab='Total Plan Req',b=round(rate,6),diff=round(rate-ref,6),
-                          detail=f'{k[0]}: requirement / modules = {rate:.6g} vs Standard BOM {ref:.6g} - MIS plan is not on its own BOM',action='Ask MIS to refresh Total Plan Req'))
-    return I
-
 def append_sheet_into(dst, src_path, top, cache=None):
     """Copies the first sheet of an openpyxl-built workbook into worksheet dst from row 'top' (values, formats, merges, tables).
        Returns the next free row. Used to put several sections on one sheet (Check, Supply)."""

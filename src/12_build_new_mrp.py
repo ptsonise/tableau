@@ -812,7 +812,6 @@ def build_new_mrp(DS, mis_path, out_path, prev_path=None, TD=None, old_mrp=None)
         if 'NOT counted' in r_['how'] and r_['stock']>0 and r_['target']:
             unit_issues.append(dict(area='Stock',check='Same material under another code / pack - not counted',sev='Medium',material=r_['desc'],code=r_['code'],
                 a_lab='',a=None,b_lab='Stock',b=round(r_['stock'],1),diff=None,detail=f"{r_['how']} for {r_['target']}",action=r_['act']))
-    if pp_rows: make_plan_compare_xlsx(pp_rows,mis_modules_by(mis_path,DS['plant'],dates),dates,sec('pc'))
     try: ml_iss,ml_rows=mis_layout_check(mis_path,prev_path); make_mis_layout_xlsx(ml_rows,sec('ml'))
     except Exception as ex_:
         print(f'WARNING: MIS layout check skipped ({type(ex_).__name__}: {ex_})'); ml_iss,ml_rows=[],[]
@@ -828,11 +827,11 @@ def build_new_mrp(DS, mis_path, out_path, prev_path=None, TD=None, old_mrp=None)
         iss=[x for x in iss if x.get('code') not in ucodes]+[dict(area='Master data',check='Treated as unlimited stock',sev='Low',material=b['desc'],code=b['mat'],a_lab='',a=None,
                  b_lab='Plan next 30 d',b=round(sum(b['plan'][:30])),diff=None,detail='Not planned for shortages (unlimited stock)',action='Remove from Settings UNLIMITED MATERIALS if this changes') for b in unlimited]
         cnt=make_check_xlsx(iss,DS,sec('ck'))
-        combine_sheets(sec('ck'),[sec('ml'),sec('sg'),sec('uc'),sec('pk'),sec('pc'),sec('sc')],part,collapse=True)
+        combine_sheets(sec('ck'),[sec('ml'),sec('sg'),sec('uc'),sec('pk'),sec('sc')],part,collapse=True)
         graft_sheet(tmp,part,'Check',tab_color=GREY); os.remove(part)
     except Exception as ex_:
         print(f'WARNING: Check sheet skipped ({type(ex_).__name__}: {ex_})'); cnt={'High':0,'Medium':0,'Low':0}
-    for n_ in ('sc','uc','pk','pc','ck','sg','ml'):
+    for n_ in ('sc','uc','pk','ck','sg','ml'):
         if os.path.exists(sec(n_)): os.remove(sec(n_))
     make_no_demand_xlsx(DS,mis_path,bom,modplan,part); graft_sheet(tmp,part,'No Demand',tab_color=GREY); os.remove(part)
     def _how(p_):
