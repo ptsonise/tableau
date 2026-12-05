@@ -119,8 +119,8 @@ ROP_NOTES={'Transit lead time (days)':'Transit lead time of the material = every
            'Order by':'Inventory position <= reorder point: today (order now). Else today + (inventory position - reorder point) / Usage/Day = the day the position reaches the reorder point.',
            'Order qty':'Order-up-to level - inventory position on the order date; order-up-to = reorder point + Usage/Day x lead time (ROP_ORDER_LT_X). Order now = ROP + Usage/Day x lead time - position; later = Usage/Day x lead time; then rounded UP to whole weeks of Usage/Day (cover = multiple of 7 days). No MOQ / pack size.',
            'Order qty cover (days)':'Order qty / Usage/Day (unrounded) = days of usage the Order qty covers; always a multiple of 7 (ORDER_COVER_STEP): the Order qty is rounded UP to whole weeks of Usage/Day.',
-           'Order by (proposal)':f'Scenario: the same order-up-to level, ordered in lots of {ROP_ORDER_COVER_DAYS} days of usage. Order when the inventory position falls to order-up-to - Usage/Day x {ROP_ORDER_COVER_DAYS} (= reorder point + Usage/Day x (lead time - {ROP_ORDER_COVER_DAYS})): today if it is already there, else today + (position - that level) / Usage/Day. Earlier than Order by when the lead time is over {ROP_ORDER_COVER_DAYS} days.',
-           'Order qty (proposal)':f'Scenario: Usage/Day x {ROP_ORDER_COVER_DAYS}, rounded up = always {ROP_ORDER_COVER_DAYS} days of cover (ROP_ORDER_COVER_DAYS). A position far below the reorder point needs more than one lot.'}
+           'Order by (proposal)':'Scenario: the same order-up-to level, ordered in lots of N days of usage (N = Settings REORDER PROPOSAL: material code > RM / PM / CS > All materials > 21). Order when the inventory position falls to order-up-to - Usage/Day x N (= reorder point + Usage/Day x (lead time - N)): today if it is already there, else today + (position - that level) / Usage/Day. Earlier than Order by when the lead time is over N days.',
+           'Order qty (proposal)':'Scenario: Usage/Day x N, rounded up = always N days of cover (N = Settings REORDER PROPOSAL, default 21). A position far below the reorder point needs more than one lot.'}
 def rop_vals(code, need, lt, stock, it, sup=None, subst=None):
     """The REORDER POINT columns of one 4_Status row (user 4-Dec-2026 'I want reorder point in 4_status so that I could know when and what qty to order'):
        safety stock + reorder point = `ss_rop` (the ONE function); inventory position = counted stock + counted in transit + open PO not shipped
@@ -137,7 +137,7 @@ def rop_vals(code, need, lt, stock, it, sup=None, subst=None):
     else: when=d0+pd.Timedelta(days=int((pos-sr['rop'])//need)); qty=need*L_*ROP_ORDER_LT_X
     wk_=max(1,math.ceil(round(qty/need/ORDER_COVER_STEP,6)))*ORDER_COVER_STEP      # user 5-Dec-2026 'Order qty cover (days) divisible by 7': order qty rounded UP to whole weeks of Usage/Day
     qty=need*wk_
-    lot=math.ceil(need*ROP_ORDER_COVER_DAYS); trig=upto-need*ROP_ORDER_COVER_DAYS          # scenario: order one lot when the position falls to order-up-to - one lot
+    cd_=rop_cover_days(subst or code); lot=math.ceil(need*cd_); trig=upto-need*cd_          # scenario: order one lot when the position falls to order-up-to - one lot
     when_l=d0 if pos<=trig else d0+pd.Timedelta(days=int((pos-trig)//need))
     return [L_,f"{sr['cls']} {sr['sl']:g} % (z {sr['z']:.2f})",round(sr['ss']/need,1),round(sr['rop']),round(po),round(pos),when.to_pydatetime(),math.ceil(qty),
             wk_,when_l.to_pydatetime(),lot]
