@@ -585,6 +585,7 @@ TGT_CELL={}        # line key -> Settings cell of its daily target (Calc Target 
 IT_STATUS_ONLY=False  # in transit = only PPC In_Transit lines whose STATUS is 'IN-TRANSIT' (not at origin / at port / delivered / partly received ...)
 def it_ok(r):
     return (not IT_STATUS_ONLY) or (len(r)>22 and it_status_group(r[22])=='In transit')
+MAIN_PLANT='USA'   # plant label of the planner's plant in the stock rows (MB52 col 'Plant Master.Plant Name' / Company); the PPC MB52 has no Plant Master (user 5-Dec-2026, rule 10)
 MIS_PATH_=[None]   # the MIS file of this run (batch split of glass stock)
 ALLOC_IT={}        # (material, line) -> in-transit quantity from suppliers that line may use (Customer Supplier)
 PROJECT_OF={}      # your customer -> 'Project Name' (Settings MIS LINK table, if you add that column)

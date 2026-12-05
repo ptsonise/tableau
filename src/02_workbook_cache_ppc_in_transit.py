@@ -32,49 +32,55 @@ def find_user_mb52(folders):
                 if {'plant','material','unrestricted'}<=set(hl): best.append((os.path.getmtime(f),f))
             except Exception as _e_: _swallow(265,_e_); continue
     return max(best)[1] if best else None
+MB52_HDR=('Plant','Name 1','Material','Batch','Storage Location','Material Description','Unrestricted','Base Unit of Measure','Descr. of Storage Loc.','Blocked',
+          'Material Group','Material Type','Quality Inspection','Plant Master.Plant Name','Total Stock','Final Material Code','Dashboard Key','Company',
+          'Comman Name Cat.1','Comman Name Cat.2')
+def ppc_common_rows():
+    """PPC 'Common Name' sheet (user 5-Dec-2026 rule 10: item names / categories come from PPC, not the MIS sheet of the same name)."""
+    p_=PPC_SRC[0]
+    if not p_: return []
+    w_=_wb_ro_raw(p_)
+    rows=[tuple(r) for r in w_._wb['Common Name'].iter_rows(values_only=True)] if 'Common Name' in w_.sheetnames else []
+    have={str(r[0]).strip().upper() for r in rows[1:] if r and r[0]}; add=[]       # a '-DCR' code the PPC sheet does not list but the PPC file USES (MB52 / Count / Usage_BOM / In_Transit): NAME + categories of its base code (display only; stock / plan stay separate, 4-Dec-2026)
+    used=set()
+    for sn_ in ('MB52','Count',UPM_NAME,'In_Transit'):
+        if sn_ in w_.sheetnames:
+            for r in w_._wb[sn_].iter_rows(values_only=True):
+                for v in r:
+                    if isinstance(v,str) and v.upper().endswith('-DCR') and ' ' not in v.strip(): used.add(v.strip().upper())
+    base={str(r[0]).strip().upper():r for r in rows[1:] if r and r[0]}
+    for c in sorted(used):
+        if c not in have and c[:-4] in base: add.append((c,)+tuple(base[c[:-4]][1:])); have.add(c)
+    return rows+add
 def user_mb52_rows(mis_rows, wbc):
-    """Your MB52 in the MIS MB52 layout (20 columns). Your file gives Plant ... Quality Inspection (columns found by header);
-       Plant Master.Plant Name / Company by plant and Final Material Code / Dashboard Key / Comman Name Cat.1 / Cat.2 by material
-       come from MIS MB52 (else MIS Common Name / 'plant name-final code'); Total Stock = Unrestricted + Quality Inspection (MIS rule)."""
-    hdr=list(mis_rows[0]); body=mis_rows[1:]
-    pl_name={}; pl_comp={}; fin={}; key={}; cat={}
-    for r in body:
-        if not r or len(r)<20: continue
-        pc=str(r[0] or '').strip().split('.')[0]
-        if r[13]: pl_name.setdefault(pc,r[13])
-        if r[17]: pl_comp.setdefault(pc,r[17])
-        m=str(r[2] or '').strip()
-        if m:
-            if r[15]: fin.setdefault(m,str(r[15]).strip())
-            if r[16]: key.setdefault(m,r[16])
-            if r[18] or r[19]: cat.setdefault(m,(r[18],r[19]))
-    try:
-        for r in wbc['Common Name'].iter_rows(min_row=2,values_only=True):
-            if r and r[0] and len(r)>4: cat.setdefault(str(r[0]).strip(),(r[3],r[4]))
-    except Exception as _e_: _swallow(286,_e_); pass
-    try:
-        for r in wbc['Plant Master'].iter_rows(min_row=2,values_only=True):
-            if r and r[0] and len(r)>1 and r[1]: pl_name.setdefault(str(r[0]).strip().split('.')[0],r[1])
-    except Exception as _e_: _swallow(290,_e_); pass
+    """Your MB52 in the 20-column MB52 layout the readers use (user 5-Dec-2026 rule 10: the MIS MB52 is NOT read). Your file gives Plant ... Quality
+       Inspection (columns found by header); Final Material Code = the material, Plant Master.Plant Name / Company = `MAIN_PLANT` (the PPC MB52 has no
+       Plant Master), Dashboard Key = 'plant-material', Comman Name Cat.1 / Cat.2 = PPC Common Name columns E / F; Total Stock = Unrestricted + Quality Inspection."""
+    hdr=list(MB52_HDR); cat={}
+    for r in ppc_common_rows()[1:]:
+        if r and r[0] and len(r)>4: cat.setdefault(str(r[0]).strip(),(r[3],r[4]))
     uw=load_workbook(USER_MB52[0],read_only=True,data_only=True); us=uw[USER_MB52_SHEET[0] or uw.sheetnames[0]]
     urows=list(us.iter_rows(values_only=True)); uh=[str(x or '').strip().lower() for x in urows[0]]
     want=['plant','name 1','material','batch','storage location','material description','unrestricted','base unit of measure',
           'descr. of storage loc.','blocked','material group','material type','quality inspection']
     ix=[uh.index(w) if w in uh else None for w in want]
     num=lambda v: float(v) if isinstance(v,(int,float)) and not isinstance(v,bool) else (float(str(v).replace(',','')) if str(v or '').replace(',','').replace('.','',1).lstrip('-').isdigit() else 0.0)
-    out=[tuple(hdr)]
+    out=[tuple(hdr)]; pcnt=__import__('collections').Counter(str(r[ix[0]] or '').strip().split('.')[0] for r in urows[1:] if r and ix[0] is not None and ix[0]<len(r) and ix[2] is not None and ix[2]<len(r) and r[ix[2]])
+    main_pc=pcnt.most_common(1)[0][0] if pcnt else None; other_={}      # the plant with most lines = the planner's plant; another plant in the sheet is NOT counted (as before: not in MIS Plant Master)
     for r in urows[1:]:
         if not r or all(v in (None,'') for v in r): continue
         v=[(r[j] if j is not None and j<len(r) else None) for j in ix]
         if not v[2]: continue
         for k_ in (6,9,12): v[k_]=num(v[k_])
         pc=str(v[0] or '').strip().split('.')[0]; m=str(v[2]).strip()
-        pn=pl_name.get(pc); f_=fin.get(m,m); c1,c2=cat.get(f_,cat.get(m,(None,None)))
+        pn=MAIN_PLANT if pc==main_pc else (str(v[1] or pc)); f_=m; c1,c2=cat.get(f_,(None,None))
+        if pc!=main_pc: other_[pn]=other_.get(pn,0)+1
         try: v[0]=int(pc)
         except ValueError: pass
-        row=v+[pn,v[6]+v[12],f_,key.get(m) or (f"{pn}-{f_}" if pn else None),pl_comp.get(pc,pn),c1,c2]
+        row=v+[pn,v[6]+v[12],f_,f"{pn}-{f_}",pn,c1,c2]
         out.append(tuple(row+[None]*(len(hdr)-len(row))))
-    print(f"Stock (MB52) read from: {os.path.basename(USER_MB52[0])}"+(f" sheet '{USER_MB52_SHEET[0]}'" if USER_MB52_SHEET[0] else '')+f" - {len(out)-1} lines (MIS MB52 used only for plant name, final code, key, company, categories)",flush=True)
+    print(f"Stock (MB52) read from: {os.path.basename(USER_MB52[0])}"+(f" sheet '{USER_MB52_SHEET[0]}'" if USER_MB52_SHEET[0] else '')+f" - {len(out)-1} lines (the MIS MB52 is not read - user 5-Dec-2026, rule 10)",flush=True)
+    if other_: print(f"WARNING: PPC MB52 has lines of another plant than {main_pc} - NOT counted as stock: "+', '.join(f'{k} {n} line(s)' for k,n in other_.items()),flush=True)
     return out
 
 # ---------- UNIT = YOUR BOM UNIT (user 26-Nov-2026): every quantity is converted to the PPC BOM 'UoM' where it ENTERS ----------
@@ -111,7 +117,7 @@ def _unit_tables():
                 if not isinstance(f,(int,float)) or isinstance(f,bool) or f<=0 or _usyn(g(r,iu))==_usyn(g(r,ib)): continue
                 L=UNIT_T['fac'].setdefault((c,_usyn(g(r,iu)),_usyn(g(r,ib))),[]); sc=str(g(r,isc) or '').strip().upper()
                 if all(s_!=sc for s_,_ in L): L.append((sc,float(f)))
-        for p_,sn_ in ((PPC_SRC[0],'MB52'),(MIS_PATH_[0],'MB52'),(MIS_PATH_[0],'Common Name')):
+        for p_,sn_ in ((PPC_SRC[0],'MB52'),(PPC_SRC[0],'Common Name')):
             if not p_ or sn_ not in _sheetnames(p_): continue
             w_=load_workbook(p_,read_only=True,data_only=True); rr=list(w_[sn_].iter_rows(values_only=True)); w_.close()   # raw (not yet relabelled) units
             if not rr: continue
@@ -211,10 +217,12 @@ class _CachedWB:
             if name not in self.sheetnames:          # a sheet missing from an input file: warn once and carry on with no rows
                 print(f"NOTE: sheet '{name}' not found in {os.path.basename(self._path)} - that part is skipped")
                 self._s[name]=_CachedSheet([],name); return self._s[name]
-            rows=ppc_it_raw() if (name=='In Transit' and _is_mis_file(self._path)) else [tuple(r) for r in self._wb[name].iter_rows(values_only=True)]   # IN TRANSIT = PPC 'In_Transit' (user 5-Dec-2026, rule 10)
+            rows=(ppc_it_raw() if name=='In Transit' else ppc_common_rows() if name=='Common Name' else [tuple(MB52_HDR)]) if (name in ('In Transit','Common Name','MB52') and _is_mis_file(self._path)) else [tuple(r) for r in self._wb[name].iter_rows(values_only=True)]   # the MIS sheets In Transit / MB52 / Common Name are NOT read (rule 10)   # IN TRANSIT = PPC 'In_Transit' (user 5-Dec-2026, rule 10)
             if name=='In Transit' and rows and _is_mis_file(self._path): rows=ppc_it_rows(rows)
             if name=='In Transit' and rows: rows=normalize_in_transit(rows,self)     # fixed column layout + checked material code
-            if name=='MB52' and rows and USER_MB52[0] and _is_mis_file(self._path): rows=user_mb52_rows(rows,self)   # stock from YOUR MB52
+            if name=='MB52' and _is_mis_file(self._path):
+                if not USER_MB52[0]: stop_run('reading the stock',file=PPC_SRC[0] or self._path,sheet='MB52',why="no stock found: the PPC workbook has no 'MB52' sheet (Plant / Material / Unrestricted) and there is no MB52.xlsx - the MIS MB52 is not used (rule 10)")
+                rows=user_mb52_rows(rows,self)                                              # stock = YOUR MB52 (PPC sheet)
             if name in UNIT_SHEETS and rows:                 # quantities in YOUR BOM unit (user 26-Nov-2026)
                 if _is_mis_file(self._path): rows=_unit_rows(name,rows,'MIS' if not (name=='MB52' and USER_MB52[0]) else 'SAP')
                 elif PPC_SRC[0] and os.path.abspath(self._path)==os.path.abspath(PPC_SRC[0]): rows=_unit_rows(name,rows,'PPC')
