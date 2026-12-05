@@ -649,3 +649,5 @@ def material_status(cov, td, below=None, lead=None):
     if below is not None and below<=(lead or LEAD_TIME_RM)+14: return 'WATCH'
     return 'OK'
 
+
+UPM_NAME='Usage_BOM'     # PPC input sheet = THE ONLY source of BOM data (user 4-Dec-2026; the planner's PPC file names it 'Usage_BOM', user 5-Dec-2026 'Use Usage_BOM'); the 4_Status OUTPUT sheet stays 'Usage per module'

@@ -26,6 +26,7 @@ changing that area. New rule = one line here + detail there. Old history: `git l
    number / date wrong) = stop; WARNING (info sheet, duplicate key, file age, row not read) = go on. A new input / column the code reads = one line in `INPUT_SPEC`.
 
 ## Inputs / outputs / run
+**PPC BOM sheet name** (user 5-Dec-2026 'Use Usage_BOM'): the PPC INPUT sheet with the BOM is called `Usage_BOM` (`UPM_NAME`, src/01; find_ppc, input check, reader); the 4_Status OUTPUT sheet keeps the name 'Usage per module'. Wherever this file says PPC sheet 'Usage per module' = the sheet `UPM_NAME`.
 **Where the inputs are** (user 5-Dec-2026 'go to my onedrive to find input from now on'): the user's OneDrive folder `03. Inbound` (Microsoft 365 connector: `sharepoint_search`, then `read_resource` with `?as=file`). Files seen: `PPC_with_Usage_Shortage.xlsx` (the PPC file), `MIS RM Dashboard - WSA.xlsx`, `WSA - Raw Material planning per day.xlsx`. Never commit them (rule 5). Always fetch the newest copy; do not ask the user to upload.
 Inputs (script folder): `MIS RM Dashboard - WSA.xlsx`,
 `PPC*.xlsx` (**also Settings, Index, Common Name, Material Group, Batch Master** - moved from MRP.xlsx, user 1-Dec-2026: PPC with a Settings sheet = `USER_MRP`, MRP.xlsx ignored / not needed; WSA_Arizona_OEM Prod Plan, **Usage per module (the ONLY BOM source, user 4-Dec-2026)**, Count, GR (new layout 30-Nov-2026: 'Quantity' + 'Unit of Entry' + 'Movement Type', `gr_cols`), MB52, PR / PO, Pending GR, PM_CS_Usage), MB52.xlsx only
