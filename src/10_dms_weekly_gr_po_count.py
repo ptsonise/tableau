@@ -966,7 +966,11 @@ def read_pr_po(mis_path, alias, fac):
         lines.setdefault((raw,c,f_),[]).append(dict(date=d,req=num(gv(r,iR)),ordq=num(gv(r,iO)),po=po_(gv(r,iP)),item=po_(gv(r,iI)),sup=' '.join(str(gv(r,iS) or '').split())))
         if po_(gv(r,iP)) and num(gv(r,iO))>0 and d>po_date.get(po_(gv(r,iP)),d): po_date[po_(gv(r,iP))]=d
         elif po_(gv(r,iP)) and num(gv(r,iO))>0: po_date.setdefault(po_(gv(r,iP)),d)
-    n=0
+    n=0; t0_=pd.Timestamp(dt.date.today()).normalize(); npast=[0]    # user 5-Dec-2026: a PO / PR ETA before today = 'Still to be delivered (qty)' 0 = in no calculation
+    past_=lambda d_: d_ is not None and pd.Timestamp(d_).normalize()<t0_     # (its quantity still takes its PO pool first, so it is not shown again as 'No date')
+    def keep_(z_):
+        if past_(z_['date']): npast[0]+=1; return
+        PRPO_LINES.setdefault(c,[]).append(z_); return 1
     for (raw,c,f_),L_ in lines.items():
         L_.sort(key=lambda z:z['date']); used={}
         for z in L_:                                                   # PO part: oldest delivery date takes the received / in-transit quantity first
@@ -980,15 +984,15 @@ def read_pr_po(mis_path, alias, fac):
                     take=min(max(pool,0.0),z['ordq']); used[('g',k_)]=used.get(('g',k_),0.0)+take; left=z['ordq']-take
                 pool=it_.get((z['po'],c),0.0)-used.get(('i',k_),0.0)
                 take=min(max(pool/f_ if f_ else 0.0,0.0),left); used[('i',k_)]=used.get(('i',k_),0.0)+take*f_; left-=take
-                if left>1e-9: PRPO_LINES.setdefault(c,[]).append(dict(date=z['date'],qty=left*f_,kind='PO',po=z['po'],sup=po_vend.get((z['po'],z['item'])) or po_vend.get(z['po']) or z['sup'])); n+=1
+                if left>1e-9: n+=bool(keep_(dict(date=z['date'],qty=left*f_,kind='PO',po=z['po'],sup=po_vend.get((z['po'],z['item'])) or po_vend.get(z['po']) or z['sup'])))
             rem=z['req']-z['ordq']                                     # PR part: requested, no PO yet
-            if rem>1e-9: PRPO_LINES.setdefault(c,[]).append(dict(date=z['date'],qty=rem*f_,kind='PR',po='',sup=z['sup'])); n+=1
+            if rem>1e-9: n+=bool(keep_(dict(date=z['date'],qty=rem*f_,kind='PR',po='',sup=z['sup'])))
         for ki_ in po_mat.get(raw,[]):                                 # open PO quantity without its own PR line: date = latest PR delivery date of the same PO (user 27-Nov-2026), none on the PO = 'No date'
             left=po_open.get(ki_,0.0)-used.get(('p',ki_),0.0); used[('p',ki_)]=po_open.get(ki_,0.0)
             k_=(ki_[0],raw); pool=it_.get((ki_[0],c),0.0)-used.get(('i',k_),0.0)
             take=min(max(pool/f_ if f_ else 0.0,0.0),left); used[('i',k_)]=used.get(('i',k_),0.0)+take*f_; left-=take
-            if left>1e-9: PRPO_LINES.setdefault(c,[]).append(dict(date=po_date.get(ki_[0]),qty=left*f_,kind='PO',po=ki_[0],sup=po_vend.get(ki_) or po_vend.get(ki_[0]) or ''))   # no PR line for this item: date of the PO's other items (latest), else no date
-    print(f"PR_PO (open PO lines = Open PO row / cover 3 / ETD alert; PR lines information only) read from {os.path.basename(PPC_SRC[0])} sheet '{n_}': {len(rows)-1} lines -> {n} open lines, {len(PRPO_LINES)} materials",flush=True)
+            if left>1e-9: keep_(dict(date=po_date.get(ki_[0]),qty=left*f_,kind='PO',po=ki_[0],sup=po_vend.get(ki_) or po_vend.get(ki_[0]) or ''))   # no PR line for this item: date of the PO's other items (latest), else no date
+    print(f"PR_PO (open PO lines = Open PO row / cover 3 / ETD alert; PR lines information only) read from {os.path.basename(PPC_SRC[0])} sheet '{n_}': {len(rows)-1} lines -> {n} open lines, {len(PRPO_LINES)} materials; {npast[0]} line(s) with an ETA before today = delivered (0), left out",flush=True)
     return True
 def _eta_cols_days(w, hr, rows_, code_col):
     """'ETA - PO' / 'ETA - PR' columns of the BOM Weekly: quantity -> quantity AND days of cover of that quantity (`eta_days`, user 25-Nov-2026 / 29-Nov-2026)."""
@@ -1017,15 +1021,13 @@ def _prpo_by(codes, kind=None, sup=None):
     return by,undated
 def pr_po_text(codes, kind=None, dated_only=False, sup=None):
     """'ETA - PO' / 'ETA - PR' (kind) of a 4_Status row: open lines of the row's codes (PPC PR_PO, `read_pr_po`), one line:
-       passed dates as one total, the next ATA_SHOW dates ('dd-Mmm qty'), the rest as one total. '-' = nothing open.
+       (no passed date: an ETA before today is left out in `read_pr_po`) the next ATA_SHOW dates ('dd-Mmm qty'), the rest as one total. '-' = nothing open.
        Supplier rule (customer goes with supplier): a line of a supplier no customer of the material may use is left out."""
-    d0=base_d0(); by,undated=_prpo_by(codes,kind,sup)
+    by,undated=_prpo_by(codes,kind,sup)
     if dated_only: undated=0.0
     if not by and undated<=1e-9: return '-'
-    past=[(k,q) for k,q in sorted(by.items()) if k[0]<d0]; fut=[(k,q) for k,q in sorted(by.items()) if k[0]>=d0]
-    ln=[]
-    if past: ln.append(f"Date passed: {sum(q for _,q in past):,.0f} ({past[0][0][0]:%d-%b}"+('' if len(past)==1 or past[0][0][0]==past[-1][0][0] else f" → {past[-1][0][0]:%d-%b}")+')')
-    ln+= [f"{k[0]:%d-%b} {q:,.0f}" for k,q in fut[:ATA_SHOW]]
+    fut=sorted(by.items())
+    ln=[f"{k[0]:%d-%b} {q:,.0f}" for k,q in fut[:ATA_SHOW]]
     if len(fut)>ATA_SHOW: rest=fut[ATA_SHOW:]; ln.append(f"+{len(rest)} more: {sum(q for _,q in rest):,.0f} ({rest[0][0][0]:%d-%b}"+('' if rest[0][0][0]==rest[-1][0][0] else f" → {rest[-1][0][0]:%d-%b}")+')')
     if undated>1e-9: ln.append(f"No date: {undated:,.0f}")
     return '  |  '.join(ln)

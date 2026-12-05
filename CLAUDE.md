@@ -66,7 +66,7 @@ back through `old_names_copy`. New sheet = add it to the table.
 - **ARIZONA IGNORED** (user 1-Dec-2026 "ignore Arizona plant"): Arizona lines (PPC Arizona-1 / -2, MIS 'Arizona', `is_az_line`) are in NO calculation
   or output - dropped at the source (`ppc_plan_sheet`, MIS rows via `plan_line_ok`); Arizona stock is not read. Module Models on the PPC 'Index' sheet = the planner's.
 - **Open PO = PPC PR_PO ONLY** (user 3-Dec-2026, WSA frozen step 1 of 3): open PO not shipped yet = `prpo_open_po` (PO lines of `read_pr_po`:
-  net of SAP GR + MIS In Transit; 'Delivery Date' = plant arrival date; ETD = delivery date - transit lead time). ONE source for MRP Daily 'Open PO' row + cover 3
+  net of SAP GR + MIS In Transit; 'Delivery Date' = plant arrival date; ETD = delivery date - transit lead time). **ETA before today = delivered** (user 5-Dec-2026 'PO ETA and PR ETA before today = Still to be delivered (qty) 0, ignore in all calc'): a PO / PR line whose date is before the run date is left out in `read_pr_po` (no 'Date passed' / 'ETA passed' text, no Check 'past its delivery date'; its qty still uses up its PO pool, so it never shows as 'No date'). ONE source for MRP Daily 'Open PO' row + cover 3
   (`prpo_by_day`, `attach_prpo`; dead supplier left out), ETD alert (`build_etd_late`, 1_MRP + 3_Inbound), email section 2, Check 'Open PO', 5_Web open PO table. No delivery date = left out + Check + WARNING.
 - **In transit = MIS 'In Transit' ONLY** (user 30-Nov-2026, was PPC In_Transit; PPC In_Transit not read; `it_src`; labels still say 'PPC In Transit'). A line counts only with ETD + ETA + BL# + Final AtA; qty = Final Pending Qty;
   date = Final ATA2 only when Final AtA has a date. In Transit dates are the latest.
@@ -169,7 +169,6 @@ A number not listed = DEFAULT; add it here + `check_rules.py` when touched. Chan
 | `SS_LT_SD_PCT` (lead time log < 2 shipments) | 25 % of lead time | DEFAULT |
 | `ROP_ORDER_LT_X` (4_Status order qty = Usage/Day x lead time x this) | 1 | DEFAULT |
 | `ROP_ORDER_COVER_DAYS` (4_Status scenario lot = Usage/Day x this) | 21 | USER |
-| `EMAIL_ETA_STALE_DAYS` (email Situation: PO / PR ETA passed longer ago = not shown) | 21 | USER |
 | `IT_STATUS_ONLY` / `UNLIMITED_CODES` | False / none (Settings UNLIMITED MATERIALS only, blank = none, 4-Dec-2026) | USER |
 | PPC line without ATA (no Final AtA column) | Revised ETA Port + 5 | USER |
 | PPC In_Transit line needs | ETD + ETA + BL# + Final AtA | USER |

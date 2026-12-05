@@ -61,25 +61,23 @@ def write_daily_email(rows, d0, out_dir, dms=None):
                 d_=(nx_-fi_).days; n_.append(f"In transit arrives {d_} day{'' if d_==1 else 's'} late (stock-out {D(fi_)}, next arrival {D(nx_)})")
             if isinstance(r.get('ovd'),(int,float)) and r['ovd']>0: n_.append(f"{r['ovd']:,.0f} overdue (arrival date passed)")
             if r.get('subnote'): n_.append(r['subnote'])
-        n_+=prpo_note(r,fi_,bool(n_))
+        n_+=prpo_note(r,fi_)
         return '; '.join(n_)
-    def prpo_note(r, fi_, other_=False):
+    def prpo_note(r, fi_):
         # open PO / PR (`_prpo_by` = the 'ETA - PO' / 'ETA - PR' source, supplier rule applied) vs the first stock-out day, in days; says when there
         # is no PO (PR only) or no PO and no PR at all.
-        out_=[]; stale_=[]; d_0=pd.Timestamp(base_d0()).normalize(); has_={}; pl_=lambda n_: f"{n_} day{'' if n_==1 else 's'}"
+        # (no 'ETA passed' text: a PO / PR ETA before today = delivered, left out in `read_pr_po`, user 5-Dec-2026)
+        out_=[]; has_={}; pl_=lambda n_: f"{n_} day{'' if n_==1 else 's'}"
         for kd_ in ('PO','PR'):
             by_,und_=_prpo_by([r['code']],kd_); ds_=sorted({k_[0] for k_ in by_}); has_[kd_]=bool(ds_) or und_>1e-9
-            pa_=[d_ for d_ in ds_ if 0<(d_0-pd.Timestamp(d_).normalize()).days<=EMAIL_ETA_STALE_DAYS]; old_=[d_ for d_ in ds_ if (d_0-pd.Timestamp(d_).normalize()).days>EMAIL_ETA_STALE_DAYS]; fu_=[d_ for d_ in ds_ if pd.Timestamp(d_).normalize()>=d_0]
-            if pa_: out_.append(f"{kd_} ETA {D(pa_[0])} passed {pl_((d_0-pd.Timestamp(pa_[0]).normalize()).days)} ago")
+            fu_=ds_
             if fu_:
                 n0_=(pd.Timestamp(fu_[0]).normalize()-fi_).days if fi_ is not None else None
                 if n0_ is None: out_.append(f"{kd_} ETA {D(fu_[0])}")
                 elif n0_>0: out_.append(f"{kd_} ETA {D(fu_[0])} is {pl_(n0_)} late (stock-out {D(fi_)})")
                 else: out_.append(f"{kd_} ETA {D(fu_[0])} is before the stock-out {D(fi_)}")
             if und_>1e-9 and not ds_: out_.append(f"{kd_} open, no ETA date")
-            if old_ and not pa_ and not fu_: stale_.append(kd_)          # only ETAs passed > EMAIL_ETA_STALE_DAYS: not shown (user 5-Dec-2026)
         if not has_['PO'] and not has_['PR']: return ['No PO and no PR yet']
-        if stale_ and not out_ and not other_: out_.append(f"{' / '.join(stale_)} ETA passed over {EMAIL_ETA_STALE_DAYS} days ago")   # Situation never blank
         return out_ if has_['PO'] else ['No PO yet']+out_
     def cust_line(r):
         # user 2-Dec-2026 'add customers and line to tables': customers + production lines of the module plan lines (`plan_l`, the verified lines
@@ -568,7 +566,7 @@ function show(i){const r=R[i];CUR=i;const L=lead(r),stt=stl(r);
    usr(x.us).filter(g=>g[0]<r.N).forEach(g=>all.push([g[0],'sbt','⇄','Covered by '+x.n,dd(g[0])+(g[1]>g[0]?' to '+dd(g[1]):'')+' · <b>'+q0(g[2])+' '+x.u+'</b> of the substitute used']))});
   if(r.sx&&r.sx.length)rn(zr(r).filter(k=>k<r.N)).forEach(g=>all.push([g[0],'s','','Stock-out even with '+sxn(r),dd(g[0])+(g.length>1?' to '+dd(g[g.length-1]):'')]));
   (r.pp||[]).forEach((x,j)=>{const c=(r.ppc||[])[j]||[null,0],cs=c[0]==null?' · no demand after it':' · <b>Days of cover if it arrives '+f1(c[0])+'</b>'+(c[1]>0?' (first production day '+dd(Math.max(0,x[0])+c[1])+')':'')+' (with PPC arrivals + earlier PO / PR)';
-   all.push([Math.max(0,x[0]),(x[1]=='PO'?'po':'pr'),x[1],x[1]+' ETA +'+q0(x[2])+' '+r.u,(x[0]<0?'date passed: '+dd(x[0])+' · ':dd(x[0])+' · ')+(x[1]=='PO'?'open PO, not shipped yet':'requisition, no PO yet')+cs])});
+   all.push([Math.max(0,x[0]),(x[1]=='PO'?'po':'pr'),x[1],x[1]+' ETA +'+q0(x[2])+' '+r.u,dd(x[0])+' · '+(x[1]=='PO'?'open PO, not shipped yet':'requisition, no PO yet')+cs])});
   if(r.pu)all.push([0,'po','PO','PO, no delivery date: '+q0(r.pu)+' '+r.u,'open PO quantity without a date · information, not in the cover']);
   if(r.gv)usr(r.gv.us).filter(g=>g[0]<r.N).forEach(g=>all.push([g[0],'sbt','⇄','Used for '+r.gv.n,dd(g[0])+(g[1]>g[0]?' to '+dd(g[1]):'')+' · <b>'+q0(g[2])+' '+r.u+'</b>']));
   all.push([Math.min(r.lt,r.N-1),'w','⏱','Lead-time end',dd(Math.min(r.lt,r.N-1))+' · orders placed today arrive after this']);all.sort((a,b)=>a[0]-b[0]);
