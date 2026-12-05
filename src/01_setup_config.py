@@ -525,6 +525,7 @@ def usage_day(P, lt, k0=0):
 SS_SL={'AX':98,'AY':97,'AZ':95,'BX':95,'BY':95,'BZ':92,'CX':90,'CY':90,'CZ':90,'PM':90}   # service level % per class - Settings table SAFETY STOCK
 SS_LT_SD_PCT=25                     # lead-time variation (% of lead time) when the lead time log has < 2 shipments - Settings row
 ROP_ORDER_LT_X=1                    # 4_Status REORDER POINT: order qty = Usage/Day x lead time x this (order-up-to = reorder point + that), user 4-Dec-2026, value not confirmed
+EMAIL_ETA_STALE_DAYS=21             # email Situation: a PO / PR ETA passed more than 21 days ago is not shown (user 5-Dec-2026 'no need update PO ETA PR ETA passed >21 days ago')
 ROP_ORDER_COVER_DAYS=21             # 4_Status REORDER POINT scenario columns: lots of Usage/Day x 21 = always 21 days of cover (user 4-Dec-2026 'add 2 more column for adjust scenario')
 INPUT_MAX_AGE_DAYS=2                # input check (validate_inputs): WARNING when an input file was saved more than 2 days ago - Settings row 'Input file max age (days)' / --max-age N
 SS_STATS={}                         # material code -> dict(cv = daily demand variation, sd_lt = lead-time std days, n_lt, cls = 'AX'..'PM')
