@@ -21,11 +21,28 @@ def cust_vendors(cu, mat):
         v=str(r_['Supplier']).strip().upper()
         if v not in out: out.append(v)
     return out
+_VEND_FORM={'CO','LTD','LIMITED','INC','LLC','CORP','CORPORATION','COMPANY','PVT','PRIVATE','PLC','GMBH','BV','SA'}
+SUP_SAME={}        # Settings SUPPLIER SAME AS (user 5-Dec-2026): {normalised name: normalised name it is the same vendor as}
+VEND_ASK={}        # look-alike supplier names of this run NOT treated as one vendor (share a distinctive word) -> Settings SUPPLIER SAME AS + WARNING
+def _vend_base(s):
+    """Supplier name without punctuation and trailing company form: 'SHANGHAI HUITIAN NEW MATERIAL CO,.' = '... CO.,LTD' = 'SHANGHAI HUITIAN NEW MATERIAL'."""
+    w=[x for x in re.split(r'[^A-Z0-9]+',str(s or '').upper()) if x]
+    while len(w)>1 and w[-1] in _VEND_FORM: w.pop()
+    return ' '.join(w)
+def _vend_norm(s):
+    n=_vend_base(s); return SUP_SAME.get(n,n)
 def _vend_hit(a, b):
-    """Same vendor? Settings 'FLAT' = batch Make 'FLAT' = 'FLAT (HONG KONG) CO., LIMITED'; KB = KIBING."""
+    """Same vendor? Settings 'FLAT' = batch Make 'FLAT' = 'FLAT (HONG KONG) CO., LIMITED'; KB = KIBING; punctuation / 'CO., LTD' ignored
+       (user 5-Dec-2026, RTV: 'SHANGHAI HUITIAN NEW MATERIAL CO,.' and '... CO.,LTD' were two supplier rows); Settings SUPPLIER SAME AS for the rest."""
     a=str(a or '').upper().strip(); b=str(b or '').upper().strip()
     a=SUPPLIER_ALIAS.get(a,a); b=SUPPLIER_ALIAS.get(b,b)
-    return bool(a and b) and 'UNASSIGNED' not in (a,b) and (a in b or b in a)
+    if not (a and b) or 'UNASSIGNED' in (a,b): return False
+    if a in b or b in a: return True
+    na,nb=_vend_norm(a),_vend_norm(b)
+    if na and nb and (na in nb or nb in na): return True
+    if a not in VP_UNKNOWN and b not in VP_UNKNOWN and _sup_tokens(a)&_sup_tokens(b):     # share a distinctive word but not matched: ask (Settings)
+        VEND_ASK.setdefault(tuple(sorted((na,nb))),None)
+    return False
 VP_UNKNOWN=('','?','UNASSIGNED','OTHER / UNASSIGNED'); VP_MRP={}
 def vendor_pools(dem, stock, arr, nd, vend):
     """Settings ALLOWED VENDORS on one projection - ONE rule for every output (user rule, Nov 2026:
