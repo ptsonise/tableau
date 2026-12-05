@@ -20,10 +20,23 @@ SETTING_ROWS=BASIC_ROWS+ADV_ROWS
 SUBS_X=[]          # substitutes of this run, one per substitute code ('A or B' split), resolved to material codes
 DESC_CODE=[]       # Settings DESCRIPTION CODE rows: dict(sup, text, code) - Supplier blank = any (user 3-Dec-2026)
 CSPM_SOURCE=[]     # Settings CS/PM SOURCE (user 4-Dec-2026): dict(cust, line, use, line_key) - a plan customer takes the CS / PM rows of another customer's 'Usage per module' column
+ROP_COVER_SET=[]   # Settings REORDER PROPOSAL (user 5-Dec-2026): dict(key, days) - key = material code | RM / PM / CS | ALL; days = cover of one proposal order
 SUBS=[]            # substitutes from the Settings sheet: dict(mrp, sub, factor, lines(set or None), fr, to, order) - text as typed
 def _date(x):
     try: return pd.Timestamp(x).normalize() if x not in (None,'') else None
     except Exception as _e_: _swallow(5868,_e_); return None
+def rop_key_norm(a):
+    """Settings REORDER PROPOSAL key: 'All materials' -> ALL, 'RM' / 'PM' / 'CS' (or Raw material / Packaging / Consumables) -> RM / PM / CS, else the material code."""
+    k_=' '.join(str(a).split()).upper()
+    if k_.startswith('ALL'): return 'ALL'
+    return {'RM':'RM','RAW MATERIAL':'RM','RAW MATERIALS':'RM','PM':'PM','PACKAGING':'PM','CS':'CS','CONSUMABLE':'CS','CONSUMABLES':'CS'}.get(k_,k_)
+def rop_cover_days(code):
+    """Cover days of one 4_Status proposal order (Settings REORDER PROPOSAL; user 5-Dec-2026 'a table where I set the reorder point proposal, e.g. 21 days'):
+       row for the material code > row for its type (RM / PM / CS = `_heat_grp`) > 'All materials' row > ROP_ORDER_COVER_DAYS."""
+    c_=str(code or '').strip().upper(); d_={x['key']:x['days'] for x in ROP_COVER_SET}
+    if c_ in d_: return d_[c_]
+    t_=('RM','PM','CS')[_heat_grp({'code':c_})]
+    return d_.get(t_,d_.get('ALL',ROP_ORDER_COVER_DAYS))
 def read_settings(paths):
     """Settings sheet: from your MRP.xlsx if it has one, else from the previous 1_MRP. Sets the rules for this run.
        Sections: basic numbers, unlimited materials, allowed vendors (by customer), substitutes, line ranking, advanced numbers.
@@ -38,11 +51,11 @@ def read_settings(paths):
         if not sn_: continue
         rows=[list(r)+[None]*8 for r in w[sn_].iter_rows(values_only=True)]
         key={a.lower():b for a,b,_ in SETTING_ROWS}
-        unl=set(); oi_=set(); words=[]; rank={}; rmat={}; lhdr=None; cs_=[]; cps_=[]; subs=[]; sec=None; vhdr=None; lo={}; ltg={}; bsp={}; ct_=[]; lto={}; ssl={}; dc_=[]; sa_={}
+        unl=set(); oi_=set(); words=[]; rank={}; rmat={}; lhdr=None; cs_=[]; cps_=[]; subs=[]; sec=None; vhdr=None; lo={}; ltg={}; bsp={}; ct_=[]; lto={}; ssl={}; dc_=[]; sa_={}; rp_=[]
         for r in rows:
             a=str(r[0] or '').strip(); al=a.lower()
             if al.startswith('line ranking'): lhdr=None
-            for t,sc in (('supplier same as','sa'),('ignore for oem','io'),('cs/pm source','cps'),('description code','dc'),('mis link','k'),('unlimited materials','u'),('allowed vendors','c'),('customer supplier','c'),('substitutes','s'),('pack conversions','p'),
+            for t,sc in (('supplier same as','sa'),('reorder proposal','rp'),('ignore for oem','io'),('cs/pm source','cps'),('description code','dc'),('mis link','k'),('unlimited materials','u'),('allowed vendors','c'),('customer supplier','c'),('substitutes','s'),('pack conversions','p'),
                          ('line ranking','l'),('bom swap','w'),('vendor priority','v'),('batch supplier codes','b'),('customer daily target','t'),('transit lead time','lt'),('safety stock','ss'),('holidays','h'),('advanced','x'),('basic','x')):
                 if al.startswith(t): sec=sc; vhdr=None; break
             else:
@@ -76,6 +89,12 @@ def read_settings(paths):
                     continue
                 if sec=='sa':                 # SUPPLIER SAME AS (user 5-Dec-2026): supplier name | same supplier as | note (written by the script)
                     if a and r[1] not in (None,'') and not al.startswith('supplier name'): sa_[_vend_base(a)]=_vend_base(r[1])
+                    continue
+                if sec=='rp':                 # REORDER PROPOSAL: material code | RM / PM / CS | All materials | cover days of one order | note
+                    if not a or al.startswith('material'): continue
+                    v_=r[1]
+                    if isinstance(v_,(int,float)) and not isinstance(v_,bool) and v_>0: rp_.append(dict(key=rop_key_norm(a),days=float(v_)))
+                    elif v_ not in (None,''): print(f"WARNING: Settings REORDER PROPOSAL row '{a}': cover days '{v_}' is not a number above 0 - row ignored (default {ROP_ORDER_COVER_DAYS} days)",flush=True)
                     continue
                 if sec=='io':                 # IGNORE FOR OEM: material code | description (info)
                     if re.match(r'^[A-Z][A-Z0-9]{7,}(-DCR)?$',a.upper()): oi_.add(a.upper())
@@ -129,7 +148,7 @@ def read_settings(paths):
                                 subs.append(dict(mrp=a,sub=str(r[2] or a),factor=1.0,lines={_line_key(vhdr[j])},fr=None,to=None,order=r[j]))
         OEM_IGNORE.clear(); OEM_IGNORE.update(oi_); g['UNLIMITED_CODES']=unl; g['UNLIMITED_WORDS']=tuple(words)     # Settings is the only source: empty section = no unlimited material (user 4-Dec-2026)
         g['LINE_RANK']=rank; g['LINE_RANK_MAT']=rmat
-        LINE_TARGET.clear(); LINE_TARGET.update(ltg); BATCH_SUP.clear(); BATCH_SUP.update(bsp); LT_OVERRIDE.clear(); LT_OVERRIDE.update(lto); SS_SL.update(ssl); DESC_CODE[:]=dc_; CSPM_SOURCE[:]=cps_; SUP_SAME.clear(); SUP_SAME.update({k_:v_ for k_,v_ in sa_.items() if k_!=v_})
+        LINE_TARGET.clear(); LINE_TARGET.update(ltg); BATCH_SUP.clear(); BATCH_SUP.update(bsp); LT_OVERRIDE.clear(); LT_OVERRIDE.update(lto); SS_SL.update(ssl); DESC_CODE[:]=dc_; CSPM_SOURCE[:]=cps_; ROP_COVER_SET[:]=rp_; SUP_SAME.clear(); SUP_SAME.update({k_:v_ for k_,v_ in sa_.items() if k_!=v_})
         # no CUSTOMER DAILY TARGET section: each customer takes its LINE's daily target from Settings (e.g. USA Line 1 = 4,000)
         CUST_TARGET[:]=ct_ or [(c_,l_,((ltg.get(_line_key(l_)) or (None,None))[1] or t_),o_) for c_,l_,t_,o_ in CUST_TARGET_DEFAULT]
         g['SET_CUSTSUP']=[x for x in cs_ if x.get('Customer')]; g['SUBS']=subs; LINK_OVERRIDE.clear(); LINK_OVERRIDE.update(lo); src=pth; break
@@ -241,6 +260,9 @@ def make_settings_sheet(path, src=None):
     r=title(r,'SUPPLIER SAME AS','Two supplier names that are ONE vendor (stock, in transit, open PO, supplier rows). Punctuation and CO / LTD / LIMITED / INC are already ignored by the script. '
             'Rows with an empty "Same supplier as" = names this run found that look alike (share a word) - type the other name if they are the same vendor, else leave empty.')
     r=table(r,['Supplier name','Same supplier as','Note (this run)'],[[k_,v_,'your row'] for k_,v_ in sorted(SUP_SAME.items())]+[[x_,None,f"looks like '{y_}'"] for x_,y_ in ask_],[0,1],2)+1
+    r=title(r,'REORDER PROPOSAL (4_Status: Order by / Order qty (proposal))','Cover days of ONE proposal order: Order qty (proposal) = Usage/Day x these days, Order by (proposal) = when the position falls to order-up-to level - one such order. '
+            'Column A = a material code, or RM / PM / CS (all materials of that type), or All materials; column B = days (e.g. 21). Most specific row wins: code > RM / PM / CS > All materials > the default of '+str(ROP_ORDER_COVER_DAYS)+' days.')
+    r=table(r,['Material code, RM / PM / CS, or All materials','Cover days of one order','Note'],[[{'ALL':'All materials'}.get(x['key'],x['key']),x['days'],'your row'] for x in ROP_COVER_SET] or [['All materials',ROP_ORDER_COVER_DAYS,'default']],[0,1],5)+1
     r=title(r,'IGNORE FOR OEM','Material codes the OEM lines (Imperial, Runergy) do NOT use: no OEM module-plan demand and no JW stock at the OEM for them. USA Lines 1-4 are unchanged. One material code per row (column B = description, for you).')
     r=table(r,['Material code','Description'],[[c_,None] for c_ in sorted(OEM_IGNORE)],[0],6)+1
     r=title(r,'CS/PM SOURCE (customer without its own packaging / consumables BOM)','A plan customer whose column on the PPC sheet Usage per module has NO CS / PM rows takes the CS / PM usage per module of the customer in "Use BOM of customer" '

@@ -499,6 +499,7 @@ Request: "Deep dive into advance settings now, i want it back in mrp daily becau
   ordered in lots of ceil(Usage/Day x `ROP_ORDER_COVER_DAYS` 21); Order by (proposal) (was '(21-day lots)', renamed user 5-Dec-2026; also Order qty (proposal)) = today when position <= U - one lot (= ROP + Usage/Day x (LT - 21)), else
   today + floor((position - (U - one lot)) / Usage/Day) = earlier than Order by when LT > 21, the same when LT = 21. A position far below ROP needs more than one lot.
   No MOQ / pack size, no plan shape (average Usage/Day).
+  **Settings REORDER PROPOSAL** (user 5-Dec-2026): Settings table (Material code, RM / PM / CS, or All materials | Cover days of one order | Note) replaces the fixed 21 in the proposal columns: lot = ceil(Usage/Day x days), order-up-to - one lot = trigger. Most specific row wins (code > type via `_heat_grp` > All > `ROP_ORDER_COVER_DAYS` 21). Supplier / substitute sub-rows use the code of their material (substitute: its own code). Default run (no rows) = identical 4_Status (regress 5-Dec-2026); only the 1_MRP Settings sheet gets the new section.
   Dead-vendor sub-row = 'not counted'. ROP 4-Dec-2026 = MRP Daily 'Reorder point' day 1 (EPE 420 3,460,265). Old 'No INVENTORY on Material Status' still holds for
   the 1_MRP sheet; 4_Status shows the reorder point in this band only.
 - **4_Status 02 + 03 layout, 4-Dec-2026 (user 'Safety stock, show coverage days not quantity / Move column AD, AE to AV, AW / Lead time (days) rename to Transit
