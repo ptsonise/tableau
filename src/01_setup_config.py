@@ -68,7 +68,7 @@ OUT_SHEETS={
         ('Stock Data','StockData'),('ALERT Calc','AlertCalc'),('ALERT Plan lines','AlertPlan'),('ALERT Arrival lines','AlertArrivals'),('How it works','HowItWorks'),
         ('MIS Layout','MISLayout'),('Definitions','Definitions')],
  'inb':[('ETD alert','ETD'),('Materials','Materials'),('Below zero','BelowZero'),('PPC In Transit','PPCTransit'),('Read me','ReadMe')],   # To chase / Inbound / By Week / Changes retired 3-Dec-2026 (WSA frozen)
- 'dms':[('BOM Material Dashboard - Weekly','Dashboard'),('Material Status','Direct Materials'),('Indirect Materials','Indirect Materials'),
+ 'dms':[('BOM Material Dashboard - Weekly','Dashboard'),('Material Status','Direct Materials'),('Indirect Materials','Indirect Materials'),('Reorder Point','Reorder Point'),
         ('Module Plan','Module Plan'),('ALERT Plan lines','Lines Plan'),('MRP Daily','MRP Daily'),('BOM','BOM'),('Usage per module','Usage per module')]}      # + 1_MRP sheets 16 + 21 + 09 copied (user 4-Dec-2026, `status_extras`)      # user 1-Dec-2026: '01 Weekly' -> '01 Dashboard', RM Issues -> 1_MRP, '02 Status' -> '02 Direct Materials', + '03 Indirect Materials' (PPC CS_Usage)
 PLAIN_SHEETS=('dms',)      # user 2-Dec-2026 '4_status, dont put number in sheet name': 4_Status / 4b sheets = plain names, tab order unchanged
 def _sheet_label(key,i_,s_): return s_ if key in PLAIN_SHEETS else f'{i_+1:02d} {s_}'
@@ -649,3 +649,5 @@ def material_status(cov, td, below=None, lead=None):
     if below is not None and below<=(lead or LEAD_TIME_RM)+14: return 'WATCH'
     return 'OK'
 
+
+UPM_NAME='Usage_BOM'     # PPC input sheet = THE ONLY source of BOM data (user 4-Dec-2026; the planner's PPC file names it 'Usage_BOM', user 5-Dec-2026 'Use Usage_BOM'); the 4_Status OUTPUT sheet stays 'Usage per module'

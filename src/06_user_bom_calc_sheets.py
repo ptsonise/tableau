@@ -9,7 +9,6 @@ def load_pp_models(mrp_path):
             if r and r[3] and ' '.join(str(r[3]).split()) not in PP_CUSTS: PP_CUSTS.append(' '.join(str(r[3]).split()))
             if r and r[3] and len(r)>7 and isinstance(r[7],str) and r[7].upper().startswith('BIN'): PP_MODELS.setdefault(' '.join(str(r[3]).split()),r[7])
     except Exception as _e_: _swallow(3235,_e_); pass
-UPM_NAME='Usage per module'     # PPC sheet = THE ONLY source of BOM data (user 4-Dec-2026: no MIS Standard BOM, no PPC 'BOM' sheet for usage per module)
 UPM_CACHE={}
 class NotLines(frozenset):
     """Line keys a row is NOT for: `k in rows` is True for every line outside the set (a customer's own column next to its '(Imperial)' column)."""
