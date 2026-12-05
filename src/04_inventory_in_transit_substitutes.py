@@ -141,8 +141,10 @@ def item_category(m):
     """Category of a material - ONE rule for Material Status and the ALERT (user, Nov 2026: 'Alert sheet, I want item name and category
        from stock management'): your Material Group name (column E) > MIS Standard BOM Understanding Name (also via your BOM alias) >
        your Material Group column A (packaging / labels have no MIS BOM name) > '-'."""
-    return ((MAT_GROUP.get(m) or (None,''))[1] or MIS_CAT.get(m) or next((MIS_CAT[c_] for c_,t_ in (BOM_ALIAS[0] or {}).items() if t_==m and c_ in MIS_CAT),'')
+    r_=((MAT_GROUP.get(m) or (None,''))[1] or MIS_CAT.get(m) or next((MIS_CAT[c_] for c_,t_ in (BOM_ALIAS[0] or {}).items() if t_==m and c_ in MIS_CAT),'')
             or ' '.join(str(MAT_GROUP_A.get(m) or '').split()) or '-')
+    if r_=='-' and str(m or '').upper().endswith('-DCR'): return item_category(str(m)[:-4])      # a '-DCR' code has no master row of its own: the category of its base code (label only; stock stays separate, user 5-Dec-2026)
+    return r_
 def load_mis_cat(mis_path):
     MIS_CAT.clear()
     try:

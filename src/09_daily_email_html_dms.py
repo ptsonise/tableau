@@ -381,7 +381,7 @@ def write_material_daily_update(rows, d0, out_dir):
         c_=r.get('cls'); c_=4 if c_ is None else int(c_)
         data.append(dict(n=e((r.get('name') or r.get('code') or '')),c=e(str(r.get('code') or '')),d=e(BOM_DESC.get(str(r.get('code') or '').strip().upper()) or ''),ch=det_data(r,d0),
             nxl=e(next_arrival_text(r,d0)),
-            vs=[dict(n=e(vp_sub_name(s_).strip()),cu=e(plan_cust_lines(s_.get('cl'))[0]),st=num(s_['st']),it=num(s_['it']),nd=num(s_['need']),dy=num((s_.get('ev') or {}).get('days')),di=num((s_.get('ev') or {}).get('days_it')),rk=(ALERT_CLS[s_['ev']['cls']][0] if (s_.get('ev') and not s_['nc']) else ''),per=e(str(s_['per'] or '').replace('\n',' · ')),z=s_.get('first') is not None,nc=s_['nc'],nxl=e(s_['nxl'])) for s_ in vp_subs(r)],   # Settings ALLOWED VENDORS supplier sub-rows (user 28-Nov-2026)
+            vs=[dict(n=e(vp_sub_name(s_).strip()),cu=e((s_.get('cl') or ('-','-'))[0]),st=num(s_['st']),it=num(s_['it']),nd=num(s_['need']),dy=num((s_.get('ev') or {}).get('days')),di=num((s_.get('ev') or {}).get('days_it')),rk=(ALERT_CLS[s_['ev']['cls']][0] if (s_.get('ev') and not s_['nc']) else ''),per=e(str(s_['per'] or '').replace('\n',' · ')),z=s_.get('first') is not None,nc=s_['nc'],nxl=e(s_['nxl'])) for s_ in vp_subs(r)],   # Settings ALLOWED VENDORS supplier sub-rows (user 28-Nov-2026)
             cu=e(plan_cust_lines(r.get('plan_l'))[0]),ln=e(plan_cust_lines(r.get('plan_l'))[1]),   # customers + lines (user 5-Dec-2026 '5_web need to show customers'), same function as 4_Status
             g=_heat_grp(r),k=c_,lt=lt,N=N,st=num(stock),u=e(str(r.get('uom') or '')),nd=num(need),
             dy=num(r.get('days')),di=num(r.get('days_it')),dn=num(r.get('days_nx')),
