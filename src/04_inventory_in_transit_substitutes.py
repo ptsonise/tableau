@@ -41,24 +41,18 @@ ENCAPS={'EVA','EPE','POE'}
 BOM_GROUP_MAP={'aluminium frame':'Frame','aluminum frame':'Frame','silicon sealant':'Sealant','perforated adhesive tap':'Tape','cell fixation tap':'Tape','eva':'Encapsulant',
                'epe':'Encapsulant','poe':'Encapsulant','junction box':'Junction Box','glass':'Glass','busbar':'Busbar','ribbon':'Ribbon','potting a':'Potting A',
                'potting b':'Potting B','backsheet':'Backsheet','cells':'Cell','cell':'Cell'}
-def read_bom_groups(mis_path):
-    """MIS Standard BOM: the group of every material (column 'Understanding Name' + item 'Sr. no.') and the module types that use it.
-       Also the role inside a module: for glass and encapsulant the lower item number of a module type = FRONT, the higher = BACK."""
+def read_bom_groups():
+    """PPC 'Usage_BOM' (user 6-Dec-2026: MIS optional, was MIS Standard BOM): the group of every material (column 'Group'; blank = not listed) and the customer columns that use it.
+       Front / back role of glass and encapsulant = the 'Category' text '(Front)' / '(Back)' (e.g. 'Solar Glass(Back)')."""
     out={}
-    try: rows=list(wb_ro(mis_path)['Standard BOM'].iter_rows(values_only=True))[1:]
-    except Exception as _e_: _swallow(2186,_e_); return out
-    per_mt={}
-    for r in rows:
-        if not r or len(r)<9 or not r[3]: continue
-        c=str(r[3]).strip(); grp=BOM_GROUP_MAP.get(str(r[8] or '').strip().lower(),str(r[8] or '').strip())
-        x=out.setdefault(c,dict(group=grp,sr=set(),mts=set(),pgr=r[7],role=set()))
-        x['sr'].add(r[1]); x['mts'].add(str(r[2] or '').strip())
-        per_mt.setdefault((str(r[2] or '').strip(),grp),[]).append((r[1] if isinstance(r[1],(int,float)) else 99,c))
-    for (mt,grp),lst in per_mt.items():
-        if grp in ('Glass','Encapsulant') and len(lst)>=2:
-            lst=sorted(lst)
-            out[lst[0][1]]['role'].add('front')
-            for _,c in lst[1:]: out[c]['role'].add('back')
+    for x in upm_read()[1]:
+        g_=str(x.get('group') or '').strip(); ct_=str(x.get('cat') or '').lower()
+        if not g_: continue                     # no Group (packaging / labels / strip) = family from Common Name / code group, as before
+        grp=BOM_GROUP_MAP.get(g_.lower(),g_)
+        y=out.setdefault(x['code'],dict(group=grp,mts=set(),role=set()))
+        y['mts'].update(x['q'])
+        if '(front)' in ct_: y['role'].add('front')
+        if '(back)' in ct_: y['role'].add('back')
     return out
 
 
@@ -96,7 +90,7 @@ USER_ALT_MISS=[]       # your mappings whose main code is not a planned material
 USER_ALT={}            # your Material Group 'MRP material' / 'Factor': code -> (main code, factor)
 MAT_GROUP={}           # material -> (SAP group, your group name) from the 'Material Group' sheet of MRP.xlsx
 MAT_GROUP_A={}         # material -> column A 'Material Group' of that sheet (Glass / Packaging / Label ...), also when it has no column E
-MIS_CAT={}             # material -> MIS Standard BOM 'Understanding Name' (column I)
+UPM_CAT={}             # material -> PPC Usage_BOM 'Group' (user 6-Dec-2026: MIS optional, was MIS Standard BOM 'Understanding Name')
 PPC_CAT=[None,{}]      # [PPC file read, material -> 'Item Category' of the PPC 'Count' sheet]
 def load_ppc_cat():
     """PPC sheet 'Count', column 'Item Category' (found by its header) per material code; read once per PPC file."""
@@ -119,18 +113,17 @@ def load_ppc_cat():
     return PPC_CAT[1]
 def item_category(m):
     """Category of a material - ONE rule for Material Status and the ALERT (user, Nov 2026: 'Alert sheet, I want item name and category
-       from stock management'): your Material Group name (column E) > MIS Standard BOM Understanding Name (also via your BOM alias) >
-       your Material Group column A (packaging / labels have no MIS BOM name) > '-'."""
-    r_=((MAT_GROUP.get(m) or (None,''))[1] or MIS_CAT.get(m) or next((MIS_CAT[c_] for c_,t_ in (BOM_ALIAS[0] or {}).items() if t_==m and c_ in MIS_CAT),'')
+       from stock management'): your Material Group name (column E) > PPC Usage_BOM 'Group' (also via your BOM alias; was MIS Standard BOM, user 6-Dec-2026) >
+       your Material Group column A (packaging / labels have no group) > '-'."""
+    if not UPM_CAT: load_upm_cat()
+    r_=((MAT_GROUP.get(m) or (None,''))[1] or UPM_CAT.get(m) or next((UPM_CAT[c_] for c_,t_ in (BOM_ALIAS[0] or {}).items() if t_==m and c_ in UPM_CAT),'')
             or ' '.join(str(MAT_GROUP_A.get(m) or '').split()) or '-')
     if r_=='-' and str(m or '').upper().endswith('-DCR'): return item_category(str(m)[:-4])      # a '-DCR' code has no master row of its own: the category of its base code (label only; stock stays separate, user 5-Dec-2026)
     return r_
-def load_mis_cat(mis_path):
-    MIS_CAT.clear()
-    try:
-        for r in list(wb_ro(mis_path)['Standard BOM'].iter_rows(values_only=True))[1:]:
-            if r and len(r)>8 and r[3] and r[8]: MIS_CAT.setdefault(str(r[3]).strip(),str(r[8]).strip())
-    except Exception as _e_: _swallow(2273,_e_); pass
+def load_upm_cat():
+    UPM_CAT.clear()
+    for x in upm_read()[1]:
+        if x.get('group'): UPM_CAT.setdefault(x['code'],x['group'])
 def load_user_masters(mrp_path):
     """Your Batch Master and Material Group sheets (MRP.xlsx)."""
     BATCH_MASTER[0].clear(); BATCH_MASTER[1].clear(); MAT_GROUP.clear(); MAT_GROUP_A.clear()
@@ -224,7 +217,7 @@ USER_GROUP_MAP={'glass':'Glass','glass-g12r':'Glass','eva':'Encapsulant','epe':'
                 'potting b':'Potting B','perforated tape':'Tape','cell fixing tape (g-g)':'Tape','label':'Label','connector cap':'Connector Cap',
                 'solar cell':'Cell','backsheet':'Backsheet','packaging':'Packaging','frame corner key':'Frame Corner Key'}
 def _fam(code,cn_row,bom=None,sapg=None,desc=None):
-    """Material family: MIS Standard BOM group ('Understanding Name'), else MIS Common Name Category 2,
+    """Material family: PPC Usage_BOM group (`read_bom_groups`), else PPC Common Name Category 2,
        else the SAP material group in MB52, else the code prefix (PMPKM ...)."""
     if bom and bom.get(code) and bom[code]['group']: return bom[code]['group']
     if sapg and not (cn_row and len(cn_row)>5 and cn_row[5]):
@@ -349,7 +342,7 @@ def make_substitute_advice_xlsx(A, DS, d0, path, mis_path=None):
     tr=(DS.get('by_code') or {}).get('transit') or {}; alias=DS.get('alias') or {}
     inA={x['b']['mat']:x for x in A}
     ADVICE_ISSUES.clear()
-    bom=read_bom_groups(mis_path) if mis_path else {}
+    bom=read_bom_groups()
     MX=read_mis_extra(mis_path,DS.get('plant')) if mis_path else dict(mbq={})
     sapg={}; sapt={}
     if mis_path:
@@ -378,7 +371,7 @@ def make_substitute_advice_xlsx(A, DS, d0, path, mis_path=None):
         d_=(b.get('desc') if b else None) or desc.get(c_) or (row[1] if row else '') or ''
         st_=(b['stock'] if b else stk.get(c_,0.0)) or 0.0; it_=(x.get('tr_tot') if x else sum(tr.get(c_) or [])) or 0.0
         sp_=_spec(d_); bi=bom.get(c_)
-        if bi and bi['role']:              # front / back from the MIS BOM item order beats the words of the description
+        if bi and bi['role']:              # front / back from the Usage_BOM Category (Front) / (Back) beats the words of the description
             sp_['front']='front' in bi['role']; sp_['back']='back' in bi['role'] and 'front' not in bi['role']
         pool[c_]=dict(code=c_,fam=fam,desc=d_,bom=bi,name=(b['common'] if b else (row[3] if row and row[3] else d_)),uom=(b.get('uom') if b else uom.get(c_)),
                       stock=st_,it=it_,x=x,sp=sp_)
@@ -393,7 +386,7 @@ def make_substitute_advice_xlsx(A, DS, d0, path, mis_path=None):
             if c_ in pool:
                 mn_=(inA.get(m_) or {}).get('b',{}).get('common') or m_
                 pool[c_]['free']=0.0; pool[c_]['use']=f"Settings substitute of {mn_} {m_} - kept for it (ALERT note: when / how much)"
-    # YOUR SAP BOM (MRP.xlsx) vs MIS Standard BOM: same customer (Settings MIS link -> MIS BOM name), same material group
+    # BOM comparison (only with a MIS file, user 6-Dec-2026): YOUR SAP BOM (MRP.xlsx) vs MIS Standard BOM: same customer (Settings MIS link -> MIS BOM name), same material group
     mis_bn_fam={}
     try:
         for r_ in list(wb_ro(mis_path)['Standard BOM'].iter_rows(values_only=True))[1:]:
@@ -428,14 +421,14 @@ def make_substitute_advice_xlsx(A, DS, d0, path, mis_path=None):
               'matches: A = same spec (only the maker / pack size / rating-above differs) - confirm it is on the module certificate and BOM; B = possible, but the differences listed '
               'need engineering / quality approval. Not listed = not suitable (e.g. lower amp JB, shorter cable, other glass / frame size). Free qty = stock + in transit minus what '
               'the plan needs of the candidate itself for its target days. Extra days = free qty / Usage/Day of the material at the module plan (blank when the units differ - convert first). '
-              'Groups come from the MIS Standard BOM (Understanding Name + item no.; front / back = item order in each module type), then MIS Common Name, then the SAP material group in MB52 (W001 glass, W002 EVA/EPE, W008 frame, W009 JB ...). '
+              'Groups come from the PPC Usage_BOM (Group; front / back = its Category text, e.g. Solar Glass(Back)), then the PPC Common Name category, then the SAP material group in MB52 (W001 glass, W002 EVA/EPE, W008 frame, W009 JB ...). '
               'Cross-check: YOUR BOM (MRP.xlsx BOM sheet, used for CS / PM) uses the candidate where the MIS BOM has this material (also listed on Check). RM planning itself stays on the MIS BOM. '
               'Supplier = 2nd-3rd character of the SAP batch (MB52) - name the codes on Settings > Batch supplier codes. Also shown: MB52 unrestricted / QI / blocked. '
               'When approved, add the pair on Settings > Substitutes (MRP material, substitute, lines) so the MRP uses it.')
     ws['A2'].font=Font(name=AR,size=9,italic=True); ws.merge_cells('A2:S2'); ws['A2'].alignment=Alignment(wrap_text=True,vertical='top'); ws.row_dimensions[2].height=64
     H=['Material that may run out','Code','Status','Days of cover (+ all in transit)','Usage/Day (module plan)','Description',
        'Option','Substitute code','Substitute description','Match','Differences / what to check','Substitute stock','Substitute in transit','Substitute is used by','Free qty for this material','Extra days at line targets',
-       'MIS BOM group of substitute (module types using it)','Substitute: suppliers (batch), stock status','This material: suppliers (batch), stock status']
+       'Usage_BOM group of substitute (customer columns using it)','Substitute: suppliers (batch), stock status','This material: suppliers (batch), stock status']
     for j,h in enumerate(H,1):
         c=ws.cell(4,j,h); c.font=Font(name=AR,size=9,bold=True,color='FFFFFF'); c.fill=PatternFill('solid',fgColor=NAVY); c.border=bd; c.alignment=Alignment(horizontal='center',vertical='center',wrap_text=True)
     ws.row_dimensions[4].height=42
@@ -454,7 +447,7 @@ def make_substitute_advice_xlsx(A, DS, d0, path, mis_path=None):
             tb,cb=t.get('bom'),p_.get('bom')
             if t['fam'] in ('Glass','Encapsulant') and tb and cb and tb['role'] and cb['role'] and not (tb['role']&cb['role']):
                 if t['fam']=='Glass': continue                     # front glass never replaces back glass (and the other way)
-                g='B'; notes=notes+[f"MIS BOM uses it as {'/'.join(sorted(cb['role']))} layer, this material is {'/'.join(sorted(tb['role']))}"]
+                g='B'; notes=notes+[f"Usage_BOM uses it as {'/'.join(sorted(cb['role']))} layer, this material is {'/'.join(sorted(tb['role']))}"]
             sa_=[z_ for z_ in sap_alt.get(b['mat'],[]) if z_[0]==c_]
             if sa_: g='A'; notes=[f"YOUR SAP BOM (MRP.xlsx, CS/PM BOM) uses this code for {', '.join(dict.fromkeys(z_[1] for z_ in sa_))} ({sa_[0][2]}, valid from {sa_[0][3]}) where the MIS BOM has {b['mat']}"]+notes
             ts_={k for k,q in (bsup.get(b['mat']) or {}).items() if q and k!='?'}; cs_={k for k,q in (bsup.get(c_) or {}).items() if q and k!='?'}
@@ -473,8 +466,8 @@ def make_substitute_advice_xlsx(A, DS, d0, path, mis_path=None):
                 g,p_,notes=z
                 vals=(head if k==0 else [None,None,None,None,None,None])+[k+1,p_['code'],p_['desc'],{'A':'A - same spec','B':'B - check'}[g],'; '.join(notes) or 'same spec',
                       round(p_['stock']),round(p_['it']) or None,p_['use'],round(p_['free']),(round(p_['free']/need_,1) if need_ and not (p_['uom'] and b.get('uom') and p_['uom']!=b.get('uom')) else None),
-                      ((f"{p_['bom']['group']} (item {'/'.join(str(int(s_)) for s_ in sorted(p_['bom']['sr']) if isinstance(s_,(int,float)))}) - {len(p_['bom']['mts'])} module type(s): "
-                        +', '.join(sorted(p_['bom']['mts'])[:3])+(' ...' if len(p_['bom']['mts'])>3 else '')) if p_.get('bom') else 'not in MIS BOM')
+                      ((f"{p_['bom']['group']} - {len(p_['bom']['mts'])} customer column(s): "
+                        +', '.join(sorted(p_['bom']['mts'])[:3])+(' ...' if len(p_['bom']['mts'])>3 else '')) if p_.get('bom') else 'not in Usage_BOM')
                        +(f" | SAP group {sapg[p_['code']]} ({sapt.get(p_['code']) or '-'})" if sapg.get(p_['code']) else ''),
                       sup_txt(p_['code'],p_['name']),(sup_txt(b['mat'],b['common']) if k==0 else None)]
             for j,v in enumerate(vals,1):

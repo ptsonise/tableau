@@ -1393,7 +1393,6 @@ def _wsa_dashboard_to(wsa_path, dst, d0):
             if c.has_style:
                 n_.font=_cp(c.font); n_.fill=_cp(c.fill); n_.border=_cp(c.border); n_.alignment=_cp(c.alignment); n_.number_format=c.number_format
     # Category in column C (user, Nov 2026: "rm material dashboard add category") = item_category of the WSA sheet's material code(s)
-    if not MIS_CAT and MIS_PATH_[0]: load_mis_cat(MIS_PATH_[0])
     sh_codes={}
     for g_ in (WSA_REFS[0] or []): sh_codes.setdefault(str(g_.get('sheet')),[]).extend(g_.get('codes') or [])
     h_=dst.cell(1,3,'Category'); h_._style=_cp(dst.cell(1,2)._style)

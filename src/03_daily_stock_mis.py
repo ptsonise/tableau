@@ -456,7 +456,7 @@ def build_daily_stock(mis_path, start=None, ndays=None):
     for x_ in stock_lines: tot_[x_['code']]=tot_.get(x_['code'],0.0)+x_['qty']*x_['factor']
     bad_=[b['mat'] for b in blocks if abs(tot_.get(b['mat'],0.0)-b['stock'])>max(0.01,1e-6*abs(b['stock']))]
     if bad_: print('NOTE: Stock Data lines do not add up to the stock for: '+', '.join(bad_))
-    return dict(plant=plant,modtypes=modtypes,blocks=blocks,dates=dates,src=os.path.basename(mis_path),start=start,alias=alias,alias_factor=alias_factor,
+    return dict(plant=plant,modtypes=modtypes,blocks=blocks,dates=dates,src=os.path.basename(PPC_SRC[0] or mis_path),start=start,alias=alias,alias_factor=alias_factor,
                 by_code=dict(transit=trans,adhoc=adh),trans_sup=trans_sup,
                 stock_raw=raw_stock,desc_all=desc_of,cn_all=cn_,uom_all=uom_all_,stock_lines=stock_lines)
 
