@@ -213,6 +213,16 @@ def build_daily_stock(mis_path, start=None, ndays=None):
         ti_=tape_info(mt_.get('desc') if tape_info(mt_.get('desc')) else (cn_.get(c_) or [None,None])[1])
         if ti_ and any((tape_info(b_.get('desc')) or ())[:2]==ti_[:2] for b_ in blocks): continue   # another roll length of a listed tape
         extra_[c_]=dict(desc=mt_.get('desc'),bn={str(mt_.get('mtype') or 'Your BOM'):1.0},name=nm_ or str(mt_.get('desc') or c_))
+    # SETTINGS SUBSTITUTE = ITS OWN MATERIAL ROW (user 6-Dec-2026 'i have settings substitute already', EPE 480 for EPE 420 lost its row after rule 10): a substitute code of a
+    # listed material gets its own block (own stock / in transit / plan) although `Usage_BOM` does not list it; the 'keeps its OWN stock' exception below then applies. A code with the
+    # SAME Common Name as a listed material stays that material's alternate code (busbar-type pack conversions: still folded).
+    _mtype_={b['mat']:b['mtype'] for b in blocks}
+    for c_,t_ in PACK_FACTORS.items():
+        d_=t_[0]
+        if d_ not in _mtype_ or c_ in known_ or c_ in extra_ or not CODE.match(c_) or c_.upper().startswith('JW') or not t_[1]: continue
+        nm_=str((cn_.get(c_) or [None]*4)[3] or '').strip()
+        if not nm_ or nm_.lower() in dash_names_: continue
+        extra_[c_]=dict(desc=(cn_.get(c_) or [None,None])[1],bn={_mtype_[d_]:1.0},name=nm_)
     ADDED_MATS.clear()
     for c_,x_ in sorted(extra_.items()):
         mt_=max(x_['bn'],key=x_['bn'].get); r_=cn_.get(c_) or [None]*6
