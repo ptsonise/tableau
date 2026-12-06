@@ -222,6 +222,8 @@ def build_daily_stock(mis_path, start=None, ndays=None):
         if d_ not in _mtype_ or c_ in known_ or c_ in extra_ or not CODE.match(c_) or c_.upper().startswith('JW') or not t_[1]: continue
         nm_=str((cn_.get(c_) or [None]*4)[3] or '').strip()
         if not nm_ or nm_.lower() in dash_names_: continue
+        ti_=tape_info((cn_.get(c_) or [None,None])[1])
+        if ti_ and (tape_info((cn_.get(d_) or [None,None])[1]) or ())[:2]==ti_[:2]: continue      # another roll length of the main tape (type + width, Common Name description): same material, converted by roll length (stays folded)
         extra_[c_]=dict(desc=(cn_.get(c_) or [None,None])[1],bn={_mtype_[d_]:1.0},name=nm_)
     ADDED_MATS.clear()
     for c_,x_ in sorted(extra_.items()):
