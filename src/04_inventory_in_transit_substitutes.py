@@ -388,6 +388,11 @@ def make_substitute_advice_xlsx(A, DS, d0, path, mis_path=None):
             own=(x.get('pl_need') or x.get('avg') or 0)*(x['b'].get('td') or tgt_days(x['b'].get('lt_used')))
             p_['free']=max(0.0,p_['stock']+p_['it']-own); p_['use']=f"Used by plan - {x['status']}, lasts {x['pl_days']:.0f} d at the plan" if x.get('pl_days') is not None else f"Used by plan - {x['status']}"
         else: p_['free']=max(0.0,p_['stock']+p_['it']); p_['use']='Not in the plan - free stock'
+    for m_,v_ in SUBG.items():               # a Settings SUBSTITUTE is kept for its own material (sub_cover: EPE 480 covers EPE 420) - never offered as free to another (checker 6-Dec-2026)
+        for c_,*_r in v_:
+            if c_ in pool:
+                mn_=(inA.get(m_) or {}).get('b',{}).get('common') or m_
+                pool[c_]['free']=0.0; pool[c_]['use']=f"Settings substitute of {mn_} {m_} - kept for it (ALERT note: when / how much)"
     # YOUR SAP BOM (MRP.xlsx) vs MIS Standard BOM: same customer (Settings MIS link -> MIS BOM name), same material group
     mis_bn_fam={}
     try:
