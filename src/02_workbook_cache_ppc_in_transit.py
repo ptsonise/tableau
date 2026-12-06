@@ -916,7 +916,13 @@ if MIS is None:   # newest MIS*Dashboard*.xlsx next to the daily file (or in the
     for p in sorted(cands,key=os.path.getmtime,reverse=True):
         if _is_mis(p): MIS=p; print(f'MIS RM Dashboard found: {p}'); break
 if MIS and not os.path.exists(MIS): die(f'MIS RM Dashboard not found: {MIS}')
-if not MIS: print('NOTE: no MIS RM Dashboard found (needs MB52 and Standard BOM sheets) - 1_MRP is not built, only the Inbound file.')
+MIS_ABSENT=False
+if not MIS:      # user 6-Dec-2026: the MIS file is OPTIONAL (rule 10). No file = same outputs from PPC only; only the BOM comparison is skipped.
+    import tempfile, atexit, shutil          # every reader still gets a path: a header-only 'Standard BOM' workbook in a temp folder (never in the output folder)
+    _mis_tmp=tempfile.mkdtemp(prefix='mis_none_'); atexit.register(shutil.rmtree,_mis_tmp,True)
+    _wb_=Workbook(); _wb_.active.title='Standard BOM'; _wb_.active.append(['Key No.','Sr. no.','Module Type','Material Code','Material Description','BOM','UOM','PGr','Understanding Name','X','X_1'])
+    MIS=os.path.join(_mis_tmp,'MIS RM Dashboard - none.xlsx'); _wb_.save(MIS); MIS_ABSENT=True
+    print('NOTE: BOM comparison skipped - no MIS file')
 if not CHECK_ONLY: stage_start()                 # safe save: an open output file stops the run here; outputs are written into the staging folder
 OUT=OUT or os.path.join(out_dir(),outfile_name('inb','xlsx'))
 

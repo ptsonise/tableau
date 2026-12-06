@@ -135,7 +135,7 @@ def mis_layout_check(mis_path, prev_path=None, sample=3000):
     iss=[]; rows=[]
     def add(sev,check,sheet,col,a_lab,a,b_lab,b,detail,action):
         iss.append(dict(area='MIS layout',check=check,sev=sev,material=sheet,code=col,a_lab=a_lab,a=a,b_lab=b_lab,b=b,diff=None,detail=detail,action=action))
-    for sheet,cols in MIS_POSITIONS.items():
+    for sheet,cols in ({} if MIS_ABSENT else MIS_POSITIONS).items():      # no MIS file = no MIS layout check (the PPC In_Transit column check below stays)
         if sheet not in wb.sheetnames:
             add('High','MIS sheet missing',sheet,'','',None,'',None,f"Sheet '{sheet}' is not in {os.path.basename(mis_path)} - the BOM comparison is skipped",'Get the MIS RM Dashboard file with its Standard BOM sheet')
             continue
@@ -161,7 +161,7 @@ def mis_layout_check(mis_path, prev_path=None, sample=3000):
         if used: add('High','PPC In_Transit: columns used by the script are missing','In Transit',', '.join(used),'',None,'',None,
                      'In Transit is read by header name; these headers were not found, so they are read as blank: '+', '.join(used),'Ask MIS to restore the header names')
         if other: add('Low','PPC In_Transit: other columns not found','In Transit',', '.join(other)[:60],'',None,'',None,'Not used for the numbers: '+', '.join(other),'None needed')
-    if not prev: add('Low','MIS layout recorded - compared from the next run','(all)','','',None,'',None,
+    if not prev and not MIS_ABSENT: add('Low','MIS layout recorded - compared from the next run','(all)','','',None,'',None,
                      'No previous 1_MRP with a MIS Layout sheet: the headers read by position are stored now and compared on the next run. Data checks were done.','Check once that the headers below are the right columns')
     return iss,rows
 

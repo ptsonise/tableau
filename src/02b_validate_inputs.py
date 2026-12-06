@@ -64,9 +64,9 @@ def _v_cell(v):
 def validate_inputs():
     """Checks every input before the run (INPUT_SPEC). Prints one report; returns (errors, warnings) as lists of text lines.
        Reads the sheets read-only with values (the rows stay in the read cache, so the run does not read them twice)."""
-    files={'PPC':PPC_SRC[0],'MIS':MIS,'MRP':USER_MRP,'MB52':USER_MB52[0] if USER_MB52[0] and not USER_MB52_SHEET[0] else None}
+    files={'PPC':PPC_SRC[0],'MIS':None if MIS_ABSENT else MIS,'MRP':USER_MRP,'MB52':USER_MB52[0] if USER_MB52[0] and not USER_MB52_SHEET[0] else None}
     why_missing={'PPC':"no PPC workbook - MB52 stock for every material, no PPC In_Transit, BOM from MRP.xlsx (if there)",
-                 'MIS':'no MIS RM Dashboard - only the Inbound file is built (no 1_MRP)','MRP':'no Settings sheet (PPC workbook or MRP.xlsx) - Settings from the last 1_MRP, else script defaults',
+                 'MIS':None,'MRP':'no Settings sheet (PPC workbook or MRP.xlsx) - Settings from the last 1_MRP, else script defaults',
                  'MB52':None}
     err=[]; wrn=[]; ok=[]
     def add(sev,f,sh,txt):

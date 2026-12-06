@@ -383,7 +383,6 @@ if __name__=='__main__':
     run_input_check()       # INPUT CHECK first (src/02b): one report; ERROR = run stops, --check-only = only this
     # ---------- ONE RUN (4-Dec-2026, WSA frozen step 4): every number from MIS, the PPC workbook and Settings. No WSA file, no aligned copy, no second step. ----------
     # Settings FIRST: every rule (targets, line thresholds, lead limits ...) is fixed before anything is calculated.
-    if not MIS: die('No MIS RM Dashboard found (needs the sheet Standard BOM - the only MIS sheet read, for the BOM comparison) in the folder - nothing can be calculated without it.')
     MRP_DAILY_OUT=os.path.join(out_dir(),outfile_name('mrp','xlsx'))       # safe save: the staging folder (commit_outputs moves it in)
     _prevs=sorted([os.path.join(OUTDIR,n_) for n_ in os.listdir(OUTDIR) if re.match(out_rx('mrp')+'_',n_) and n_.endswith('.xlsx') and not n_.startswith('~$')],key=os.path.getmtime)
     _today_mrp=os.path.join(OUTDIR,outfile_name('mrp','xlsx'))
