@@ -921,6 +921,48 @@ def align_wsa(src, AD, today=None, name_from=None):
                 '<selection pane="bottomLeft" activeCell="A2" sqref="A2"/></sheetView></sheetViews><sheetFormatPr defaultRowHeight="15"/>'
                 '<cols>'+''.join(f'<col min="{j}" max="{j}" width="{w_}" customWidth="1"/>' for j,w_ in enumerate(widths,1))+'</cols><sheetData>'
                 +hdr+''.join(body)+f'</sheetData><autoFilter ref="A1:O{n}"/><pageMargins left="0.7" right="0.7" top="0.75" bottom="0.75" header="0.3" footer="0.3"/></worksheet>').encode('utf-8'))
+    # ---------- 4b) own-code materials with no planning sheet ('-DCR' codes, user 5-Dec-2026 'add a PGR Ho-fel column to 2_WSA') ----------
+    # A '-DCR' code is its OWN material (never combined with its base code), so its demand cannot go into the PGR column of the base material's sheet.
+    # They get ONE extra sheet named after the customer(s) that use them: per material Demand / Arrivals / Balance, same numbers as 1_MRP (`AD`).
+    shown_={m_ for w_ in work for m_ in w_['mats']}
+    dcr_=[m_ for m_ in sorted(AD['blocks']) if m_.upper().endswith('-DCR') and m_ not in shown_ and any(v_>1e-12 for v_ in AD['blocks'][m_]['plan'])]
+    dcr_xml_=None; DCR_NAME=''
+    if dcr_:
+        cu_=set()
+        for m_ in dcr_:
+            for k_,v_ in AD['blocks'][m_]['cl'].items():
+                if any(x_>1e-12 for x_ in v_):
+                    mo_=AD['mods'].get(k_); cu_.update(str(c_).split(' - ')[0].strip() for c_ in ((mo_['cust'] if mo_ and mo_.get('cust') else [AD['blocks'][m_]['disp'].get(k_,k_)[0]])))
+        DCR_NAME=re.sub(r"[\[\]:*?/\\]",'',', '.join(sorted(cu_)) or 'DCR materials')[:31]
+        di_=[i for i,d in enumerate(AD['dates']) if d>=d0]; R1=WSA_HDR+1
+        R_={}
+        put=lambda r_,c_: R_.setdefault(r_,[]).append(c_)
+        put(1,_xcell('A1',f"{DCR_NAME} - materials with their own code ('-DCR'), no planning sheet in your WSA file",SX['title']))
+        put(2,_xcell('A2',"Same numbers as 1_MRP: Demand = module plan x Usage_BOM; Arrivals = MIS In Transit; Balance = stock typed on today's row (yellow), then Balance - Demand + Arrivals of the day before. The base code's sheet is NOT combined with these.",SX['info']))
+        put(6,_xcell('A6','Total from today',SX['label'])); put(WSA_HDR,_xcell(f'A{WSA_HDR}','Required Plant Date',SX['hg'])); put(WSA_HDR,_xcell(f'B{WSA_HDR}','Day',SX['hg']))
+        nl_=R1+len(di_)-1
+        for n_,m_ in enumerate(dcr_):
+            a_=AD['blocks'][m_]; c0=3+3*n_; u_=str(a_.get('uom') or '').upper(); qf=qfmt(u_); nm_=str(a_.get('common') or a_.get('desc') or m_)
+            pl_=[float(a_['plan'][i]) for i in di_]; ar_=[float((PARR.get(m_) or [0.0]*nd)[i]) for i in di_]
+            bal_=[float(a_.get('stock') or 0.0)]
+            for k_ in range(1,len(di_)): bal_.append(bal_[-1]-pl_[k_-1]+ar_[k_-1])
+            put(3,_xcell(f'{L(c0)}3',f'Unit {u_}',SX['info'])); put(4,_xcell(f'{L(c0)}4',m_,SX['label'])); put(5,_xcell(f'{L(c0)}5',nm_,SX['label']))
+            put(6,_xcell(f'{L(c0)}6',sum(pl_),SX['tot'+qf],f'SUM({L(c0)}{R1}:{L(c0)}{nl_})')); put(6,_xcell(f'{L(c0+1)}6',sum(ar_),SX['tot'+qf],f'SUM({L(c0+1)}{R1}:{L(c0+1)}{nl_})'))
+            put(WSA_HDR,_xcell(f'{L(c0)}{WSA_HDR}',f'{nm_} - Demand',SX['hb'])); put(WSA_HDR,_xcell(f'{L(c0+1)}{WSA_HDR}',f'{nm_} - Arrivals',SX['hp'])); put(WSA_HDR,_xcell(f'{L(c0+2)}{WSA_HDR}',f'{nm_} - Balance',SX['hd']))
+            for k_,i in enumerate(di_):
+                r_=R1+k_
+                if n_==0: put(r_,_xcell(f'A{r_}',pd.Timestamp(AD['dates'][i]).to_pydatetime(),SX['date'])); put(r_,_xcell(f'B{r_}',pd.Timestamp(AD['dates'][i]).strftime('%a'),SX['day']))
+                put(r_,_xcell(f'{L(c0)}{r_}',pl_[k_],SX['q'+qf])); put(r_,_xcell(f'{L(c0+1)}{r_}',ar_[k_],SX['q'+qf]))
+                put(r_,_xcell(f'{L(c0+2)}{r_}',bal_[k_],SX['typed'+qf]) if k_==0 else
+                    _xcell(f'{L(c0+2)}{r_}',bal_[k_],SX['bal'+qf],f'{L(c0+2)}{r_-1}-{L(c0)}{r_-1}+{L(c0+1)}{r_-1}'))
+        ncol_=2+3*len(dcr_)
+        sd_=''.join(f'<row r="{r_}"'+(' ht="60" customHeight="1"' if r_==WSA_HDR else '')+'>'+''.join(sorted(R_[r_],key=CX_order))+'</row>' for r_ in sorted(R_))
+        dcr_xml_=('<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n'
+                  f'<worksheet xmlns="{M_}" xmlns:r="{RNS}"><dimension ref="A1:{L(ncol_)}{nl_}"/><sheetViews><sheetView workbookViewId="0"><pane xSplit="2" ySplit="{WSA_HDR}" topLeftCell="C{R1}" activePane="bottomRight" state="frozen"/>'
+                  f'<selection pane="bottomRight" activeCell="C{R1}" sqref="C{R1}"/></sheetView></sheetViews><sheetFormatPr defaultRowHeight="15"/>'
+                  f'<cols><col min="1" max="2" width="12" customWidth="1"/><col min="3" max="{ncol_}" width="16" customWidth="1"/></cols><sheetData>'+sd_
+                  +'</sheetData><pageMargins left="0.5" right="0.5" top="0.6" bottom="0.6" header="0.3" footer="0.3"/></worksheet>').encode('utf-8')
+        print(f"  Sheet '{DCR_NAME}': {len(dcr_)} material(s) with their own '-DCR' code and no WSA planning sheet: {', '.join(dcr_)}")
     # ---------- 5) workbook: sheet list, parts, names ----------
     old_order=[s.get('name') for s in shs]; patched={}; drop=set(['xl/calcChain.xml'])
     ct=etree.fromstring(z.read('[Content_Types].xml'))
@@ -968,6 +1010,9 @@ def align_wsa(src, AD, today=None, name_from=None):
     n_arch,axml=arch_xml(arch)
     if ARCHIVE_SHEET not in part: add_sheet(ARCHIVE_SHEET)
     patched[part[ARCHIVE_SHEET]]=axml
+    if dcr_xml_ is not None and DCR_NAME not in part:
+        after_=[e_ for e_ in shs if e_.get('name') in {p_[0] for p_ in plan_sheets}][-1]
+        add_sheet(DCR_NAME,after_); patched[part[DCR_NAME]]=dcr_xml_
     for o in list(ct):
         pn=str(o.get('PartName') or '').lstrip('/')
         if pn in drop: ct.remove(o)
