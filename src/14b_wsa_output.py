@@ -932,7 +932,7 @@ def align_wsa(src, AD, today=None, name_from=None):
         for m_ in dcr_:
             for k_,v_ in AD['blocks'][m_]['cl'].items():
                 if any(x_>1e-12 for x_ in v_):
-                    mo_=AD['mods'].get(k_); cu_.update(cust_short(c_) for c_ in ((mo_['cust'] if mo_ and mo_.get('cust') else [AD['blocks'][m_]['disp'].get(k_,k_)[0]])))
+                    mo_=AD['mods'].get(k_); cu_.update(str(c_).split(' - ')[0].strip() for c_ in ((mo_['cust'] if mo_ and mo_.get('cust') else [AD['blocks'][m_]['disp'].get(k_,k_)[0]])))
         DCR_NAME=re.sub(r"[\[\]:*?/\\]",'',', '.join(sorted(cu_)) or 'DCR materials')[:31]
         di_=[i for i,d in enumerate(AD['dates']) if d>=d0]; R1=WSA_HDR+1
         R_={}
