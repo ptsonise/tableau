@@ -78,7 +78,12 @@ def build_new_mrp(DS, mis_path, out_path, prev_path=None, TD=None, old_mrp=None)
     pp_rows=None; pp_issues=[]
     if ppm_ and ppm_[1]: modplan,pp_rows,pp_issues=ppm_
     lineplan=line_plan(pp_rows)                                   # modules by production line (for the Production Line column)
-    MOD_SHORT.clear(); MOD_SHORT.update(module_short_names(mis_path,{(L2_ or {}).get('bom') for L2_ in LINKS.values()}|{x_.get('bom') for x_ in pp_rows or []}))
+    cb_={}
+    for cu_,L2_ in LINKS.items():
+        if (L2_ or {}).get('bom'): cb_.setdefault(_norm(cu_),set()).add(L2_['bom'])
+    for x_ in pp_rows or []:
+        if x_.get('bom'): cb_.setdefault(_norm(x_['cust']),set()).add(x_['bom'])
+    MOD_SHORT.clear(); MOD_SHORT.update(module_short_names({b_ for v_ in cb_.values() for b_ in v_},cb_))
     LINE_DISP.clear(); LINE_ORD.clear(); _cnt={}
     for x_ in pp_rows or []:
         k_=_line_key(x_['line']); _cnt.setdefault(k_,{}); _cnt[k_][x_['line']]=_cnt[k_].get(x_['line'],0)+sum(x_['v'])

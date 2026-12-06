@@ -448,21 +448,22 @@ def reorder_sheets(pkg_path, first):
 
 
 ALLOC_STOP_={}
-def module_short_names(mis_path, bns):
+def module_short_names(bns, cust_bom):
     """Short module name from the MIS BOM name: drop '500 TC G2G_' and 'USA', add the cell size (G12R / M10R) when the name
-       does not say it (read from the BOM's glass / frame), e.g. '500 TC G2G_G12R_3.2' -> 'G12R 3.2', '500 TC G2G_EPEP_USA' -> 'M10R EPEP'."""
+       does not say it (read from the glass / frame of the customers on that BOM name), e.g. '500 TC G2G_G12R_3.2' -> 'G12R 3.2', '500 TC G2G_EPEP_USA' -> 'M10R EPEP'.
+       Glass / frame = PPC 'Usage_BOM' rows of those customers + PPC Common Name (user 6-Dec-2026: MIS optional, was MIS Standard BOM). cust_bom = {normalised plan customer: {BOM names}}."""
     out={}; size={}; hs={}
     try:
-        cn={}
-        for r in wb_ro(mis_path)['Common Name'].iter_rows(min_row=2,values_only=True):
-            if r and r[0]: cn[str(r[0]).strip()]=str(r[3] or '')
-        for r in wb_ro(mis_path)['Standard BOM'].iter_rows(min_row=2,values_only=True):
-            if r and len(r)>4 and r[2] and r[3]:
-                t=(cn.get(str(r[3]).strip(),'')+' '+str(r[4] or '')).upper()
+        cn={str(r[0]).strip():str(r[3] or '') for r in ppc_common_rows()[1:] if r and r[0] and len(r)>3}
+        grp={x['code']:str(x.get('group') or '') for x in upm_read()[1]}; nm_={x['code']:x['name'] for x in upm_read()[1]}
+        for d in upm_rows():
+            c_=d['Component']
+            for bn_ in cust_bom.get(_norm(d['Customer'])) or ():
+                t=(cn.get(c_,'')+' '+str(nm_.get(c_) or '')).upper()
                 mh=re.search(r'(\d\d)\s*HS',t)
-                if mh and str(r[8] or '').lower().startswith('alum'): hs.setdefault(str(r[2]).strip(),mh.group(1)+'HS')
+                if mh and grp.get(c_,'').lower().startswith('alum'): hs.setdefault(str(bn_).strip(),mh.group(1)+'HS')
                 for z in ('G12R','M10R','G12','M10'):
-                    if z in t: size.setdefault(str(r[2]).strip(),{}); size[str(r[2]).strip()][z]=size[str(r[2]).strip()].get(z,0)+1; break
+                    if z in t: size.setdefault(str(bn_).strip(),{}); size[str(bn_).strip()][z]=size[str(bn_).strip()].get(z,0)+1; break
     except Exception as _e_: _swallow(6251,_e_); pass
     for bn in bns:
         if not bn: continue

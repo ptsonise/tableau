@@ -168,7 +168,6 @@ def add_stock_check_sheet(path, AL_ORDER, d0, mlog=None):
         c=ws.cell(4,j,h); c.font=F(size=10,bold=True,color=INK); c.fill=PatternFill('solid',fgColor='F4F6F8'); c.border=hb
         c.alignment=Alignment(horizontal='center',vertical='center',wrap_text=True)
     ws.row_dimensions[4].height=34
-    if not MIS_CAT and MIS_PATH_[0]: load_mis_cat(MIS_PATH_[0])     # Category (item_category = the ALERT rule)
     base=[x for x in AL_ORDER if not x.get('sup_row')]
     supx={(x['b']['mat'],x['sup_row']):x for x in AL_ORDER if x.get('sup_row')}     # Action List supplier rows: customers allowed that vendor
     apos={}                                                        # sorted like its label: the ALERT order first, then the rest (OK / No need / No demand) as before
@@ -246,7 +245,7 @@ CHECK_NC=(" Stock / in transit of a supplier no customer with demand may use (e.
           "(note on that row's 'Estimated stock today').")
 DEFINITIONS=[
  ('ALERT','Alert','One simple list, strong alert (first tab of 1_MRP and of the Inbound file - the same rows)','STOCK-OUT IN LEAD TIME (red) = a stock-zero day before a new order can arrive: expedite / use an alternative · STOCK-OUT LATER (orange) = order by the date (first stock-zero day − lead time) · UNDER LEAD TIME (yellow) = under the lead time of stock but in transit covers the plan: watch the arrivals'),
- ('ALERT','Item name / Category','What the material is','Item name = MIS Common Name; a material and its Settings substitute = one row each with its own numbers (2nd line = when / how much the substitute covers, sub_cover), back glass 333 = one row per WSA sheet · Category = your MRP.xlsx Material Group name (column E) > MIS Standard BOM Understanding Name > your Material Group column A (Packaging / Label ...)'),
+ ('ALERT','Item name / Category','What the material is','Item name = MIS Common Name; a material and its Settings substitute = one row each with its own numbers (2nd line = when / how much the substitute covers, sub_cover), back glass 333 = one row per WSA sheet · Category = your Material Group name (column E) > PPC Usage_BOM Group > your Material Group column A (Packaging / Label ...)'),
  ('ALERT','Inv. Days / Days of cover (+ all in transit)','Cover today','Stock today (MB52 / PPC count rolled forward, + JW at the OEM) ÷ Usage/Day (module plan, average per production day over the transit lead time); incl. in transit = (stock + all in transit) ÷ Usage/Day. Listed when Inv. Days < 21 or a stock-zero day falls inside the lead time'),
  ('ALERT','Stock-zero days inside the lead time / Stock zero from → to','Days without stock','A stock-zero day = that day\'s need is not covered: stock + in transit arrived − plan < 0. Counted from today to today + lead time − 1; every period of the plan is listed, ⚠ = it starts inside the lead time. Back glass 333: one row per WSA sheet (customer project, own supplier stock + PPC arrivals)'),
  ('Substitute Advice','Usage/Day (module plan) / Days of cover (+ all in transit)','Module plan need',CHECK_DEF),
@@ -530,7 +529,6 @@ def add_stock_mgmt_dashboard(path, AL_ORDER, mlog, ships, d0, mis_path):
             if r and len(r)>14 and r[2]:
                 c=str(r[2]).strip(); m=(BOM_ALIAS[0] or {}).get(c,c)
                 qi[m]=qi.get(m,0)+(r[12] if isinstance(r[12],(int,float)) else 0); blk[m]=blk.get(m,0)+(r[9] if isinstance(r[9],(int,float)) else 0)
-    load_mis_cat(mis_path)                                       # category: item_category() (the ALERT uses the same)
     prev={}
     for e in sorted(mlog or [],key=lambda e:e['date']):
         if e['date']<d0: prev[e['code']]=e

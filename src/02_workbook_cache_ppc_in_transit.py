@@ -216,10 +216,14 @@ MIS_STUB={'Total Plan Req':[('Date','Plant','Customer','Value','BOM Name','JB Ty
                                    'USA ARIZONA','USA ARIZONA (Inv. In Days)','JW WSA to OEM','JW WSA to OEM (Inv. In Days)','USA Depot','USA Depot (Inv. In Days)','Match','Replace Material Code')],
           'Daily Dashboard':None}      # None = built from PPC `ppc_dashboard_rows`
 MIS_PPC_SHEETS=('In Transit','Common Name','MB52','Total Plan Req','RM Status for OEM JW','Daily Dashboard')   # sheets the readers still ask the MIS file for: served from PPC / empty (rule 10), never read from MIS
+MIS_NONE='(no MIS file - PPC only)'   # carrier of the PPC-served sheets when the folder has no MIS file (user 6-Dec-2026: MIS optional)
 class _CachedWB:
     def __init__(self,path):
-        self._wb=load_workbook(path,read_only=True,data_only=True); self.sheetnames=list(self._wb.sheetnames); self._s={}; self._path=path
-        self._mis='Standard BOM' in self.sheetnames      # the MIS file (same test as `_is_mis_file`, from the names in hand: that one reopens the workbook through this cache)
+        self._s={}; self._path=path
+        if path==MIS_NONE: self._wb=None; self.sheetnames=[]; self._mis=True       # no MIS file: same PPC sheets, no Standard BOM (BOM comparison skipped)
+        else:
+            self._wb=load_workbook(path,read_only=True,data_only=True); self.sheetnames=list(self._wb.sheetnames)
+            self._mis='Standard BOM' in self.sheetnames      # the MIS file (same test as `_is_mis_file`, from the names in hand: that one reopens the workbook through this cache)
         if self._mis: self.sheetnames+=[n for n in MIS_PPC_SHEETS if n not in self.sheetnames]
     def __getitem__(self,name):
         if name not in self._s and self._mis and name in MIS_PPC_SHEETS:
@@ -235,6 +239,7 @@ class _CachedWB:
             self._s[name]=_CachedSheet(rows,name)
         if name not in self._s:
             if name not in self.sheetnames:          # a sheet missing from an input file: warn once and carry on with no rows
+                if self._wb is None: self._s[name]=_CachedSheet([],name); return self._s[name]     # no MIS file: Standard BOM = empty, no NOTE (one NOTE at the start)
                 print(f"NOTE: sheet '{name}' not found in {os.path.basename(self._path)} - that part is skipped")
                 self._s[name]=_CachedSheet([],name); return self._s[name]
             rows=[tuple(r) for r in self._wb[name].iter_rows(values_only=True)]
@@ -780,6 +785,9 @@ def wb_ro(path):
     except NameError: pass
     return base
 def _wb_ro_raw(path):
+    if path==MIS_NONE:
+        if MIS_NONE not in _WB_CACHE: _WB_CACHE[MIS_NONE]=(None,_CachedWB(MIS_NONE))
+        return _WB_CACHE[MIS_NONE][1]
     key=os.path.abspath(path)
     try: mt=os.path.getmtime(key)
     except OSError: mt=None
@@ -841,9 +849,9 @@ for a_ in list(ARGS):                     # the old WSA file on the command line
     if a_.lower().endswith('.xlsx') and os.path.exists(a_) and _is_wsa_file(a_):
         print(f'NOTE: {os.path.basename(a_)} is NOT read - the run uses MIS, the PPC workbook and Settings only (WSA file dropped 4-Dec-2026)'); ARGS.remove(a_)
 SRC_DIR=os.path.dirname(os.path.abspath(ARGS[0])) if ARGS else (os.path.dirname(os.path.abspath(MIS)) if MIS else None)   # the run's folder: inputs + outputs
-if SRC_DIR is None:      # double-click / no file names: the current folder or the script's folder, whichever holds an MIS RM Dashboard
+if SRC_DIR is None:      # double-click / no file names: the current folder or the script's folder, whichever holds a PPC workbook or an MIS RM Dashboard
     for _f in dict.fromkeys([os.getcwd(),os.path.dirname(os.path.abspath(sys.argv[0]))]):
-        if any(n_.lower().endswith('.xlsx') and not n_.startswith('~$') and ('mis' in n_.lower() or 'dashboard' in n_.lower()) and _is_mis(os.path.join(_f,n_)) for n_ in os.listdir(_f)): SRC_DIR=_f; break
+        if any(n_.lower().endswith('.xlsx') and not n_.startswith('~$') and (n_.lower().startswith('ppc') or (('mis' in n_.lower() or 'dashboard' in n_.lower()) and _is_mis(os.path.join(_f,n_)))) for n_ in os.listdir(_f)): SRC_DIR=_f; break
     SRC_DIR=SRC_DIR or os.getcwd()
 OUT=None
 def _mrp_readable(p):
@@ -914,9 +922,11 @@ if MIS is None:   # newest MIS*Dashboard*.xlsx next to the daily file (or in the
             nl=n.lower()
             if nl.endswith('.xlsx') and not n.startswith('~$') and ('mis' in nl or 'dashboard' in nl): cands.append(os.path.join(f,n))
     for p in sorted(cands,key=os.path.getmtime,reverse=True):
+        if not _sheetnames_raw(p): stop_run('opening the MIS file (BOM comparison)',file=p,why='the file is there but is not a readable Excel file - save it again as .xlsx, or remove it from the folder (the MIS file is optional)')   # rule 8
         if _is_mis(p): MIS=p; print(f'MIS RM Dashboard found: {p}'); break
 if MIS and not os.path.exists(MIS): die(f'MIS RM Dashboard not found: {MIS}')
-if not MIS: print('NOTE: no MIS RM Dashboard found (needs MB52 and Standard BOM sheets) - 1_MRP is not built, only the Inbound file.')
+MIS_REAL=MIS        # the MIS file itself, or None: OPTIONAL (user 6-Dec-2026) - read only for its Standard BOM (BOM comparison); every other number = PPC
+if not MIS: MIS=MIS_NONE; print('NOTE: BOM comparison skipped - no MIS file')
 if not CHECK_ONLY: stage_start()                 # safe save: an open output file stops the run here; outputs are written into the staging folder
 OUT=OUT or os.path.join(out_dir(),outfile_name('inb','xlsx'))
 
