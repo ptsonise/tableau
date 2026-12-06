@@ -238,7 +238,7 @@ def make_settings_sheet(path, src=None):
         ws.cell(r,3,'Modules per day').border=bd; r+=1
     r+=1
     r=title(r,'TRANSIT LEAD TIME (days, per material)','Every day threshold of a material = its transit lead time (Usage/Day window, ALERT under / below lead time, safety stock, look-ahead). '
-            'Type a number in column F "Your lead time" to set it; blank = history: the lead time log lead_time_history.csv in the output folder (MIS In Transit shipments with a receipt: ETD -> Final AtA; used from 2 shipments on - delete a row there to drop an outlier), else your frozen WSA ETD -> plant history, else the fallback above. Copy this sheet into your MRP.xlsx to keep your numbers.')
+            'Type a number in column F "Your lead time" to set it; blank = history: the lead time log lead_time_history.csv in the output folder (PPC In_Transit shipments with a receipt: ETD -> Final AtA; used from 2 shipments on - delete a row there to drop an outlier), else your frozen WSA ETD -> plant history, else the fallback above. Copy this sheet into your MRP.xlsx to keep your numbers.')
     r=table(r,['Code','Material','Type','History (median ETD -> arrival days; Source column)','Shipments in history','Your lead time (days)','Used this run','Source','History std (days, safety stock)'],
             [list(x) for x in sorted(LT_TABLE,key=lambda x:(x[2]!='Raw material',str(x[1] or ''),str(x[0])))]
             +[[k,'(not in the MRP this run)',None,None,None,v,None,'Your lead time - material not in this run'] for k,v in sorted(LT_OVERRIDE.items()) if k not in {str(x[0]).upper() for x in LT_TABLE}],[5],0)+1
@@ -290,7 +290,7 @@ def make_settings_sheet(path, src=None):
     for k,v in LINE_RANK_MAT.items():                    # rows you typed for materials not shared this run - kept
         if k not in seen_ and v.get('_name') is not None and k not in {d[2] for d in data}: data.append([v.get('_name'),v.get('_desc'),k]+[v.get(x) for x in lk_])
     r=table(r,['Material (common name)','Component description','Code']+lines_,data,list(range(3,3+len(lines_))),2)+1
-    r=title(r,'DESCRIPTION CODE (which material is a MIS In Transit description)','Use it when the script cannot find the right code from the Description (EPE 420 / 480: same text; no BOM material). Type the code in Use code: every shipment whose description '
+    r=title(r,'DESCRIPTION CODE (which material is a PPC In_Transit description)','Use it when the script cannot find the right code from the Description (EPE 420 / 480: same text; no BOM material). Type the code in Use code: every shipment whose description '
             'contains the Description text (and, if filled, the Supplier) gets that code - it beats MIS Final RM Code and the scoring. Rows with an empty Use code = what the script could not decide this run.')
     dc_rows=[[x['sup'] or None,x['text'],x['code'],'your row'] for x in DESC_CODE]
     dc_rows+=[[q_['sup'],q_['desc'],None,f"{q_['qty']:,.0f} · {q_['why']}"] for q_ in IT_DESC_Q]

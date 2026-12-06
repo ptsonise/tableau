@@ -114,7 +114,7 @@ ROP_NOTES={'Transit lead time (days)':'Transit lead time of the material = every
            'Service level (ABC x XYZ class)':'Class from ABC (value) x XYZ (weekly demand variation), PM for packaging; service level % = Settings SAFETY STOCK table; z = normal value of that %.',
            'Safety stock (days of cover)':'Safety stock / Usage/Day (unrounded) = days of usage the safety stock covers (user 4-Dec-2026). Safety stock = z x SQRT(lead time x daily-usage std^2 + Usage/Day^2 x lead-time std^2) - `ss_rop`, the same quantity as 1_MRP MRP Daily row Safety stock.',
            'Reorder point (ROP)':'Usage/Day x lead time + safety stock (`ss_rop`). Usage/Day = the unrounded value of the Usage/Day column.',
-           'Open PO (not shipped, PPC PR_PO)':'PPC PR_PO PO lines not shipped yet with a delivery date (net of SAP GR + MIS In Transit; a supplier no customer may use is left out).',
+           'Open PO (not shipped, PPC PR_PO)':'PPC PR_PO PO lines not shipped yet with a delivery date (net of SAP GR + PPC In_Transit; a supplier no customer may use is left out).',
            'Inventory position (stock + in transit + open PO)':'Stock the shortage dates use + MIS in transit + open PO (supply no customer may use is not counted).',
            'Order by':'Inventory position <= reorder point: today (order now). Else today + (inventory position - reorder point) / Usage/Day = the day the position reaches the reorder point.',
            'Order qty':'Order-up-to level - inventory position on the order date; order-up-to = reorder point + Usage/Day x lead time (ROP_ORDER_LT_X). Order now = ROP + Usage/Day x lead time - position; later = Usage/Day x lead time; then rounded UP to whole weeks of Usage/Day (cover = multiple of 7 days). No MOQ / pack size.',
@@ -361,7 +361,7 @@ def make_status_l14(mis, prev):
     try:
         with contextlib.redirect_stdout(buf_):
             ADDED_MATS.clear()                                       # the first resolve_substitutes of the main run saw none (it fills them later in build_daily_stock)
-            prepare_mis(mis,USER_MRP,prev); SUBS_ISSUES[:]=resolve_substitutes(mis) if SUBS else []
+            SUBS_ISSUES[:]=resolve_substitutes(mis) if SUBS else []
             ds_=build_daily_stock(mis); attach_suppliers(ds_)
             build_new_mrp(ds_,mis,out_,prev_path=prev,TD=LEAD_TIME_RM,old_mrp=USER_MRP)
         f_=os.path.join(tmp_,outfile_name('dms','xlsx'))
@@ -383,7 +383,7 @@ if __name__=='__main__':
     run_input_check()       # INPUT CHECK first (src/02b): one report; ERROR = run stops, --check-only = only this
     # ---------- ONE RUN (4-Dec-2026, WSA frozen step 4): every number from MIS, the PPC workbook and Settings. No WSA file, no aligned copy, no second step. ----------
     # Settings FIRST: every rule (targets, line thresholds, lead limits ...) is fixed before anything is calculated.
-    if not MIS: die('No MIS RM Dashboard found (needs the sheets MB52 and Standard BOM) in the folder - nothing can be calculated without it.')
+    if not MIS: die('No MIS RM Dashboard found (needs the sheet Standard BOM - the only MIS sheet read, for the BOM comparison) in the folder - nothing can be calculated without it.')
     MRP_DAILY_OUT=os.path.join(out_dir(),outfile_name('mrp','xlsx'))       # safe save: the staging folder (commit_outputs moves it in)
     _prevs=sorted([os.path.join(OUTDIR,n_) for n_ in os.listdir(OUTDIR) if re.match(out_rx('mrp')+'_',n_) and n_.endswith('.xlsx') and not n_.startswith('~$')],key=os.path.getmtime)
     _today_mrp=os.path.join(OUTDIR,outfile_name('mrp','xlsx'))
@@ -395,7 +395,6 @@ if __name__=='__main__':
     OUT=os.path.join(out_dir(),outfile_name('inb','xlsx'))              # 3_Inbound (written in the staging folder)
     try:
         outn=MRP_DAILY_OUT; prev=PREV_MRP
-        prepare_mis(MIS,USER_MRP,prev)                             # MIS without Total Plan Req / Daily Dashboard: rebuilt from your plan + Standard BOM
         SUBS_ISSUES[:]=resolve_substitutes(MIS) if SUBS else []
         MIS_PATH_[0]=MIS; DSn=build_daily_stock(MIS); attach_suppliers(DSn)
         rn=build_new_mrp(DSn,MIS,outn,prev_path=prev,TD=LEAD_TIME_RM,old_mrp=USER_MRP)

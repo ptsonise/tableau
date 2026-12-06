@@ -987,7 +987,7 @@ def _indirect_sheet(wb, ms_, pc, sap, item_of, d0, ships):
        (a CS_Usage code in your BOM stays a direct material, shown once). SAME columns, order, widths, groups and look as 02 (built from the
        finished 02 header, before its web look; a BOM code with no 02 row stays here); same rules as the 'Other materials' of this file: Estimated stock today = PPC physical count
        rolled forward (count - Usage/Day x days since the count + MIS PPC GRN + SAP GR since the count, never below 0), else MB52 stock (Unrestricted + QI, all batches); In transit / Next
-       arrival / Overdue = MIS In Transit (`ships`); Usage/Day = CS_Usage 'Per Day Consu.' (a fixed rate, no module plan: the Usage/Day parts
+       arrival / Overdue = PPC In_Transit (`ships`); Usage/Day = CS_Usage 'Per Day Consu.' (a fixed rate, no module plan: the Usage/Day parts
        say so); Short from = first day stock + arrivals - Usage/Day < 0 (ALERT_HORIZON days); Shortage risk = ALERT (short within its transit
        lead time) / Short later / Under lead time (days incl. in transit < lead time) / OK / No demand. Lead time = LT_BY_CODE, else
        LEAD_TIME_CSPM. Returns (sheet, rows, [codes left out because they are direct])."""

@@ -55,7 +55,7 @@ def _dnorm(t):
     """Description / supplier text for matching: upper case, single spaces."""
     return ' '.join(str(t or '').upper().split())
 def desc_code_of(x):
-    """Settings DESCRIPTION CODE (user 3-Dec-2026 'deep dive into Description ... settings table for those'): the code of a MIS In Transit line = the first row whose Description
+    """Settings DESCRIPTION CODE (user 3-Dec-2026 'deep dive into Description ... settings table for those'): the code of a PPC In_Transit line = the first row whose Description
        text is IN the line's description (a row text = the whole description or its distinctive part) and whose Supplier (blank = any) fits; None = no row."""
     d_=_dnorm(x.get('description')); st_=_sup_tokens(x.get('supplier'))
     for s_ in DESC_CODE:
@@ -196,7 +196,7 @@ def read_ppc_in_transit(path, cat=None, why=None, info=None):
        why (list) gets the reason when nothing is read, and a NOTE for quantity formulas with no saved result; info (dict) the sheet."""
     why=[] if why is None else why; info={} if info is None else info; bn=os.path.basename(path)
     try: wb=load_workbook(path,read_only=True,data_only=True)
-    except Exception as ex_: stop_run('reading MIS In Transit',ex_,file=path,sheet='In Transit')
+    except Exception as ex_: stop_run('reading PPC In_Transit',ex_,file=path,sheet='In_Transit')
     sn=_it_sheet(wb.sheetnames)
     if not sn: why.append(f"{bn} has no In_Transit sheet (its sheets: {', '.join(wb.sheetnames)})"); wb.close(); return None
     info['sheet']=sn; raw=[]; empty=0
@@ -252,10 +252,10 @@ def ppc_arrivals(DS, dates):
        why = why there are no arrivals (shown in the Inbound sheet 'PPC In Transit', the end of the console)."""
     why=[]; info={}
     none_=lambda lines_=None: dict(arr={},rows=[],skipped=[],src=None,fixes=[],lines=lines_ or [],why=why,sheet=info.get('sheet'))
-    it_=it_src()                                   # in transit = MIS 'In Transit' (user 30-Nov-2026) - = 1_MRP `ppc_it_rows`
+    it_=it_src()                                   # in transit = PPC 'In_Transit' (user 5-Dec-2026, rule 10) - = 1_MRP `ppc_it_rows`
     if not it_:
-        why.append("no MIS RM Dashboard found (in transit = its sheet 'In Transit')"); return none_()
-    cat=in_transit_catalog(PPC_SRC[0],it_,DS)
+        why.append("no PPC workbook found (in transit = its sheet 'In_Transit')"); return none_()
+    cat=in_transit_catalog(PPC_SRC[0],MIS_PATH_[0],DS)
     rows=read_ppc_in_transit(it_,cat,why,info)
     if rows is None: return none_()
     if not rows: return none_()
@@ -267,7 +267,7 @@ def ppc_arrivals(DS, dates):
         c=x['code']
         x['mat']=None; x['qty_mrp']=None; x['arrive']=None; x['late']=False; x['in_mrp']=False
         if not c: skipped.append(f"{x['description'][:28]} - {x['supplier'][:24]} PO {x['po']} qty {x['qty']:,.0f}"); continue
-        q0=to_bom(c,x['qty'],None,x['supplier'],'MIS In Transit ')      # YOUR BOM unit by the line's supplier (= 1_MRP normalize_in_transit)
+        q0=to_bom(c,x['qty'],None,x['supplier'],'PPC In_Transit ')      # YOUR BOM unit by the line's supplier (= 1_MRP normalize_in_transit)
         if q0 is None: skipped.append(f"{c} PO {x['po']} qty {x['qty']:,.0f} (UNIT ? - {sap_unit(c)} to {bom_unit(c)} not known, left out)"); continue
         m=alias.get(c,c); q=q0*fac.get(c,1.0)
         if x['date'] is None: skipped.append(f"{c} PO {x['po']} qty {x['qty']:,.0f} (no arrival date)"); continue
@@ -285,7 +285,7 @@ def _ppc_arrivals_safe(DS, dates):
     except Exception as ex_:           # no arrivals = wrong cover / stock-zero everywhere -> stop
         import traceback
         tb_=traceback.extract_tb(ex_.__traceback__)[-1]
-        stop_run(f'placing the MIS In Transit arrivals (script line {tb_.lineno}, {tb_.name})',ex_,file=it_src(),sheet='In Transit')
+        stop_run(f'placing the PPC In_Transit arrivals (script line {tb_.lineno}, {tb_.name})',ex_,file=it_src(),sheet='In_Transit')
 
 def capture_run(DS, pp_rows, dates):
     """Per material its plan (every line, OEM included), stock (JW at the OEM included) and per (MIS customer, line) use;

@@ -847,7 +847,7 @@ GR_SUP={}         # MRP code -> [(GR date, qty in the MRP unit, supplier name)] 
 GR_NODATE={}      # MRP code -> PPC GRN qty with no GR. Date (cannot be placed in a month)
 GR_SAP={}         # MRP code -> [(Posting Date, qty in YOUR BOM unit, supplier, share not in MIS yet or None, PO, unit)] from PPC sheet 'GR' (count roll-forward, user 1-Dec-2026)
 GR_UNIT_SKIP=set()  # (code, GR unit, count unit) SAP GR left out of a roll-forward: unit differs, no conversion (NOTE)
-GR_MIS_INV=set()  # ('PO', PO, MRP code, qty) with MIS In Transit 'PPC GRN' > 0 = receipt already counted from MIS (SAP GR with no invoice match not added again; invoice match = `gr_unseen_part`)
+GR_MIS_INV=set()  # ('PO', PO, MRP code, qty) with PPC In_Transit 'PPC GRN' > 0 = receipt already counted from MIS (SAP GR with no invoice match not added again; invoice match = `gr_unseen_part`)
 COUNT_HIST={}     # MRP code -> {count date: stock} (PPC Count date columns; every count row of the material counted on / before that date)
 COUNT_HIST_BOM={} # the same in the BOM unit (Physical Count Qty_BOM / Physical Count Qty, e.g. cartons x 50 pcs) - what CS / PM materials use
 def _any_date(v):
@@ -865,7 +865,7 @@ def read_gr_lines(mis_path, alias=None, fac=None):
     try: rows=list(wb_ro(mis_path)['In Transit'].iter_rows(values_only=True))
     except Exception as _e_: stop_run('reading the goods received since the count (PPC GRN)',_e_,file=mis_path,sheet='In Transit')
     I_=IT_CANON.index; iF,iG,iD,iS,iP,iV=I_('Final RM Code'),I_('PPC GRN'),I_('GR. Date'),I_('Supplier Name'),I_('PO'),I_('Invoice Number')
-    po_sup={}                                                   # PO -> supplier name (MIS In Transit) = the supplier of a SAP GR on that PO
+    po_sup={}                                                   # PO -> supplier name (PPC In_Transit) = the supplier of a SAP GR on that PO
     for r in rows[1:]:
         if r and len(r)>max(iP,iS) and r[iP] not in (None,'') and r[iS]: po_sup.setdefault(re.sub(r'\.0$','',str(r[iP]).strip()),' '.join(str(r[iS]).split()))
     read_ppc_gr(mis_path,alias,fac,po_sup)
@@ -934,7 +934,7 @@ def read_pr_po(mis_path, alias, fac):
         k_=(po_(x.get('po')),str(c_).strip()); it_[k_]=it_.get(k_,0.0)+q
     for (p_,c0_,sp_),q in GR_OFF_PO.items():                           # SAP GR taken off in transit (`gr_in_stock`): still pending on a PO sheet pulled before it
         if p_ in (None,'') or not c0_: continue                          # = counts as on its way here, so it is not shown again as open PO (user 3-Dec-2026 checker: 356 / 333 +21,780 'No date')
-        q=to_bom(c0_,q,None,sp_,'MIS In Transit',log=False)
+        q=to_bom(c0_,q,None,sp_,'PPC In_Transit',log=False)
         if q is None: continue
         c_=c0_
         if c0_ in alias: q=q*fac.get(c0_,1.0); c_=alias[c0_]
@@ -1032,7 +1032,7 @@ def pr_po_text(codes, kind=None, dated_only=False, sup=None):
     if undated>1e-9: ln.append(f"No date: {undated:,.0f}")
     return '  |  '.join(ln)
 def prpo_open_po(codes, sup=None):
-    """Open PO lines NOT SHIPPED YET of a row's codes = PPC sheet PR_PO (SAP), kind 'PO' (`read_pr_po`: net of SAP GR and of MIS In Transit);
+    """Open PO lines NOT SHIPPED YET of a row's codes = PPC sheet PR_PO (SAP), kind 'PO' (`read_pr_po`: net of SAP GR and of PPC In_Transit);
        ONE source for every 'Open PO' (user 3-Dec-2026: the WSA file is frozen - open POs come from PR_PO, not from the WSA delivery rows).
        PR_PO 'Delivery Date' = plant arrival date. dead = a supplier no customer of the material may use (`vp_dead`: show it, don't count it)."""
     out=[]; seen=set()
@@ -1072,7 +1072,7 @@ def attach_prpo(DS):
     return n
 def read_ppc_gr(mis_path, alias, fac, po_sup=None):
     """PPC sheet 'GR' (SAP material documents) -> GR_REF + GR_SAP: quantity on 'Posting Date' in YOUR BOM unit (`to_bom`: 'Unit of Entry',
-       supplier = MIS In Transit supplier of the PO, else the SAP batch), columns + sign by `gr_cols` (old + new layout).
+       supplier = PPC In_Transit supplier of the PO, else the SAP batch), columns + sign by `gr_cols` (old + new layout).
        Material -> MIS MB52 Final Material Code, then the alternate-code alias. GR_SAP = the count roll-forward (user 1-Dec-2026 'Count + SAP GR':
        a counted material adds the SAP GR posted after its count date, `sap_gr_since_count`); GR_REF = the 4_Status columns (`gr_ref_since`, `gr_ref_last`)."""
     GR_REF.clear(); GR_SAP.clear(); po_sup=po_sup or {}
@@ -1101,7 +1101,7 @@ def read_ppc_gr(mis_path, alias, fac, po_sup=None):
         if not c or not isinstance(q,(int,float)) or isinstance(q,bool) or not q: continue
         q=sg_(r,float(q))
         c=fin.get(c,c)
-        po_=re.sub(r'\.0$','',str(gv_(r,iP) or '').strip()); sp_=po_sup.get(po_,'') or batch_make(gv_(r,iB)) or ''   # supplier: MIS In Transit of the PO, else Batch Master
+        po_=re.sub(r'\.0$','',str(gv_(r,iP) or '').strip()); sp_=po_sup.get(po_,'') or batch_make(gv_(r,iB)) or ''   # supplier: PPC In_Transit of the PO, else Batch Master
         q=to_bom(c,q,gv_(r,iU) or None,sp_ or gv_(r,iB),'PPC GR')       # unit of entry -> your BOM unit (RTV: DR x 270 / 250 KG by supplier)
         if q is None: continue                                            # no conversion known: Check 'UNIT ?', left out
         if c in alias: q=q*fac.get(c,1.0); c=alias[c]
@@ -1237,7 +1237,7 @@ def apply_count_by_supplier(blocks, alias=None):
 
 def sap_gr_since_count(codes, date, d0, unit=None):
     """{supplier: qty} SAP GR (PPC GR sheet, your BOM unit) of the codes posted after the count date up to the base date (user 1-Dec-2026:
-       RTV counted 24-Nov showed 0 KG - 208 DR received 28 / 30-Nov in SAP, MIS PPC GRN still 0). An invoice + material that MIS In Transit
+       RTV counted 24-Nov showed 0 KG - 208 DR received 28 / 30-Nov in SAP, MIS PPC GRN still 0). An invoice + material that PPC In_Transit
        already shows received is not added again: same invoice = only the part above its 'PPC GRN' (`gr_unseen_part`, oldest postings = MIS), no invoice match = same PO + quantity (`GR_MIS_INV`). The same receipt leaves in transit (`gr_in_stock`)."""
     a_=pd.Timestamp(date).normalize(); out={}
     for c_ in codes:
@@ -1503,32 +1503,6 @@ def make_pack_check_xlsx(rows, path):
     if rows: ws.add_table(Table(displayName='PackSizeCheck',ref=f'A4:K{4+len(rows)}',tableStyleInfo=TableStyleInfo(name='TableStyleLight1',showRowStripes=True)))
     for j,w in enumerate([30,16,42,12,6,12,12,18,22,32,60],1): ws.column_dimensions[L(j)].width=w
     ws.freeze_panes='C5'; wb.save(path)
-
-def mis_usage_check(mis_path, DS):
-    """MIS usage per module used by the MRP (Total Plan Req: requirement / modules) must equal the MIS 'Standard BOM' sheet
-       (sum of the material's lines for that BOM Name, e.g. EPE 480 = 2 x 2.55 = 5.1). Returns Check rows for any difference."""
-    mis=wb_ro(mis_path); I=[]
-    if 'Standard BOM' not in mis.sheetnames: return I
-    sb={}
-    for r in mis['Standard BOM'].iter_rows(min_row=2,values_only=True):
-        if r and len(r)>5 and r[2] and r[3] and isinstance(r[5],(int,float)): k=(str(r[2]).strip(),str(r[3]).strip()); sb[k]=sb.get(k,0.0)+r[5]
-    req={}; mods={}; seen=set()
-    for r in mis['Total Plan Req'].iter_rows(min_row=2,values_only=True):
-        if not tp_ok(r,DS['plant']) or not r[10] or not isinstance(r[14],(int,float)) or not isinstance(r[3],(int,float)) or not r[3]: continue
-        k=(str(r[4]).strip(),str(r[10]).strip()); req[k]=req.get(k,0.0)+r[14]
-        pl=(k,r[0],r[1],r[2],r[17] if len(r)>17 else None)
-        if pl not in seen: seen.add(pl); mods[k]=mods.get(k,0.0)+r[3]
-    names={b['mat']:b['common'] for b in DS['blocks']}
-    for k,q in req.items():
-        if k[1] not in names or not mods.get(k): continue
-        rate=q/mods[k]; ref=sb.get(k)
-        if ref is None:
-            I.append(dict(area='Plan',check='MIS usage not found on the MIS Standard BOM sheet',sev='Medium',material=names[k[1]],code=k[1],a_lab='Total Plan Req usage',a=round(rate,6),b_lab='Standard BOM',b=None,diff=None,
-                          detail=f'{k[0]}: Total Plan Req uses {rate:.6g} per module but the Standard BOM sheet has no line',action='Ask MIS to check the Standard BOM'))
-        elif abs(rate-ref)>1e-6*max(1.0,ref):
-            I.append(dict(area='Plan',check='MIS Total Plan Req usage differs from MIS Standard BOM',sev='High',material=names[k[1]],code=k[1],a_lab='Standard BOM',a=round(ref,6),b_lab='Total Plan Req',b=round(rate,6),diff=round(rate-ref,6),
-                          detail=f'{k[0]}: requirement / modules = {rate:.6g} vs Standard BOM {ref:.6g} - MIS plan is not on its own BOM',action='Ask MIS to refresh Total Plan Req'))
-    return I
 
 def append_sheet_into(dst, src_path, top, cache=None):
     """Copies the first sheet of an openpyxl-built workbook into worksheet dst from row 'top' (values, formats, merges, tables).

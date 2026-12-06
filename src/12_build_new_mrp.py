@@ -17,7 +17,7 @@ LT_LOG=[]          # the whole log after this run (written by `lt_log_save` only
 LT_LOG_MIN=2       # shipments a material needs in the log before the log is its lead time history (else the fallback)
 LT_LOG_NOTE=[False]
 def lt_log_update(d0, alias):
-    """Transit lead time log (user 3-Dec-2026, WSA frozen step 2, option 'build own log'): MIS 'In Transit' has no history (fully received lines
+    """Transit lead time log (user 3-Dec-2026, WSA frozen step 2, option 'build own log'): PPC 'In_Transit' has no history (fully received lines
        leave the sheet; Final AtA of an open line is a forecast), so every run adds the lines that show a RECEIPT for the first time (`LT_RCV`:
        PPC GRN > 0 or SAP GR posted, `ppc_it_rows`) with their ETD and Final AtA of that day = the actual arrival; a row once logged never
        changes (the planner may delete a row to drop an outlier). Material = the traced code (`LT_TRACE`), else MIS Final RM Code, through the
@@ -148,8 +148,8 @@ def build_new_mrp(DS, mis_path, out_path, prev_path=None, TD=None, old_mrp=None)
         if cds: DATA_DATES['Counts']=(min(cds),max(cds))
         n_=sum(1 for e_ in STOCK_EST.values() if e_.get('days') and e_.get('count') is not None)
         n2_=sum(1 for e_ in STOCK_EST.values() if e_.get('days') and e_.get('count') is None)
-        if n_ or n2_: print(f"Stock rolled forward to today: {n_} physical counts (count date older than today), {n2_} SAP stocks (old MIS file)")
-    except Exception as ex_: stop_run('rolling the physical counts forward to today (count - usage + PPC GRN)',ex_,file=PPC_SRC[0],sheet='Count / MIS In Transit')
+        if n_ or n2_: print(f"Stock rolled forward to today: {n_} physical counts (count date older than today), {n2_} SAP stocks (old MB52 date)")
+    except Exception as ex_: stop_run('rolling the physical counts forward to today (count - usage + PPC GRN)',ex_,file=PPC_SRC[0],sheet='Count / In_Transit')
     segment(DS,mis_path)                                          # ABC / XYZ class and target days per material
     # ---------- per-material analysis ----------
     mis=wb_ro(mis_path)
@@ -805,21 +805,20 @@ def build_new_mrp(DS, mis_path, out_path, prev_path=None, TD=None, old_mrp=None)
         make_calc_target_xlsx(CALC_LAYOUT[0],part); graft_sheet(tmp,part,'Calc Target',tab_color=GREY); os.remove(part)
         make_calc_plan_xlsx(A,RM_,CALC_LAYOUT[1],d0,part); graft_sheet(tmp,part,'Calc Plan',tab_color=GREY); os.remove(part)
     make_movement_log_xlsx(mlog,part); graft_sheet(tmp,part,'Movement Log',hidden=True); os.remove(part)   # data kept for the next run
-    # Check = issues + Unit Check + Pack Size Check + Plan Compare (sections on one sheet)
+    # Check = issues + Unit Check + Pack Size Check (sections on one sheet)
     unit_issues=[]; unit_issues.extend(make_unit_check_xlsx(DS,bom,cnt_hdr,cnt_rows,modplan,mis_path,sec('uc')))
     prow=pack_size_scan(DS_mis,mis_path,old_mrp); make_pack_check_xlsx(prow,sec('pk'))
     for r_ in prow:                        # stock of the same material under another code that the MRP does not count
         if 'NOT counted' in r_['how'] and r_['stock']>0 and r_['target']:
             unit_issues.append(dict(area='Stock',check='Same material under another code / pack - not counted',sev='Medium',material=r_['desc'],code=r_['code'],
                 a_lab='',a=None,b_lab='Stock',b=round(r_['stock'],1),diff=None,detail=f"{r_['how']} for {r_['target']}",action=r_['act']))
-    if pp_rows: make_plan_compare_xlsx(pp_rows,mis_modules_by(mis_path,DS['plant'],dates),dates,sec('pc'))
     try: ml_iss,ml_rows=mis_layout_check(mis_path,prev_path); make_mis_layout_xlsx(ml_rows,sec('ml'))
     except Exception as ex_:
         print(f'WARNING: MIS layout check skipped ({type(ex_).__name__}: {ex_})'); ml_iss,ml_rows=[],[]
     make_segment_xlsx(DS,sec('sg'))
     if not SCEN_L14[0]: build_etd_late(DS)                         # ETD alert = PPC PR_PO open PO lines (after the vendor pools: dead supplier known); before the Check rows
     try:
-        iss=build_checks(DS_mis,mis_path,None,LIMIT_DAYS=30)+cspm_checks(bom,cnt_rows,modplan,mis_names,d0)+map_issues+pp_issues+unit_issues+mis_usage_check(mis_path,DS_mis)+ml_iss+list(ADVICE_ISSUES)+ubom_checks(SETTINGS_SRC[0],mis_path)+unit_bom_checks()
+        iss=build_checks(DS_mis,mis_path,None,LIMIT_DAYS=30)+cspm_checks(bom,cnt_rows,modplan,mis_names,d0)+map_issues+pp_issues+unit_issues+ml_iss+list(ADVICE_ISSUES)+ubom_checks(SETTINGS_SRC[0],mis_path)+unit_bom_checks()
         iss+=[dict(area='In transit',check='PPC Final RM Code does not match the shipment - traced code used',sev='High' if (f['qty'] or 0)>0 else 'Low',
                    material=f['desc'][:60],code=f"{f['shipped']} (MIS: {f['mis']})",a_lab='Pending qty',a=round(f['qty'] or 0),b_lab='',b=None,diff=None,
                    detail=f"Shipment '{f['desc'][:60]}' matches {f['shipped']} ({f['cd_s'][:40]}) not {f['mis']} ({f['cd_m'][:40]}); PO {f['po']}, {str(f['sup'] or '')[:25]}; how: {f.get('how','')[:90]}",
@@ -828,11 +827,11 @@ def build_new_mrp(DS, mis_path, out_path, prev_path=None, TD=None, old_mrp=None)
         iss=[x for x in iss if x.get('code') not in ucodes]+[dict(area='Master data',check='Treated as unlimited stock',sev='Low',material=b['desc'],code=b['mat'],a_lab='',a=None,
                  b_lab='Plan next 30 d',b=round(sum(b['plan'][:30])),diff=None,detail='Not planned for shortages (unlimited stock)',action='Remove from Settings UNLIMITED MATERIALS if this changes') for b in unlimited]
         cnt=make_check_xlsx(iss,DS,sec('ck'))
-        combine_sheets(sec('ck'),[sec('ml'),sec('sg'),sec('uc'),sec('pk'),sec('pc'),sec('sc')],part,collapse=True)
+        combine_sheets(sec('ck'),[sec('ml'),sec('sg'),sec('uc'),sec('pk'),sec('sc')],part,collapse=True)
         graft_sheet(tmp,part,'Check',tab_color=GREY); os.remove(part)
     except Exception as ex_:
         print(f'WARNING: Check sheet skipped ({type(ex_).__name__}: {ex_})'); cnt={'High':0,'Medium':0,'Low':0}
-    for n_ in ('sc','uc','pk','pc','ck','sg','ml'):
+    for n_ in ('sc','uc','pk','ck','sg','ml'):
         if os.path.exists(sec(n_)): os.remove(sec(n_))
     make_no_demand_xlsx(DS,mis_path,bom,modplan,part); graft_sheet(tmp,part,'No Demand',tab_color=GREY); os.remove(part)
     def _how(p_):

@@ -18,7 +18,7 @@ INPUT_SPEC=[
  dict(file='PPC',sheet=(UPM_NAME,),use='calc',need=True,row='Material code',          # THE BOM source (user 4-Dec-2026): one column per customer, '(Imperial)' column = the Imperial line only
       cols=('Category','Material code','Unit'),key=('Material code',),dup=('Material code',)),
  dict(file='PPC',sheet=('WSA_Arizona_OEM Prod Plan',),use='calc',need=True,cols=()),   # THE module plan (user 1-Dec-2026: WSA + OEM lines count, Arizona ignored)
- dict(file='MIS',sheet=('In Transit',),use='calc',need=False,row='Description',
+ dict(file='PPC',sheet=('In_Transit',),use='calc',need=False,row='Description',       # in transit = PPC In_Transit (user 5-Dec-2026, rule 10)
       cols=('Supplier Name','Description','Final Pending Qty','Final AtA','Final RM Code','ETD','ETA as Per Booking|Revised ETA Port','HBLNo.|MBL','Invoice Number','PO'),
       warn_cols=('ETD','ETA as Per Booking|Revised ETA Port','HBLNo.|MBL','Invoice Number','PO'),
       num=('Final Pending Qty',),date=('ETD','Final AtA','Revised ETA Port','ETA as Per Booking'),sev_date='WARNING',
@@ -40,15 +40,9 @@ INPUT_SPEC=[
       cols=('Date Pending GR','PO.No','Supplier Name','Invoice No','Invoice Qty'),num=('Invoice Qty',),date=('Date Pending GR',)),
  dict(file='MRP',sheet=('Settings',),use='calc',need=True,settings=True,cols=()),
  dict(file='MRP',sheet=('Index',),use='calc',need=False,cols=('Customer','Module Model')),    # plan customer -> Module Model -> PPC BOM rows (`index_models`, 1-Dec-2026)
- dict(file='MIS',sheet=('MB52',),use='calc',need=True,row='Material',
-      cols=('Plant','Material','Unrestricted','Quality Inspection','Total Stock','Final Material Code'),
-      pos={'Plant':0,'Material':2,'Unrestricted':6,'Quality Inspection':12,'Plant Master.Plant Name':13,'Total Stock':14,'Final Material Code':15},
-      num=('Unrestricted','Quality Inspection','Total Stock')),
  dict(file='MIS',sheet=('Standard BOM',),use='calc',need=True,row='Material Code',
       cols=('Sr. no.','Module Type','Material Code','BOM','UOM'),pos={'Sr. no.':1,'Module Type':2,'Material Code':3,'BOM':5,'UOM':6},
       key=('Module Type',),num=('BOM',)),
- dict(file='MIS',sheet=('Total Plan Req',),use='calc',need=True,row='Date',
-      cols=('Date','Customer','Standard BOM.Material Code','Total Requirement'),num=('Total Requirement',),date_req=('Date',)),
 ]
 _VI_SHOW=5           # examples per problem line
 def _vh(x):
